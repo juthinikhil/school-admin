@@ -2,7 +2,7 @@
   import SchoolShell from '$lib/components/SchoolShell.svelte';
   import DonutChart from '$lib/components/DonutChart.svelte';
   import BarChart from '$lib/components/BarChart.svelte';
-  import { apiFetch, inr, showToast } from '$lib/school.svelte';
+  import { apiFetch, appHref, inr, showToast } from '$lib/school.svelte';
 
   let grades = $state<any[]>([]);
   let attSummary = $state({ rate: 100, present: 0, total: 0 });
@@ -141,7 +141,7 @@
           {#each supportFlags as g}
             <div class="list-item">
               <div><strong>{g.studentName}</strong> · <code>{g.courseId}</code><small>Scored {g.score}% ({g.gradeLetter}) in {g.examTerm || 'SA-1'}</small></div>
-              <a class="btn btn-soft btn-sm" href={`/student-profile?id=${encodeURIComponent(g.studentId)}`}>360° Review →</a>
+              <a class="btn btn-soft btn-sm" href={appHref(`/student-profile?id=${encodeURIComponent(g.studentId)}`)}>360° Review →</a>
             </div>
           {/each}
         {:else}

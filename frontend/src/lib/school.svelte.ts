@@ -1,3 +1,14 @@
+import { demoApiFetch } from './demo-api';
+
+export const IS_STATIC_DEMO = import.meta.env.VITE_STATIC_DEMO === 'true';
+const BASE_PATH = String(import.meta.env.VITE_BASE_PATH || '').replace(/\/$/, '');
+
+export function appHref(path: string): string {
+  if (!path.startsWith('/')) return path;
+  if (!BASE_PATH || path === BASE_PATH || path.startsWith(`${BASE_PATH}/`)) return path;
+  return path === '/' ? `${BASE_PATH}/` : `${BASE_PATH}${path}`;
+}
+
 export type Role = 'Principal' | 'Teacher' | 'Parent' | 'Student' | 'Accountant' | 'Staff';
 
 export interface UserProfile {
@@ -227,7 +238,8 @@ export function avatarInitials(name?: string): string {
 }
 
 export function inferModuleKey(pathname: string, role?: Role): string {
-  const p = pathname.replace(/\/$/, '') || '/overview';
+  const stripped = BASE_PATH && pathname.startsWith(BASE_PATH) ? pathname.slice(BASE_PATH.length) || '/' : pathname;
+  const p = stripped.replace(/\/$/, '') || '/overview';
   const isPS = role === 'Parent' || role === 'Student';
   if (p === '/principal-ops' || p === '/logins') return 'principal';
   if (p === '/parent-portal') return 'parent';
@@ -250,6 +262,14 @@ export async function apiFetch<T = any>(path: string, options: RequestInit = {})
   const token = getToken();
   const method = (options.method || 'GET').toUpperCase();
   if (method !== 'GET') swrStore.clear();
+
+  if (IS_STATIC_DEMO) {
+    const data = await demoApiFetch<T>(path, options);
+    if (method === 'GET') {
+      swrStore.set(`${token.slice(-12)}:${path}`, { data, ts: Date.now() });
+    }
+    return data;
+  }
 
   const headers: Record<string, string> = { ...((options.headers as Record<string, string>) || {}) };
   if (options.body && !headers['Content-Type']) headers['Content-Type'] = 'application/json';

@@ -1,7 +1,7 @@
 <script lang="ts">
   import SchoolShell from '$lib/components/SchoolShell.svelte';
   import Drawer from '$lib/components/Drawer.svelte';
-  import { apiFetch, canAccess, showToast } from '$lib/school.svelte';
+  import { apiFetch, appHref, canAccess, showToast } from '$lib/school.svelte';
 
   const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'];
 
@@ -109,8 +109,8 @@
                     {#if sub}<span class="badge warn">Sub: {sub.substituteTeacher}</span>{/if}
                     {#if canEdit}
                       <div style="display: flex; gap: 6px; margin-top: 4px;">
-                        <a class="btn btn-soft btn-sm" style="padding: 2px 7px; min-height: 24px;" href="/attendance">Roll-Call</a>
-                        <a class="btn btn-sm" style="padding: 2px 7px; min-height: 24px;" href="/academics">Recap</a>
+                        <a class="btn btn-soft btn-sm" style="padding: 2px 7px; min-height: 24px;" href={appHref('/attendance')}>Roll-Call</a>
+                        <a class="btn btn-sm" style="padding: 2px 7px; min-height: 24px;" href={appHref('/academics')}>Recap</a>
                       </div>
                     {/if}
                   </div>

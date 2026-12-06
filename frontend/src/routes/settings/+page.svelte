@@ -1,7 +1,7 @@
 <script lang="ts">
   import SchoolShell from '$lib/components/SchoolShell.svelte';
   import Avatar from '$lib/components/Avatar.svelte';
-  import { apiFetch, applyTheme, canAccess, getChildIds, getTheme, showToast } from '$lib/school.svelte';
+  import { apiFetch, appHref, applyTheme, canAccess, getChildIds, getTheme, showToast } from '$lib/school.svelte';
 
   let theme = $state<'light' | 'dark'>(getTheme());
   let currentPassword = $state('');
@@ -60,7 +60,7 @@
               <span>Linked Children</span>
               <div class="chip-row">
                 {#each childIds as cid}
-                  <a class="badge info" href={`/student-profile?id=${encodeURIComponent(cid)}`}>{cid}</a>
+                  <a class="badge info" href={appHref(`/student-profile?id=${encodeURIComponent(cid)}`)}>{cid}</a>
                 {/each}
               </div>
             </div>
@@ -79,7 +79,7 @@
           <div style="margin-top: 14px;">
             <h4>Principal Platform Tools</h4>
             <div class="chip-row">
-              <a class="btn btn-primary btn-sm" href="/logins">Open Logins &amp; RBAC</a>
+              <a class="btn btn-primary btn-sm" href={appHref('/logins')}>Open Logins &amp; RBAC</a>
               <a class="btn btn-soft btn-sm" href="http://localhost:8282" target="_blank" rel="noreferrer">Workflow Studio (:8282) ↗</a>
               <a class="btn btn-soft btn-sm" href="http://localhost:8181" target="_blank" rel="noreferrer">Swagger API Hub (:8181) ↗</a>
             </div>

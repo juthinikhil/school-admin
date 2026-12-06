@@ -1,7 +1,7 @@
 <script lang="ts">
   import SchoolShell from '$lib/components/SchoolShell.svelte';
   import Drawer from '$lib/components/Drawer.svelte';
-  import { apiFetch, canAccess, getChildIds, inr, showToast, type UserProfile } from '$lib/school.svelte';
+  import { apiFetch, appHref, canAccess, getChildIds, inr, showToast, type UserProfile } from '$lib/school.svelte';
 
   let students = $state<UserProfile[]>([]);
   let sid = $state('');
@@ -94,12 +94,12 @@
       <div class="kpi-card">
         <div class="kpi-label">Pending Fees (₹)</div>
         <div class="kpi-value">{feeDue}</div>
-        <div class="kpi-sub"><a href="/finance">Open Fee Ledger →</a></div>
+        <div class="kpi-sub"><a href={appHref('/finance')}>Open Fee Ledger →</a></div>
       </div>
       <div class="kpi-card">
         <div class="kpi-label">Next Exam</div>
         <div class="kpi-value" style="font-size: 1.1rem;">{nextExam}</div>
-        <div class="kpi-sub"><a href="/timetable">View Timetable →</a></div>
+        <div class="kpi-sub"><a href={appHref('/timetable')}>View Timetable →</a></div>
       </div>
     </section>
 
@@ -121,7 +121,7 @@
               <option value={id}>{u.fullName} ({u.grade || id})</option>
             {/each}
           </select>
-          <a class="btn btn-soft btn-sm" href={`/student-profile?id=${encodeURIComponent(sid)}`}>Child 360° Record →</a>
+          <a class="btn btn-soft btn-sm" href={appHref(`/student-profile?id=${encodeURIComponent(sid)}`)}>Child 360° Record →</a>
         </div>
         <div class="chip-row">
           {#if canAccess(user, 'Principal', 'Teacher')}
@@ -193,7 +193,7 @@
                   <td><span class="badge info">{t.grade || 'Faculty'}</span></td>
                   <td>{t.qualification || 'B.Ed.'}</td>
                   <td>{t.officeHours || 'By appointment'}</td>
-                  <td><a class="btn btn-soft btn-sm" href="/communication">Message</a></td>
+                  <td><a class="btn btn-soft btn-sm" href={appHref('/communication')}>Message</a></td>
                 </tr>
               {/each}
             </tbody>

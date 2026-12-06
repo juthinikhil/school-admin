@@ -1,5 +1,7 @@
 # Juthi’s School OS — Class 1–10 School Administration, Admissions, HR & AI Platform
 
+> **Interactive Browser Demo (GitHub Pages):** **[https://juthinikhil.github.io/school-admin/](https://juthinikhil.github.io/school-admin/)** *(Password for demo accounts: `password123`)*
+
 A complete, Dockerized **14-container microservices platform** built for **Juthi’s School** (Class 1–10, India, INR `₹`), powered by a **SvelteKit 3 + Svelte 5 + Tailwind CSS v4** frontend (`http://localhost:3300`), **9 domain & gateway services**, **PostgreSQL 16 (9 isolated logical databases)**, **Redis Pub/Sub + attendance caching**, **Server-Sent Events (SSE)** live alerts, an **Azure-style Microservice Workflow Studio** (`:8282`), and a privacy-preserving local **Ollama AI** assistant (`:5102`).
 
 > For deep technical architecture, all 9 logical database schemas, API routing, and *why* each technology was chosen, see **[ARCHITECTURE.md](ARCHITECTURE.md)**.

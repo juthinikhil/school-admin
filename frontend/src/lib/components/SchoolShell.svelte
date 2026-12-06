@@ -24,9 +24,11 @@
   } from 'lucide-svelte';
   import {
     ALL_ROLES,
+    IS_STATIC_DEMO,
     MODULES,
     SUBMENUS,
     apiFetch,
+    appHref,
     applyTheme,
     clearSession,
     getLandingPage,
@@ -78,7 +80,7 @@
 
     const tok = getToken();
     if (!tok) {
-      goto('/login', { replaceState: true });
+      goto(appHref('/login'), { replaceState: true });
       return;
     }
 
@@ -89,7 +91,7 @@
         setSession(tok, me.profile);
         if (allowedRoles && !allowedRoles.includes(me.profile.role)) {
           showToast(`Access restricted for ${me.profile.role}`, true);
-          goto(getLandingPage(me.profile), { replaceState: true });
+          goto(appHref(getLandingPage(me.profile)), { replaceState: true });
           return;
         }
         user = me.profile;
@@ -106,27 +108,31 @@
       .catch(() => {
         if (cancelled) return;
         clearSession();
-        goto('/login', { replaceState: true });
+        goto(appHref('/login'), { replaceState: true });
       });
 
     let es: EventSource | null = null;
-    try {
-      es = new EventSource(`/api/notify/events/stream?token=${encodeURIComponent(tok)}`);
-      es.addEventListener('connected', () => {
-        sseConnected = true;
-      });
-      es.addEventListener('school_alert', (ev) => {
-        try {
-          const d = JSON.parse((ev as MessageEvent).data);
-          notifs = [{ id: d.id, title: d.title, sub: d.message, href: d.linkHref || '/overview', isRead: false }, ...notifs];
-          unreadCount += 1;
-          showToast(`🔔 ${d.title}`);
-        } catch {}
-      });
-      es.onerror = () => {
-        sseConnected = false;
-      };
-    } catch {}
+    if (IS_STATIC_DEMO) {
+      sseConnected = true;
+    } else {
+      try {
+        es = new EventSource(appHref(`/api/notify/events/stream?token=${encodeURIComponent(tok)}`));
+        es.addEventListener('connected', () => {
+          sseConnected = true;
+        });
+        es.addEventListener('school_alert', (ev) => {
+          try {
+            const d = JSON.parse((ev as MessageEvent).data);
+            notifs = [{ id: d.id, title: d.title, sub: d.message, href: d.linkHref || '/overview', isRead: false }, ...notifs];
+            unreadCount += 1;
+            showToast(`🔔 ${d.title}`);
+          } catch {}
+        });
+        es.onerror = () => {
+          sseConnected = false;
+        };
+      } catch {}
+    }
 
     return () => {
       cancelled = true;
@@ -184,7 +190,7 @@
 
   function handleLogout() {
     clearSession();
-    goto('/login');
+    goto(appHref('/login'));
   }
 
   async function handleDemoSwitch(username: string) {
@@ -195,7 +201,7 @@
       });
       setSession(data.token, data.profile);
       showToast(`Signed in as ${data.profile.fullName} (${data.profile.role})`);
-      window.location.href = getLandingPage(data.profile);
+      window.location.href = appHref(getLandingPage(data.profile));
     } catch (err: any) {
       showToast(err.message, true);
     }
@@ -249,9 +255,11 @@
   );
 
   function resolveHref(href: string) {
-    return href === '/student-profile' && user?.linkedStudentId
-      ? `/student-profile?id=${encodeURIComponent(user.linkedStudentId)}`
-      : href;
+    const raw =
+      href === '/student-profile' && user?.linkedStudentId
+        ? `/student-profile?id=${encodeURIComponent(user.linkedStudentId)}`
+        : href;
+    return appHref(raw);
   }
 
   const matches = $derived(
@@ -292,8 +300,8 @@
           <button type="button" class="mobile-menu-btn" onclick={() => (mobileMenu = true)} aria-label="Open menu">
             <Menu size={18} />
           </button>
-          <a class="school-brand" href={getLandingPage(user)}>
-            <img src="/school-icon.svg" alt="School Crest" width="34" height="34" style="border-radius: 9px; flex-shrink: 0;" />
+          <a class="school-brand" href={appHref(getLandingPage(user))}>
+            <img src={appHref('/school-icon.svg')} alt="School Crest" width="34" height="34" style="border-radius: 9px; flex-shrink: 0;" />
             <div>
               <strong>Juthi’s School</strong>
               <small>Hanamkonda · Warangal (TG)</small>
@@ -321,11 +329,11 @@
                 {#each matches as m}
                   <a
                     class="spotlight-item"
-                    href={m.href}
+                    href={appHref(m.href)}
                     onmousedown={(e) => {
                       e.preventDefault();
                       searchOpen = false;
-                      goto(m.href);
+                      goto(appHref(m.href));
                     }}
                   >
                     <strong>{m.title}</strong>
@@ -379,7 +387,7 @@
                   {#each notifs as it}
                     <a
                       class="spotlight-item"
-                      href={it.href}
+                      href={appHref(it.href)}
                       onclick={() => (notifOpen = false)}
                       style={`border: 1px solid var(--border); background: ${it.isRead ? 'var(--surface)' : 'var(--surface-subtle)'};`}
                     >
@@ -448,7 +456,7 @@
                 {#each matches as m}
                   <a
                     class="spotlight-item"
-                    href={m.href}
+                    href={appHref(m.href)}
                     onclick={() => (mobileSearchOpen = false)}
                   >
                     <strong>{m.title}</strong>
@@ -482,7 +490,7 @@
       <aside class={`bar-submenu ${mobileMenu ? 'open' : ''}`}>
         <div class="submenu-mobile-head">
           <div style="display: flex; align-items: center; gap: 8px;">
-            <img src="/school-icon.svg" alt="School Crest" width="24" height="24" style="border-radius: 6px;" />
+            <img src={appHref('/school-icon.svg')} alt="School Crest" width="24" height="24" style="border-radius: 6px;" />
             <strong>Campus Menu</strong>
           </div>
           <button type="button" class="btn btn-sm" onclick={() => (mobileMenu = false)}>✕</button>
@@ -509,7 +517,7 @@
             {#each subLinks as l}
               <a
                 href={resolveHref(l.href)}
-                class={`sub-link ${pathname === l.href ? 'active' : ''}`}
+                class={`sub-link ${pathname === appHref(l.href) ? 'active' : ''}`}
                 onclick={() => (mobileMenu = false)}
               >
                 {l.label}
@@ -522,7 +530,7 @@
           <div class="sub-group-title">Quick Access</div>
           <div class="sub-nav">
             {#each quickItems as q}
-              <a href={q.href} class="sub-link" onclick={() => (mobileMenu = false)}>
+              <a href={appHref(q.href)} class="sub-link" onclick={() => (mobileMenu = false)}>
                 {q.label}
               </a>
             {/each}

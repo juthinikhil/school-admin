@@ -2,7 +2,7 @@
   import SchoolShell from '$lib/components/SchoolShell.svelte';
   import Avatar from '$lib/components/Avatar.svelte';
   import Drawer from '$lib/components/Drawer.svelte';
-  import { apiFetch, canAccess, showToast, type UserProfile } from '$lib/school.svelte';
+  import { apiFetch, appHref, canAccess, showToast, type UserProfile } from '$lib/school.svelte';
 
   const GRADES = ['Class 1', 'Class 2', 'Class 3', 'Class 4', 'Class 5', 'Class 6', 'Class 7', 'Class 8', 'Class 9', 'Class 10'];
 
@@ -190,7 +190,7 @@
                   </td>
                   <td>
                     <div class="chip-row">
-                      <a class="btn btn-primary btn-sm" href={`/student-profile?id=${encodeURIComponent(sid)}`}>360° Profile</a>
+                      <a class="btn btn-primary btn-sm" href={appHref(`/student-profile?id=${encodeURIComponent(sid)}`)}>360° Profile</a>
                       {#if isPrincipal}
                         <button class="btn btn-sm" type="button" onclick={() => openEdit(s)}>Edit</button>
                         <button class="btn btn-danger btn-sm" type="button" onclick={async () => { if (!window.confirm(`Remove ${s.fullName}?`)) return; await apiFetch(`/api/auth/users/${encodeURIComponent(s.id)}`, { method: 'DELETE' }); showToast('Student removed'); loadStudents(); }}>Remove</button>

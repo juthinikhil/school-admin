@@ -3,7 +3,7 @@
   import SchoolShell from '$lib/components/SchoolShell.svelte';
   import Avatar from '$lib/components/Avatar.svelte';
   import Drawer from '$lib/components/Drawer.svelte';
-  import { ALL_ROLES, apiFetch, getLandingPage, getToken, setSession, showToast, type Role, type UserProfile } from '$lib/school.svelte';
+  import { ALL_ROLES, apiFetch, appHref, getLandingPage, getToken, setSession, showToast, type Role, type UserProfile } from '$lib/school.svelte';
 
   let roleFilter = $state('');
   let users = $state<UserProfile[]>([]);
@@ -69,7 +69,7 @@
       const profile = res.profile || res.user;
       setSession(res.token, profile);
       showToast(`Switched view to ${profile.role}: ${profile.fullName}`);
-      goto(getLandingPage(profile));
+      goto(appHref(getLandingPage(profile)));
     } catch (err: any) {
       showToast(err.message, true);
     }

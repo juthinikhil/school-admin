@@ -2,7 +2,7 @@
   import SchoolShell from '$lib/components/SchoolShell.svelte';
   import Avatar from '$lib/components/Avatar.svelte';
   import Drawer from '$lib/components/Drawer.svelte';
-  import { apiFetch, canAccess, getChildIds, showToast, type UserProfile } from '$lib/school.svelte';
+  import { apiFetch, appHref, canAccess, getChildIds, showToast, type UserProfile } from '$lib/school.svelte';
 
   let parents = $state<UserProfile[]>([]);
   let students = $state<UserProfile[]>([]);
@@ -108,7 +108,7 @@
                       {#if ids.length}
                         {#each ids as cid}
                           {@const st = studentById.get(cid)}
-                          <a class="badge info" href={`/student-profile?id=${encodeURIComponent(cid)}`}>
+                          <a class="badge info" href={appHref(`/student-profile?id=${encodeURIComponent(cid)}`)}>
                             {st ? `${st.fullName} (${st.grade})` : cid}
                           </a>
                         {/each}

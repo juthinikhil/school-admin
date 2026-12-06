@@ -1,7 +1,7 @@
 <script lang="ts">
   import SchoolShell from '$lib/components/SchoolShell.svelte';
   import Drawer from '$lib/components/Drawer.svelte';
-  import { apiFetch, canAccess, showToast, type UserProfile } from '$lib/school.svelte';
+  import { IS_STATIC_DEMO, apiFetch, canAccess, showToast, type UserProfile } from '$lib/school.svelte';
 
   const SERVICES = [
     { key: 'auth', label: 'Auth & Identity', port: 4100, url: '/api/auth/health' },
@@ -57,6 +57,10 @@
     const next: Record<string, string> = {};
     await Promise.all(
       SERVICES.map(async (s) => {
+        if (IS_STATIC_DEMO) {
+          next[s.key] = 'demo active';
+          return;
+        }
         try {
           const res = await fetch(s.url);
           next[s.key] = res.ok ? 'healthy' : `http ${res.status}`;

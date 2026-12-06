@@ -1,6 +1,6 @@
 <script lang="ts">
   import SchoolShell from '$lib/components/SchoolShell.svelte';
-  import { apiFetch } from '$lib/school.svelte';
+  import { apiFetch, appHref } from '$lib/school.svelte';
 
   let target = $state('');
   let records = $state<any[]>([]);
@@ -26,7 +26,7 @@
     <section class="card">
       <div class="card-header">
         <h3>Class {target} Register</h3>
-        <a class="btn btn-sm" href="/attendance">← All Classes</a>
+        <a class="btn btn-sm" href={appHref('/attendance')}>← All Classes</a>
       </div>
       <div class="table-wrap">
         <table>

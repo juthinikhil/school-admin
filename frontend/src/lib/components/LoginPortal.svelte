@@ -3,8 +3,10 @@
   import { ChevronDown, ChevronUp, Eye, EyeOff, Lock, User } from 'lucide-svelte';
   import {
     ALL_ROLES,
+    IS_STATIC_DEMO,
     ROLE_META,
     apiFetch,
+    appHref,
     applyTheme,
     clearSession,
     getLandingPage,
@@ -28,7 +30,7 @@
   let authError = $state('');
   let busy = $state(false);
 
-  let demoOpen = $state(false);
+  let demoOpen = $state(IS_STATIC_DEMO);
   let activeRole = $state<Role>('Parent');
   let users = $state<UserProfile[]>([]);
 
@@ -49,7 +51,7 @@
       apiFetch<{ profile: UserProfile }>('/api/auth/me')
         .then((me) => {
           setSession(tok, me.profile);
-          goto(getLandingPage(me.profile), { replaceState: true });
+          goto(appHref(getLandingPage(me.profile)), { replaceState: true });
         })
         .catch(() => clearSession());
     }
@@ -78,7 +80,7 @@
       }
       setSession(res.token, res.profile);
       showToast(`Welcome, ${res.profile.fullName}`);
-      goto(getLandingPage(res.profile));
+      goto(appHref(getLandingPage(res.profile)));
     } catch (err: any) {
       authError = err.message || 'Invalid credentials';
       showToast(authError, true);
@@ -105,7 +107,7 @@
       const profile = res.profile || res.user;
       setSession(res.token, profile);
       showToast(`Account created for ${profile.fullName}`);
-      goto(getLandingPage(profile));
+      goto(appHref(getLandingPage(profile)));
     } catch (err: any) {
       authError = err.message;
       showToast(err.message, true);
@@ -126,7 +128,7 @@
   <main class="auth-shell">
     <section class="auth-intro">
       <div class="school-brand">
-        <img src="/school-icon.svg" alt="Juthi's School Crest" width="42" height="42" style="border-radius: 10px; flex-shrink: 0;" />
+        <img src={appHref('/school-icon.svg')} alt="Juthi's School Crest" width="42" height="42" style="border-radius: 10px; flex-shrink: 0;" />
         <div>
           <strong style="font-size: 1.05rem;">Juthi’s Public School</strong>
           <small>Hanamkonda · Kazipet · Warangal (Telangana) · Class 1–10</small>

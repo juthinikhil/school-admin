@@ -1,14 +1,14 @@
 {
   "name": "Juthi’s Public School OS — Hanamkonda · Warangal",
   "short_name": "Juthi School",
-  "start_url": "/",
+  "start_url": "./",
   "display": "standalone",
   "background_color": "#f8fafc",
   "theme_color": "#0f766e",
   "description": "Class 1–10 school administration, admissions, payroll, INR fee ledger, and parent transparency portal for Juthi’s Public School (Hanamkonda, Warangal, Kazipet).",
   "icons": [
     {
-      "src": "/school-icon.svg",
+      "src": "./school-icon.svg",
       "sizes": "any",
       "type": "image/svg+xml"
     }

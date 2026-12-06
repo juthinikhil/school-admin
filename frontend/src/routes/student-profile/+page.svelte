@@ -2,7 +2,7 @@
   import SchoolShell from '$lib/components/SchoolShell.svelte';
   import Avatar from '$lib/components/Avatar.svelte';
   import QrSvg from '$lib/components/QrSvg.svelte';
-  import { apiFetch, canAccess, getChildIds, inr, showToast, type UserProfile } from '$lib/school.svelte';
+  import { apiFetch, appHref, canAccess, getChildIds, inr, showToast, type UserProfile } from '$lib/school.svelte';
 
   let currentUser = $state<UserProfile | null>(null);
   let tab = $state<'overview' | 'report' | 'admit' | 'attendance' | 'conduct'>('overview');
@@ -111,7 +111,7 @@
             </select>
           {/if}
           <button class="btn btn-sm" type="button" onclick={() => window.print()}>Print</button>
-          <a class="btn btn-soft btn-sm" href="/finance">Fee Ledger →</a>
+          <a class="btn btn-soft btn-sm" href={appHref('/finance')}>Fee Ledger →</a>
         </div>
       </div>
     </section>

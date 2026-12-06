@@ -19,20 +19,20 @@ function applySecurityHeaders(headers: Headers) {
 }
 
 export const handle: Handle = async ({ event, resolve }) => {
-  const { pathname, search } = event.url;
+  const { pathname } = event.url;
 
   if (pathname === '/index.html') {
-    return new Response(null, { status: 307, headers: { Location: `/${search}` } });
+    return new Response(null, { status: 307, headers: { Location: `/${event.url.search}` } });
   }
   if (pathname.endsWith('.html')) {
     const clean = pathname.slice(0, -5) || '/';
-    return new Response(null, { status: 307, headers: { Location: `${clean}${search}` } });
+    return new Response(null, { status: 307, headers: { Location: `${clean}${event.url.search}` } });
   }
 
   for (const [prefix, target] of PROXY_MAP) {
     if (pathname === prefix || pathname.startsWith(`${prefix}/`)) {
       const rest = pathname.slice(prefix.length) || '/';
-      const upstreamUrl = `${target}${rest}${search}`;
+      const upstreamUrl = `${target}${rest}${event.url.search}`;
       const fwdHeaders = new Headers();
       const auth = event.request.headers.get('authorization');
       const ct = event.request.headers.get('content-type');

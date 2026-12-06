@@ -1,7 +1,7 @@
 <script lang="ts">
   import SchoolShell from '$lib/components/SchoolShell.svelte';
   import Drawer from '$lib/components/Drawer.svelte';
-  import { apiFetch, canAccess, showToast } from '$lib/school.svelte';
+  import { apiFetch, appHref, canAccess, showToast } from '$lib/school.svelte';
 
   const STAGES = ['Enquiry', 'Document Check', 'Assessment', 'Offered', 'Enrolled', 'Waitlisted'];
 
@@ -139,7 +139,7 @@
                         <button class="btn btn-primary btn-sm" type="button" onclick={() => enrollApplicant(e)}>Admit &amp; Enroll →</button>
                       {/if}
                       {#if e.assignedStudentId}
-                        <a class="btn btn-soft btn-sm" href={`/student-profile?id=${encodeURIComponent(e.assignedStudentId)}`}>Profile</a>
+                        <a class="btn btn-soft btn-sm" href={appHref(`/student-profile?id=${encodeURIComponent(e.assignedStudentId)}`)}>Profile</a>
                       {/if}
                     </div>
                   </td>

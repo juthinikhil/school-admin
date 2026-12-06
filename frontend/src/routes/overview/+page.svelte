@@ -2,7 +2,7 @@
   import SchoolShell from '$lib/components/SchoolShell.svelte';
   import BarChart from '$lib/components/BarChart.svelte';
   import DonutChart from '$lib/components/DonutChart.svelte';
-  import { apiFetch, inr, type UserProfile } from '$lib/school.svelte';
+  import { apiFetch, appHref, inr, type UserProfile } from '$lib/school.svelte';
 
   let tab = $state<'tasks' | 'notices' | 'alerts'>('tasks');
   let courses = $state<any[]>([]);
@@ -102,11 +102,11 @@
           <span class="badge info">{user.role}</span>
         </div>
         <div class="chip-row">
-          <a class="btn btn-primary btn-sm" href="/academics">Academics &amp; Marks</a>
-          <a class="btn btn-soft btn-sm" href="/attendance">Attendance Register</a>
-          <a class="btn btn-sm" href="/timetable">Weekly Timetable</a>
-          <a class="btn btn-sm" href="/schoolinfo">Campus Desk &amp; Library</a>
-          <a class="btn btn-sm" href="/communication">Notice Board</a>
+          <a class="btn btn-primary btn-sm" href={appHref('/academics')}>Academics &amp; Marks</a>
+          <a class="btn btn-soft btn-sm" href={appHref('/attendance')}>Attendance Register</a>
+          <a class="btn btn-sm" href={appHref('/timetable')}>Weekly Timetable</a>
+          <a class="btn btn-sm" href={appHref('/schoolinfo')}>Campus Desk &amp; Library</a>
+          <a class="btn btn-sm" href={appHref('/communication')}>Notice Board</a>
         </div>
       </div>
     </section>
@@ -116,8 +116,8 @@
         <div class="card-header">
           <h3>My Classes Today</h3>
           <div class="chip-row">
-            <a class="btn btn-primary btn-sm" href="/attendance">Mark Attendance →</a>
-            <a class="btn btn-soft btn-sm" href="/academics">Post Daily Recap →</a>
+            <a class="btn btn-primary btn-sm" href={appHref('/attendance')}>Mark Attendance →</a>
+            <a class="btn btn-soft btn-sm" href={appHref('/academics')}>Post Daily Recap →</a>
           </div>
         </div>
         <div class="list-stack">
@@ -127,7 +127,7 @@
                 <strong>{c.title}</strong>
                 <small>{c.schedule} · {c.studentsCount} students</small>
               </div>
-              <a class="btn btn-soft btn-sm" href="/attendance">Open Roll-Call</a>
+              <a class="btn btn-soft btn-sm" href={appHref('/attendance')}>Open Roll-Call</a>
             </div>
           {/each}
         </div>
