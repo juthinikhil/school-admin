@@ -8,6 +8,7 @@
     Building2,
     Calendar,
     CheckSquare,
+    Download,
     GraduationCap,
     IndianRupee,
     LayoutGrid,
@@ -36,8 +37,10 @@
     getToken,
     inferModuleKey,
     inr,
+    pwaState,
     setSession,
     showToast,
+    triggerPwaInstall,
     type Role,
     type UserProfile
   } from '$lib/school.svelte';
@@ -421,6 +424,12 @@
                 <option value={u.username}>View as {u.role}</option>
               {/each}
             </select>
+          {/if}
+
+          {#if pwaState.prompt && !pwaState.installed}
+            <button type="button" class="btn btn-primary btn-sm" onclick={() => triggerPwaInstall()} title="Add to Home Screen">
+              <Download size={14} /> <span class="desktop-only-ctrl">Install</span>
+            </button>
           {/if}
 
           <button type="button" class="btn btn-sm desktop-only-ctrl" onclick={toggleTheme}>

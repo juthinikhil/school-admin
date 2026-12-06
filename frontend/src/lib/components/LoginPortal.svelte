@@ -1,6 +1,6 @@
 <script lang="ts">
   import { goto } from '$app/navigation';
-  import { ChevronDown, ChevronUp, Eye, EyeOff, Lock, User } from 'lucide-svelte';
+  import { ChevronDown, ChevronUp, Download, Eye, EyeOff, Lock, User } from 'lucide-svelte';
   import {
     ALL_ROLES,
     IS_STATIC_DEMO,
@@ -12,8 +12,10 @@
     getLandingPage,
     getTheme,
     getToken,
+    pwaState,
     setSession,
     showToast,
+    triggerPwaInstall,
     type Role,
     type UserProfile
   } from '$lib/school.svelte';
@@ -154,6 +156,17 @@
           <small>Live SSE notifications for roll-call, homework deadlines, PTMs, and tuition receipts.</small>
         </div>
       </div>
+
+      {#if pwaState.prompt && !pwaState.installed}
+        <button
+          type="button"
+          class="btn btn-soft"
+          style="width: fit-content;"
+          onclick={() => triggerPwaInstall()}
+        >
+          <Download size={15} /> Install App on Home Screen
+        </button>
+      {/if}
     </section>
 
     <section class="auth-card">

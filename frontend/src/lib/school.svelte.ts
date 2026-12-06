@@ -149,6 +149,21 @@ const STORAGE_USER = 'shiva_user_profile';
 const STORAGE_THEME = 'shiva_theme';
 
 export const toastData = $state<{ value: { message: string; isError: boolean } | null }>({ value: null });
+export const pwaState = $state<{ prompt: any; installed: boolean }>({ prompt: null, installed: false });
+
+export async function triggerPwaInstall(): Promise<boolean> {
+  const deferred = pwaState.prompt;
+  if (!deferred) return false;
+  await deferred.prompt();
+  const res = await deferred.userChoice.catch(() => ({ outcome: 'dismissed' }));
+  if (res?.outcome === 'accepted') {
+    pwaState.prompt = null;
+    pwaState.installed = true;
+    showToast('App added to your home screen!');
+    return true;
+  }
+  return false;
+}
 let toastTimer: number | undefined;
 
 export function showToast(message: string, isError = false) {

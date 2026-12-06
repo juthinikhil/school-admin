@@ -518,7 +518,7 @@ export function resetDemoState() {
 
 function currentUserFromToken(st: DemoState): UserProfile {
   if (typeof window !== 'undefined') {
-    const rawUser = localStorage.getItem('school_user');
+    const rawUser = localStorage.getItem('shiva_user_profile');
     if (rawUser) {
       try {
         const parsed = JSON.parse(rawUser);
