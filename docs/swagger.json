@@ -1,0 +1,179 @@
+{
+  "openapi": "3.0.0",
+  "info": {
+    "title": "Juthi's School OS API",
+    "version": "3.0.0",
+    "description": "Complete OpenAPI 3.0 specification for Juthi's School (Class 1–10, India, INR ₹) microservices proxied via Portal (:3300/api/*) and Workflow Studio (:8282/api/*)."
+  },
+  "servers": [
+    { "url": "http://localhost:3300/api", "description": "School Portal Nginx Gateway (Port 3300)" },
+    { "url": "http://localhost:8282/api", "description": "Workflow Studio Proxy Gateway (Port 8282)" }
+  ],
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": { "type": "http", "scheme": "bearer", "bearerFormat": "JWT" }
+    }
+  },
+  "paths": {
+    "/auth/health": { "get": { "tags": ["Auth (:4100)"], "summary": "Auth Service Health", "responses": { "200": { "description": "Healthy" } } } },
+    "/auth/register": { "post": { "tags": ["Auth (:4100)"], "summary": "Register account (6 roles)", "responses": { "201": { "description": "Created" } } } },
+    "/auth/login": { "post": { "tags": ["Auth (:4100)"], "summary": "Login and receive 8h JWT + multi-child linkedStudentIds", "responses": { "200": { "description": "JWT + Profile" } } } },
+    "/auth/change-password": { "post": { "tags": ["Auth (:4100)"], "security": [{ "bearerAuth": [] }], "summary": "Update own account password", "responses": { "200": { "description": "Updated" } } } },
+    "/auth/parent-links": { "post": { "tags": ["Auth (:4100)"], "security": [{ "bearerAuth": [] }], "summary": "Link additional child to Parent account (Principal)", "responses": { "201": { "description": "Linked" } } } },
+    "/auth/impersonate": { "post": { "tags": ["Auth (:4100)"], "security": [{ "bearerAuth": [] }], "summary": "Retrieve JWT login token for any user (Principal)", "responses": { "200": { "description": "JWT + Profile" } } } },
+    "/auth/me": { "get": { "tags": ["Auth (:4100)"], "security": [{ "bearerAuth": [] }], "summary": "Current user profile & linkedStudentIds", "responses": { "200": { "description": "Profile" } } } },
+    "/auth/users": { "get": { "tags": ["Auth (:4100)"], "summary": "List/search users (?role=&q=&studentId=)", "responses": { "200": { "description": "Users" } } } },
+    "/auth/users/promote": { "post": { "tags": ["Auth (:4100)"], "security": [{ "bearerAuth": [] }], "summary": "Bulk promote students (Principal)", "responses": { "200": { "description": "Promoted" } } } },
+    "/auth/users/{id}": {
+      "put": { "tags": ["Auth (:4100)"], "security": [{ "bearerAuth": [] }], "summary": "Update user (Principal)", "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "Updated" } } },
+      "delete": { "tags": ["Auth (:4100)"], "security": [{ "bearerAuth": [] }], "summary": "Delete user (Principal)", "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "Deleted" } } }
+    },
+    "/auth/audit": { "get": { "tags": ["Auth (:4100)"], "security": [{ "bearerAuth": [] }], "summary": "Auth audit logs (Principal)", "responses": { "200": { "description": "Logs" } } } },
+
+    "/academic/health": { "get": { "tags": ["Academic (:4101)"], "summary": "Academic Service Health", "responses": { "200": { "description": "Healthy" } } } },
+    "/academic/courses": {
+      "get": { "tags": ["Academic (:4101)"], "summary": "List subjects (?q=)", "responses": { "200": { "description": "Courses" } } },
+      "post": { "tags": ["Academic (:4101)"], "security": [{ "bearerAuth": [] }], "summary": "Create subject (Teacher)", "responses": { "201": { "description": "Created" } } }
+    },
+    "/academic/courses/{id}": {
+      "put": { "tags": ["Academic (:4101)"], "security": [{ "bearerAuth": [] }], "summary": "Update subject (Teacher)", "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "Updated" } } },
+      "delete": { "tags": ["Academic (:4101)"], "security": [{ "bearerAuth": [] }], "summary": "Delete subject (Teacher)", "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "Deleted" } } }
+    },
+    "/academic/assignments": {
+      "get": { "tags": ["Academic (:4101)"], "summary": "List homework", "responses": { "200": { "description": "Assignments" } } },
+      "post": { "tags": ["Academic (:4101)"], "security": [{ "bearerAuth": [] }], "summary": "Assign homework (Teacher)", "responses": { "201": { "description": "Created" } } }
+    },
+    "/academic/assignments/{id}": {
+      "put": { "tags": ["Academic (:4101)"], "security": [{ "bearerAuth": [] }], "summary": "Update homework (Teacher)", "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "Updated" } } },
+      "delete": { "tags": ["Academic (:4101)"], "security": [{ "bearerAuth": [] }], "summary": "Delete homework (Teacher)", "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "Deleted" } } }
+    },
+    "/academic/submissions": {
+      "get": { "tags": ["Academic (:4101)"], "summary": "List homework submissions (Row-scoped for Parent/Student)", "responses": { "200": { "description": "Submissions" } } },
+      "post": { "tags": ["Academic (:4101)"], "security": [{ "bearerAuth": [] }], "summary": "Submit homework (Student/Teacher)", "responses": { "201": { "description": "Submitted" } } }
+    },
+    "/academic/submissions/{id}": {
+      "patch": { "tags": ["Academic (:4101)"], "security": [{ "bearerAuth": [] }], "summary": "Grade submission with feedback (Teacher)", "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "Graded" } } }
+    },
+    "/academic/grades": {
+      "get": { "tags": ["Academic (:4101)"], "summary": "List marks (Row-scoped for Parent/Student)", "responses": { "200": { "description": "Grades" } } },
+      "post": { "tags": ["Academic (:4101)"], "security": [{ "bearerAuth": [] }], "summary": "Record marks (Teacher)", "responses": { "201": { "description": "Created" } } }
+    },
+    "/academic/grades/bulk": { "post": { "tags": ["Academic (:4101)"], "security": [{ "bearerAuth": [] }], "summary": "Bulk class marks entry (Teacher)", "responses": { "201": { "description": "Saved" } } } },
+    "/academic/grades/approve": { "post": { "tags": ["Academic (:4101)"], "security": [{ "bearerAuth": [] }], "summary": "Approve & lock Report Cards (Principal)", "responses": { "200": { "description": "Locked" } } } },
+    "/academic/co-scholastic": {
+      "get": { "tags": ["Academic (:4101)"], "summary": "Co-scholastic ratings (Row-scoped)", "responses": { "200": { "description": "Records" } } },
+      "post": { "tags": ["Academic (:4101)"], "security": [{ "bearerAuth": [] }], "summary": "Save co-scholastic grades (Teacher/Principal)", "responses": { "201": { "description": "Saved" } } }
+    },
+    "/academic/syllabus": {
+      "get": { "tags": ["Academic (:4101)"], "summary": "Syllabus chapter progress", "responses": { "200": { "description": "Topics" } } },
+      "post": { "tags": ["Academic (:4101)"], "security": [{ "bearerAuth": [] }], "summary": "Add syllabus chapter (Teacher/Principal)", "responses": { "201": { "description": "Created" } } }
+    },
+    "/academic/recaps": {
+      "get": { "tags": ["Academic (:4101)"], "summary": "Daily classroom recaps", "responses": { "200": { "description": "Recaps" } } },
+      "post": { "tags": ["Academic (:4101)"], "security": [{ "bearerAuth": [] }], "summary": "Post daily class recap (Teacher/Principal)", "responses": { "201": { "description": "Created" } } }
+    },
+    "/academic/conduct": {
+      "get": { "tags": ["Academic (:4101)"], "summary": "Student conduct, merits & counselor records (Row-scoped)", "responses": { "200": { "description": "Records" } } },
+      "post": { "tags": ["Academic (:4101)"], "security": [{ "bearerAuth": [] }], "summary": "Add merit/conduct record (Teacher/Principal)", "responses": { "201": { "description": "Created" } } }
+    },
+    "/academic/teacher-oversight": {
+      "get": { "tags": ["Academic (:4101)"], "summary": "Teacher observations & lesson plan status", "responses": { "200": { "description": "Observations" } } },
+      "post": { "tags": ["Academic (:4101)"], "security": [{ "bearerAuth": [] }], "summary": "Log teacher observation (Principal)", "responses": { "201": { "description": "Created" } } }
+    },
+    "/academic/compliance/homework-sla": { "get": { "tags": ["Academic (:4101)"], "summary": "Principal homework grading SLA metrics", "responses": { "200": { "description": "SLA metrics" } } } },
+    "/academic/timetables": {
+      "get": { "tags": ["Academic (:4101)"], "summary": "Weekly class timetable", "responses": { "200": { "description": "Timetable slots" } } },
+      "post": { "tags": ["Academic (:4101)"], "security": [{ "bearerAuth": [] }], "summary": "Add timetable slot (Teacher/Principal)", "responses": { "201": { "description": "Created" } } }
+    },
+    "/academic/exams": {
+      "get": { "tags": ["Academic (:4101)"], "summary": "Upcoming exam schedule", "responses": { "200": { "description": "Exams" } } },
+      "post": { "tags": ["Academic (:4101)"], "security": [{ "bearerAuth": [] }], "summary": "Schedule exam (Teacher/Principal)", "responses": { "201": { "description": "Created" } } }
+    },
+    "/academic/audit": { "get": { "tags": ["Academic (:4101)"], "summary": "Academic audit ledger", "responses": { "200": { "description": "Audit logs" } } } },
+
+    "/attendance/health": { "get": { "tags": ["Attendance (:4102)"], "summary": "Attendance + Redis Health", "responses": { "200": { "description": "Healthy" } } } },
+    "/attendance/classes": { "get": { "tags": ["Attendance (:4102)"], "summary": "School classes master list from DB", "responses": { "200": { "description": "Classes" } } } },
+    "/attendance/attendance": { "get": { "tags": ["Attendance (:4102)"], "summary": "Attendance summary (Row-scoped for Parent/Student)", "responses": { "200": { "description": "Summary" } } } },
+    "/attendance/attendance/{classId}": { "get": { "tags": ["Attendance (:4102)"], "summary": "Class attendance (Redis cached)", "parameters": [{ "name": "classId", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "Records" } } } },
+    "/attendance/attendance/mark": { "post": { "tags": ["Attendance (:4102)"], "security": [{ "bearerAuth": [] }], "summary": "Mark attendance (Teacher/Principal)", "responses": { "201": { "description": "Marked" } } } },
+    "/attendance/attendance/bulk": { "post": { "tags": ["Attendance (:4102)"], "security": [{ "bearerAuth": [] }], "summary": "Bulk class roll-call submission (Teacher/Principal)", "responses": { "201": { "description": "Recorded" } } } },
+    "/attendance/attendance/qr-checkin": { "post": { "tags": ["Attendance (:4102)"], "security": [{ "bearerAuth": [] }], "summary": "QR Student ID Card instant check-in (Teacher/Principal/Staff)", "responses": { "201": { "description": "Checked In" } } } },
+    "/attendance/compliance/registry": { "get": { "tags": ["Attendance (:4102)"], "summary": "Daily class attendance registry compliance", "responses": { "200": { "description": "Compliance" } } } },
+    "/attendance/compliance/uninformed-absences": { "get": { "tags": ["Attendance (:4102)"], "summary": "Absent students without submitted leave", "responses": { "200": { "description": "Uninformed Absences" } } } },
+    "/attendance/substitutes": {
+      "get": { "tags": ["Attendance (:4102)"], "summary": "Substitute teacher roster", "responses": { "200": { "description": "Substitutes" } } },
+      "post": { "tags": ["Attendance (:4102)"], "security": [{ "bearerAuth": [] }], "summary": "Assign substitute teacher (Principal)", "responses": { "201": { "description": "Assigned" } } }
+    },
+    "/attendance/teacher-leaves": {
+      "get": { "tags": ["Attendance (:4102)"], "summary": "Faculty leave requests", "responses": { "200": { "description": "Teacher leaves" } } },
+      "post": { "tags": ["Attendance (:4102)"], "security": [{ "bearerAuth": [] }], "summary": "Submit faculty leave (Teacher/Principal)", "responses": { "201": { "description": "Created" } } }
+    },
+    "/attendance/ptm-slots": {
+      "get": { "tags": ["Attendance (:4102)"], "summary": "List PTM slots", "responses": { "200": { "description": "Slots" } } },
+      "post": { "tags": ["Attendance (:4102)"], "security": [{ "bearerAuth": [] }], "summary": "Create PTM slot (Teacher/Principal)", "responses": { "201": { "description": "Created" } } }
+    },
+    "/attendance/ptm-slots/{id}/book": { "patch": { "tags": ["Attendance (:4102)"], "security": [{ "bearerAuth": [] }], "summary": "Book PTM slot (Parent/Teacher/Principal)", "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "Booked" } } } },
+    "/attendance/holidays": {
+      "get": { "tags": ["Attendance (:4102)"], "summary": "Academic holiday calendar", "responses": { "200": { "description": "Holidays" } } },
+      "post": { "tags": ["Attendance (:4102)"], "security": [{ "bearerAuth": [] }], "summary": "Add holiday (Principal/Staff)", "responses": { "201": { "description": "Created" } } }
+    },
+    "/attendance/transport": {
+      "get": { "tags": ["Attendance (:4102)"], "summary": "School bus routes & status", "responses": { "200": { "description": "Routes" } } },
+      "post": { "tags": ["Attendance (:4102)"], "security": [{ "bearerAuth": [] }], "summary": "Add transport route (Principal/Staff)", "responses": { "201": { "description": "Created" } } }
+    },
+    "/attendance/audit": { "get": { "tags": ["Attendance (:4102)"], "summary": "Attendance audit ledger", "responses": { "200": { "description": "Audit logs" } } } },
+    "/attendance/leaves": {
+      "get": { "tags": ["Attendance (:4102)"], "summary": "List leave requests (Row-scoped)", "responses": { "200": { "description": "Leaves" } } },
+      "post": { "tags": ["Attendance (:4102)"], "security": [{ "bearerAuth": [] }], "summary": "Submit student leave", "responses": { "201": { "description": "Created" } } }
+    },
+    "/attendance/leaves/{id}": { "patch": { "tags": ["Attendance (:4102)"], "security": [{ "bearerAuth": [] }], "summary": "Approve/Reject leave (Teacher/Principal)", "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "Updated" } } } },
+
+    "/billing/health": { "get": { "tags": ["Billing (:4103)"], "summary": "Billing Service Health", "responses": { "200": { "description": "Healthy" } } } },
+    "/billing/invoices": {
+      "get": { "tags": ["Billing (:4103)"], "summary": "List INR invoices (Row-scoped for Parent/Student)", "responses": { "200": { "description": "Invoices" } } },
+      "post": { "tags": ["Billing (:4103)"], "security": [{ "bearerAuth": [] }], "summary": "Create invoice (Principal/Accountant)", "responses": { "201": { "description": "Created" } } }
+    },
+    "/billing/invoices/{id}": {
+      "put": { "tags": ["Billing (:4103)"], "security": [{ "bearerAuth": [] }], "summary": "Full invoice update (Principal/Accountant)", "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "Updated" } } },
+      "patch": { "tags": ["Billing (:4103)"], "security": [{ "bearerAuth": [] }], "summary": "Update status + paymentMode/UTR (Principal/Accountant/Parent)", "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "Updated" } } },
+      "delete": { "tags": ["Billing (:4103)"], "security": [{ "bearerAuth": [] }], "summary": "Delete invoice (Principal/Accountant)", "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "Deleted" } } }
+    },
+    "/billing/fee-structures": {
+      "get": { "tags": ["Billing (:4103)"], "summary": "Class-wise INR fee structures", "responses": { "200": { "description": "Structures" } } },
+      "post": { "tags": ["Billing (:4103)"], "security": [{ "bearerAuth": [] }], "summary": "Upsert fee structure (Principal/Accountant)", "responses": { "201": { "description": "Saved" } } }
+    },
+
+    "/comms/health": { "get": { "tags": ["Comms (:4104)"], "summary": "Comms Service Health", "responses": { "200": { "description": "Healthy" } } } },
+    "/comms/notices": {
+      "get": { "tags": ["Comms (:4104)"], "summary": "List notices (?target=)", "responses": { "200": { "description": "Notices" } } },
+      "post": { "tags": ["Comms (:4104)"], "security": [{ "bearerAuth": [] }], "summary": "Broadcast notice (Principal/Teacher/Staff)", "responses": { "201": { "description": "Published" } } }
+    },
+    "/comms/notices/{id}": {
+      "put": { "tags": ["Comms (:4104)"], "security": [{ "bearerAuth": [] }], "summary": "Update notice", "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "Updated" } } },
+      "delete": { "tags": ["Comms (:4104)"], "security": [{ "bearerAuth": [] }], "summary": "Delete notice", "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "Deleted" } } }
+    },
+    "/comms/messages": {
+      "get": { "tags": ["Comms (:4104)"], "summary": "List direct messages", "responses": { "200": { "description": "Messages" } } },
+      "post": { "tags": ["Comms (:4104)"], "security": [{ "bearerAuth": [] }], "summary": "Send direct message (All 6 Roles)", "responses": { "201": { "description": "Sent" } } }
+    },
+    "/comms/escalations": {
+      "get": { "tags": ["Comms (:4104)"], "summary": "List escalations (Row-scoped)", "responses": { "200": { "description": "Escalations" } } },
+      "post": { "tags": ["Comms (:4104)"], "security": [{ "bearerAuth": [] }], "summary": "Raise Principal ticket", "responses": { "201": { "description": "Created" } } }
+    },
+    "/comms/escalations/{id}": {
+      "patch": { "tags": ["Comms (:4104)"], "security": [{ "bearerAuth": [] }], "summary": "Resolve escalation (Principal)", "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "Updated" } } }
+    },
+    "/comms/library": {
+      "get": { "tags": ["Comms (:4104)"], "summary": "Library book catalog & checkout status", "responses": { "200": { "description": "Books" } } },
+      "post": { "tags": ["Comms (:4104)"], "security": [{ "bearerAuth": [] }], "summary": "Add book (Principal/Staff)", "responses": { "201": { "description": "Added" } } }
+    },
+    "/comms/certificates": {
+      "get": { "tags": ["Comms (:4104)"], "summary": "Bonafide / Admission / TC certificates log", "responses": { "200": { "description": "Certificates" } } },
+      "post": { "tags": ["Comms (:4104)"], "security": [{ "bearerAuth": [] }], "summary": "Issue certificate (Principal/Staff)", "responses": { "201": { "description": "Issued" } } }
+    },
+
+    "/ai/health": { "get": { "tags": ["AI (:5102)"], "summary": "AI Gateway + Ollama Health", "responses": { "200": { "description": "Healthy" } } } },
+    "/ai/generate": { "post": { "tags": ["AI (:5102)"], "summary": "Generate PII-sanitized role response", "responses": { "200": { "description": "Reply + riskFlag" } } } },
+    "/ai/audit": { "get": { "tags": ["AI (:5102)"], "summary": "Immutable AI audit ledger", "responses": { "200": { "description": "Audit logs" } } } }
+  }
+}

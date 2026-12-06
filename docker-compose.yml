@@ -1,0 +1,223 @@
+services:
+  frontend:
+    build:
+      context: ./frontend
+      network: host
+    restart: unless-stopped
+    ports:
+      - "3300:3000"
+    depends_on:
+      - auth-service
+      - academic-service
+      - attendance-service
+      - billing-service
+      - comms-service
+      - ai-service
+      - hr-payroll-service
+      - admissions-service
+      - notification-service
+
+  swagger:
+    image: swaggerapi/swagger-ui
+    restart: unless-stopped
+    ports:
+      - "8181:8080"
+    environment:
+      - SWAGGER_JSON=/spec/swagger.json
+    volumes:
+      - ./docs/swagger.json:/spec/swagger.json:ro
+
+  workflow-studio:
+    build:
+      context: ./workflow-studio
+      network: host
+    restart: unless-stopped
+    ports:
+      - "8282:80"
+    depends_on:
+      - auth-service
+      - academic-service
+      - attendance-service
+      - billing-service
+      - comms-service
+      - ai-service
+      - hr-payroll-service
+      - admissions-service
+      - notification-service
+
+  auth-service:
+    build:
+      context: ./auth-service
+      network: host
+    restart: unless-stopped
+    ports:
+      - "4100:4000"
+    environment:
+      - PORT=4000
+      - DATABASE_URL=postgresql://${POSTGRES_USER:-user}:${POSTGRES_PASSWORD:-password}@postgres:5432/identity_db
+      - JWT_SECRET=${JWT_SECRET:-school-admin-secret-key}
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  academic-service:
+    build:
+      context: ./academic-service
+      network: host
+    restart: unless-stopped
+    ports:
+      - "4101:4001"
+    environment:
+      - PORT=4001
+      - DATABASE_URL=postgresql://${POSTGRES_USER:-user}:${POSTGRES_PASSWORD:-password}@postgres:5432/academic_db
+      - JWT_SECRET=${JWT_SECRET:-school-admin-secret-key}
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  attendance-service:
+    build:
+      context: ./attendance-service
+      network: host
+    restart: unless-stopped
+    ports:
+      - "4102:4002"
+    environment:
+      - PORT=4002
+      - DATABASE_URL=postgresql://${POSTGRES_USER:-user}:${POSTGRES_PASSWORD:-password}@postgres:5432/attendance_db
+      - REDIS_URL=redis://redis:6379
+      - JWT_SECRET=${JWT_SECRET:-school-admin-secret-key}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  billing-service:
+    build:
+      context: ./billing-service
+      network: host
+    restart: unless-stopped
+    ports:
+      - "4103:4003"
+    environment:
+      - PORT=4003
+      - DATABASE_URL=postgresql://${POSTGRES_USER:-user}:${POSTGRES_PASSWORD:-password}@postgres:5432/billing_db
+      - JWT_SECRET=${JWT_SECRET:-school-admin-secret-key}
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  comms-service:
+    build:
+      context: ./comms-service
+      network: host
+    restart: unless-stopped
+    ports:
+      - "4104:4004"
+    environment:
+      - PORT=4004
+      - DATABASE_URL=postgresql://${POSTGRES_USER:-user}:${POSTGRES_PASSWORD:-password}@postgres:5432/comms_db
+      - JWT_SECRET=${JWT_SECRET:-school-admin-secret-key}
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  ai-service:
+    build:
+      context: ./ai-service
+      network: host
+    restart: unless-stopped
+    ports:
+      - "5102:5002"
+    environment:
+      - PORT=5002
+      - DATABASE_URL=postgresql://${POSTGRES_USER:-user}:${POSTGRES_PASSWORD:-password}@postgres:5432/ai_db
+      - JWT_SECRET=${JWT_SECRET:-school-admin-secret-key}
+      - OLLAMA_HOST=172.17.0.1
+      - OLLAMA_PORT=11434
+      - AI_MODEL=${AI_MODEL:-qwen2.5-coder:7b}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  hr-payroll-service:
+    build:
+      context: ./hr-payroll-service
+      network: host
+    restart: unless-stopped
+    ports:
+      - "4105:4005"
+    environment:
+      - PORT=4005
+      - DATABASE_URL=postgresql://${POSTGRES_USER:-user}:${POSTGRES_PASSWORD:-password}@postgres:5432/hr_db
+      - JWT_SECRET=${JWT_SECRET:-school-admin-secret-key}
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  admissions-service:
+    build:
+      context: ./admissions-service
+      network: host
+    restart: unless-stopped
+    ports:
+      - "4106:4006"
+    environment:
+      - PORT=4006
+      - DATABASE_URL=postgresql://${POSTGRES_USER:-user}:${POSTGRES_PASSWORD:-password}@postgres:5432/admissions_db
+      - JWT_SECRET=${JWT_SECRET:-school-admin-secret-key}
+      - AUTH_URL=http://auth-service:4000
+      - BILLING_URL=http://billing-service:4003
+      - NOTIFY_URL=http://notification-service:4007
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  notification-service:
+    build:
+      context: ./notification-service
+      network: host
+    restart: unless-stopped
+    ports:
+      - "4107:4007"
+    environment:
+      - PORT=4007
+      - DATABASE_URL=postgresql://${POSTGRES_USER:-user}:${POSTGRES_PASSWORD:-password}@postgres:5432/notify_db
+      - REDIS_URL=redis://redis:6379
+      - JWT_SECRET=${JWT_SECRET:-school-admin-secret-key}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-password}
+      POSTGRES_DB: identity_db
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-user} -d identity_db"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./db/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+
+  redis:
+    image: redis:alpine
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+volumes:
+  pgdata:

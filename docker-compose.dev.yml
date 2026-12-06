@@ -1,0 +1,20 @@
+# Development override for instant SvelteKit + Vite HMR without rebuilding Docker images.
+# Usage:
+#   Start dev hot-reload frontend:  docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d frontend
+#   Switch back to prod build:      docker compose up -d --build frontend
+
+services:
+  frontend:
+    build:
+      context: ./frontend
+      target: builder
+      network: host
+    command: sh -c "npx svelte-kit sync && exec npm run dev"
+    environment:
+      - NODE_ENV=development
+    volumes:
+      - ./frontend/src:/app/src
+      - ./frontend/static:/app/static
+      - ./frontend/vite.config.ts:/app/vite.config.ts
+      - ./frontend/tsconfig.json:/app/tsconfig.json
+      - ./frontend/package.json:/app/package.json

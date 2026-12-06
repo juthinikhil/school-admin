@@ -1,0 +1,267 @@
+<script lang="ts">
+  import SchoolShell from '$lib/components/SchoolShell.svelte';
+  import Drawer from '$lib/components/Drawer.svelte';
+  import { apiFetch, canAccess, showToast, type UserProfile } from '$lib/school.svelte';
+
+  const SERVICES = [
+    { key: 'auth', label: 'Auth & Identity', port: 4100, url: '/api/auth/health' },
+    { key: 'academic', label: 'Academic Service', port: 4101, url: '/api/academic/health' },
+    { key: 'attendance', label: 'Attendance & Campus', port: 4102, url: '/api/attendance/health' },
+    { key: 'billing', label: 'Billing & Ledger', port: 4103, url: '/api/billing/health' },
+    { key: 'comms', label: 'Comms, Library & Certs', port: 4104, url: '/api/comms/health' },
+    { key: 'hr', label: 'HR, Payroll & Expenses', port: 4105, url: '/api/hr/health' },
+    { key: 'admissions', label: 'Admissions CRM', port: 4106, url: '/api/admissions/health' },
+    { key: 'notify', label: 'Notification SSE Hub', port: 4107, url: '/api/notify/health' },
+    { key: 'ai', label: 'AI Assistant (Ollama)', port: 5102, url: '/api/ai/health' }
+  ];
+
+  let tab = $state<'holidays' | 'transport' | 'library' | 'certs' | 'health'>('holidays');
+  let holidays = $state<any[]>([]);
+  let routes = $state<any[]>([]);
+  let books = $state<any[]>([]);
+  let certs = $state<any[]>([]);
+  let health = $state<Record<string, string>>({});
+
+  let holOpen = $state(false);
+  let holForm = $state({ holidayDate: '', title: '', category: 'Festival' });
+
+  let certOpen = $state(false);
+  let certForm = $state({ studentId: 'STU-901', studentName: 'Aarav Kumar', certType: 'Bonafide', classGrade: 'Class 9', details: 'Passport / Bank Account verification' });
+
+  let bookOpen = $state(false);
+  let bookForm = $state({ bookCode: '', title: '', author: '' });
+
+  async function loadAll(u?: UserProfile) {
+    if (u?.linkedStudentId && certForm.studentId === 'STU-901') {
+      certForm.studentId = u.linkedStudentId;
+      certForm.studentName = u.fullName || '';
+    }
+    try {
+      const [hRes, tRes, lRes, cRes] = await Promise.all([
+        apiFetch('/api/attendance/holidays'),
+        apiFetch('/api/attendance/transport'),
+        apiFetch('/api/comms/library').catch(() => ({ books: [] })),
+        apiFetch('/api/comms/certificates').catch(() => ({ certificates: [] }))
+      ]);
+      holidays = hRes.holidays || [];
+      routes = tRes.routes || [];
+      books = lRes.books || [];
+      certs = cRes.certificates || [];
+    } catch (err: any) {
+      showToast(err.message, true);
+    }
+    checkMatrix();
+  }
+
+  async function checkMatrix() {
+    const next: Record<string, string> = {};
+    await Promise.all(
+      SERVICES.map(async (s) => {
+        try {
+          const res = await fetch(s.url);
+          next[s.key] = res.ok ? 'healthy' : `http ${res.status}`;
+        } catch {
+          next[s.key] = 'unreachable';
+        }
+      })
+    );
+    health = next;
+  }
+</script>
+
+<SchoolShell
+  title="Campus Info & Library"
+  eyebrow="Holidays · Transport · Library · Certificates · System Health"
+  onUser={loadAll}
+>
+  {#snippet children(user)}
+    {@const isAdmin = canAccess(user, 'Principal', 'Staff')}
+
+    <section class="card">
+      <div class="card-header">
+        <div class="tabs" style="margin-bottom: 0; border-bottom: none; width: auto;">
+          <button type="button" class={`tab-btn ${tab === 'holidays' ? 'active' : ''}`} onclick={() => (tab = 'holidays')}>Holidays ({holidays.length})</button>
+          <button type="button" class={`tab-btn ${tab === 'transport' ? 'active' : ''}`} onclick={() => (tab = 'transport')}>Bus Routes ({routes.length})</button>
+          <button type="button" class={`tab-btn ${tab === 'library' ? 'active' : ''}`} onclick={() => (tab = 'library')}>Library ({books.length})</button>
+          <button type="button" class={`tab-btn ${tab === 'certs' ? 'active' : ''}`} onclick={() => (tab = 'certs')}>Certificates ({certs.length})</button>
+          <button type="button" class={`tab-btn ${tab === 'health' ? 'active' : ''}`} onclick={() => (tab = 'health')}>Systems Matrix</button>
+        </div>
+        <div class="chip-row">
+          {#if tab === 'holidays' && isAdmin}<button class="btn btn-primary btn-sm" type="button" onclick={() => (holOpen = true)}>+ Add Holiday</button>{/if}
+          {#if tab === 'library' && isAdmin}<button class="btn btn-primary btn-sm" type="button" onclick={() => (bookOpen = true)}>+ Add Book</button>{/if}
+          {#if tab === 'certs' && isAdmin}<button class="btn btn-primary btn-sm" type="button" onclick={() => (certOpen = true)}>+ Issue Certificate</button>{/if}
+          {#if tab === 'health'}<button class="btn btn-soft btn-sm" type="button" onclick={checkMatrix}>↻ Refresh Probes</button>{/if}
+        </div>
+      </div>
+
+      {#if tab === 'holidays'}
+        <div class="list">
+          {#if holidays.length}
+            {#each holidays as h}
+              <div class="list-item">
+                <div><strong>{h.title}</strong><small>{h.holidayDate}</small></div>
+                <div class="chip-row">
+                  <span class="badge info">{h.category || 'Holiday'}</span>
+                  {#if isAdmin}
+                    <button class="btn btn-danger btn-sm" type="button" onclick={async () => { await apiFetch(`/api/attendance/holidays/${h.id}`, { method: 'DELETE' }); showToast('Removed'); loadAll(); }}>✕</button>
+                  {/if}
+                </div>
+              </div>
+            {/each}
+          {:else}
+            <p><small>No holidays listed.</small></p>
+          {/if}
+        </div>
+      {:else if tab === 'transport'}
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Route</th><th>Bus &amp; Driver</th><th>Major Stops</th><th>Morning Status</th></tr></thead>
+            <tbody>
+              {#if routes.length}
+                {#each routes as r}
+                  <tr>
+                    <td><strong>{r.routeName}</strong></td>
+                    <td><code>{r.vehicleNo}</code> · {r.driverName}<br /><small>{r.driverPhone || ''}</small></td>
+                    <td><small>{r.stops}</small></td>
+                    <td>
+                      <div class="chip-row">
+                        <span class={`badge ${r.morningStatus === 'Delayed' ? 'warn' : 'good'}`}>{r.morningStatus || 'On Time'}</span>
+                        {#if isAdmin}
+                          <button
+                            class="btn btn-sm"
+                            type="button"
+                            onclick={async () => {
+                              const next = r.morningStatus === 'On Time' ? 'Delayed' : 'On Time';
+                              await apiFetch(`/api/attendance/transport/${r.id}`, { method: 'PATCH', body: JSON.stringify({ morningStatus: next }) });
+                              showToast(`Updated ${r.routeName} → ${next}`);
+                              loadAll();
+                            }}
+                          >
+                            Toggle
+                          </button>
+                        {/if}
+                      </div>
+                    </td>
+                  </tr>
+                {/each}
+              {:else}
+                <tr><td colspan={4}><small>No transport routes configured.</small></td></tr>
+              {/if}
+            </tbody>
+          </table>
+        </div>
+      {:else if tab === 'library'}
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Book Title &amp; Author</th><th>Code</th><th>Status</th>{#if isAdmin}<th>Desk Action</th>{/if}</tr></thead>
+            <tbody>
+              {#if books.length}
+                {#each books as b}
+                  <tr>
+                    <td><strong>{b.title}</strong><br /><small>{b.author}{b.issuedToName ? ` · Issued to ${b.issuedToName} (due ${b.dueDate || '—'})` : ''}</small></td>
+                    <td><code>{b.bookCode}</code></td>
+                    <td><span class={`badge ${b.status === 'Available' ? 'good' : 'warn'}`}>{b.status}</span></td>
+                    {#if isAdmin}
+                      <td>
+                        {#if b.status === 'Available'}
+                          <button
+                            class="btn btn-primary btn-sm"
+                            type="button"
+                            onclick={async () => {
+                              await apiFetch(`/api/comms/library/${b.id}`, {
+                                method: 'PATCH',
+                                body: JSON.stringify({ status: 'Issued', issuedToStudentId: 'STU-901', issuedToName: 'Aarav Kumar', dueDate: '2026-12-20' })
+                              });
+                              showToast(`Issued "${b.title}"`);
+                              loadAll();
+                            }}
+                          >
+                            Issue
+                          </button>
+                        {:else}
+                          <button
+                            class="btn btn-sm"
+                            type="button"
+                            onclick={async () => {
+                              await apiFetch(`/api/comms/library/${b.id}`, { method: 'PATCH', body: JSON.stringify({ status: 'Available' }) });
+                              showToast(`Returned "${b.title}"`);
+                              loadAll();
+                            }}
+                          >
+                            Return
+                          </button>
+                        {/if}
+                      </td>
+                    {/if}
+                  </tr>
+                {/each}
+              {:else}
+                <tr><td colspan={4}><small>No books loaded in library catalog.</small></td></tr>
+              {/if}
+            </tbody>
+          </table>
+        </div>
+      {:else if tab === 'certs'}
+        <div class="list">
+          {#if certs.length}
+            {#each certs as c}
+              <div class="list-item">
+                <div><strong>{c.certType} Certificate</strong> — {c.studentName} ({c.classGrade})<small>{c.details || c.studentId} · Issued by {c.issuedBy || 'Office'}</small></div>
+                <span class={`badge ${c.status === 'Issued' ? 'good' : 'warn'}`}>{c.status}</span>
+              </div>
+            {/each}
+          {:else}
+            <p><small>No Bonafide or Transfer Certificates issued.</small></p>
+          {/if}
+        </div>
+      {:else}
+        <div>
+          <div class="chip-row" style="margin-bottom: 14px;">
+            <a class="btn btn-soft btn-sm" href="http://localhost:8282" target="_blank" rel="noreferrer">Open Workflow Studio (:8282) ↗</a>
+            <a class="btn btn-soft btn-sm" href="http://localhost:8181" target="_blank" rel="noreferrer">Open Swagger Hub (:8181) ↗</a>
+          </div>
+          <div class="list">
+            {#each SERVICES as s}
+              {@const st = health[s.key] || 'checking...'}
+              <div class="list-item">
+                <div><strong>{s.label}</strong><small>Container port :{s.port} · Proxy <code>{s.url}</code></small></div>
+                <span class={`badge ${st === 'healthy' ? 'good' : 'bad'}`}>{st}</span>
+              </div>
+            {/each}
+          </div>
+        </div>
+      {/if}
+    </section>
+
+    <Drawer open={holOpen} title="Add School Holiday" onClose={() => (holOpen = false)}>
+      <form class="list" onsubmit={async (e) => { e.preventDefault(); await apiFetch('/api/attendance/holidays', { method: 'POST', body: JSON.stringify(holForm) }); holOpen = false; holForm = { holidayDate: '', title: '', category: 'Festival' }; showToast('Holiday added'); loadAll(); }}>
+        <label class="field">Date<input required type="date" bind:value={holForm.holidayDate} /></label>
+        <label class="field">Holiday / Event Title<input required bind:value={holForm.title} /></label>
+        <label class="field">Category<select bind:value={holForm.category}><option value="Festival">Festival</option><option value="National Holiday">National Holiday</option><option value="School Event">School Event</option></select></label>
+        <button class="btn btn-primary" type="submit">Add Holiday</button>
+      </form>
+    </Drawer>
+
+    <Drawer open={bookOpen} title="Add Library Book" onClose={() => (bookOpen = false)}>
+      <form class="list" onsubmit={async (e) => { e.preventDefault(); await apiFetch('/api/comms/library', { method: 'POST', body: JSON.stringify(bookForm) }); bookOpen = false; bookForm = { bookCode: '', title: '', author: '' }; showToast('Book cataloged'); loadAll(); }}>
+        <label class="field">Book Code (optional)<input bind:value={bookForm.bookCode} placeholder="LIB-109" /></label>
+        <label class="field">Book Title<input required bind:value={bookForm.title} /></label>
+        <label class="field">Author<input required bind:value={bookForm.author} /></label>
+        <button class="btn btn-primary" type="submit">Add to Catalog</button>
+      </form>
+    </Drawer>
+
+    <Drawer open={certOpen} title="Issue Admission / Bonafide / TC" onClose={() => (certOpen = false)}>
+      <form class="list" onsubmit={async (e) => { e.preventDefault(); await apiFetch('/api/comms/certificates', { method: 'POST', body: JSON.stringify(certForm) }); certOpen = false; showToast('Certificate issued'); loadAll(); }}>
+        <div class="form-row">
+          <label class="field">Student ID<input required bind:value={certForm.studentId} /></label>
+          <label class="field">Class<input required bind:value={certForm.classGrade} /></label>
+        </div>
+        <label class="field">Student Name<input required bind:value={certForm.studentName} /></label>
+        <label class="field">Certificate Type<select bind:value={certForm.certType}><option value="Bonafide">Bonafide Certificate</option><option value="Admission">Admission Certificate</option><option value="TC">Transfer Certificate (TC)</option></select></label>
+        <label class="field">Details / Purpose<input required bind:value={certForm.details} /></label>
+        <button class="btn btn-primary" type="submit">Issue Official Certificate</button>
+      </form>
+    </Drawer>
+  {/snippet}
+</SchoolShell>
