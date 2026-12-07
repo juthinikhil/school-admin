@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { page } from '$app/state';
   import SchoolShell from '$lib/components/SchoolShell.svelte';
   import Avatar from '$lib/components/Avatar.svelte';
   import QrSvg from '$lib/components/QrSvg.svelte';
@@ -21,6 +22,14 @@
 
   let condForm = $state({ category: 'Merit', title: 'Positive Observation', notes: '', sharedWithParent: true });
   let coForm = $state({ examTerm: 'SA-1', artGrade: 'A', sportsGrade: 'A', disciplineGrade: 'A+', workEducation: 'A', remarks: 'Active participation' });
+
+  $effect(() => {
+    const qid = new URLSearchParams(page.url.search).get('id') || '';
+    if (currentUser && qid && qid !== studentId) {
+      studentId = qid;
+      loadProfile(qid, currentUser);
+    }
+  });
 
   async function initStudentPage(u: UserProfile) {
     currentUser = u;
@@ -249,12 +258,16 @@
               class="form-row no-print"
               onsubmit={async (e) => {
                 e.preventDefault();
-                await apiFetch('/api/academic/co-scholastic', {
-                  method: 'POST',
-                  body: JSON.stringify({ ...coForm, studentId, studentName: student?.fullName || studentId })
-                });
-                showToast('Co-Scholastic assessment saved');
-                loadProfile(studentId, user);
+                try {
+                  await apiFetch('/api/academic/co-scholastic', {
+                    method: 'POST',
+                    body: JSON.stringify({ ...coForm, studentId, studentName: student?.fullName || studentId })
+                  });
+                  showToast('Co-Scholastic assessment saved');
+                  loadProfile(studentId, user);
+                } catch (err: any) {
+                  showToast(err.message, true);
+                }
               }}
             >
               <label class="field">Term<select bind:value={coForm.examTerm}><option>FA-1</option><option>SA-1</option><option>SA-2</option></select></label>
@@ -326,13 +339,17 @@
               style="margin-bottom: 14px;"
               onsubmit={async (e) => {
                 e.preventDefault();
-                await apiFetch('/api/academic/conduct', {
-                  method: 'POST',
-                  body: JSON.stringify({ ...condForm, studentId, studentName: student?.fullName || studentId })
-                });
-                condForm.notes = '';
-                showToast('Conduct log saved');
-                loadProfile(studentId, user);
+                try {
+                  await apiFetch('/api/academic/conduct', {
+                    method: 'POST',
+                    body: JSON.stringify({ ...condForm, studentId, studentName: student?.fullName || studentId })
+                  });
+                  condForm.notes = '';
+                  showToast('Conduct log saved');
+                  loadProfile(studentId, user);
+                } catch (err: any) {
+                  showToast(err.message, true);
+                }
               }}
             >
               <label class="field">Category<select bind:value={condForm.category}><option value="Merit">Merit / Praise</option><option value="Conduct">Discipline</option><option value="Counselor">Counseling</option></select></label>

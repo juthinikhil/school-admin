@@ -107,7 +107,18 @@
                 <div class="chip-row">
                   <span class="badge info">{h.category || 'Holiday'}</span>
                   {#if isAdmin}
-                    <button class="btn btn-danger btn-sm" type="button" onclick={async () => { await apiFetch(`/api/attendance/holidays/${h.id}`, { method: 'DELETE' }); showToast('Removed'); loadAll(); }}>✕</button>
+                    <button
+                      class="btn btn-danger btn-sm"
+                      type="button"
+                      onclick={async () => {
+                        try {
+                          await apiFetch(`/api/attendance/holidays/${h.id}`, { method: 'DELETE' });
+                          showToast('Removed');
+                          loadAll();
+                        } catch (err: any) {
+                          showToast(err.message, true);
+                        }
+                      }}>✕</button>
                   {/if}
                 </div>
               </div>
@@ -135,10 +146,14 @@
                             class="btn btn-sm"
                             type="button"
                             onclick={async () => {
-                              const next = r.morningStatus === 'On Time' ? 'Delayed' : 'On Time';
-                              await apiFetch(`/api/attendance/transport/${r.id}`, { method: 'PATCH', body: JSON.stringify({ morningStatus: next }) });
-                              showToast(`Updated ${r.routeName} → ${next}`);
-                              loadAll();
+                              try {
+                                const next = r.morningStatus === 'On Time' ? 'Delayed' : 'On Time';
+                                await apiFetch(`/api/attendance/transport/${r.id}`, { method: 'PATCH', body: JSON.stringify({ morningStatus: next }) });
+                                showToast(`Updated ${r.routeName} → ${next}`);
+                                loadAll();
+                              } catch (err: any) {
+                                showToast(err.message, true);
+                              }
                             }}
                           >
                             Toggle
@@ -172,12 +187,16 @@
                             class="btn btn-primary btn-sm"
                             type="button"
                             onclick={async () => {
-                              await apiFetch(`/api/comms/library/${b.id}`, {
-                                method: 'PATCH',
-                                body: JSON.stringify({ status: 'Issued', issuedToStudentId: 'STU-901', issuedToName: 'Aarav Kumar', dueDate: '2026-12-20' })
-                              });
-                              showToast(`Issued "${b.title}"`);
-                              loadAll();
+                              try {
+                                await apiFetch(`/api/comms/library/${b.id}`, {
+                                  method: 'PATCH',
+                                  body: JSON.stringify({ status: 'Issued', issuedToStudentId: 'STU-901', issuedToName: 'Aarav Kumar', dueDate: '2026-12-20' })
+                                });
+                                showToast(`Issued "${b.title}"`);
+                                loadAll();
+                              } catch (err: any) {
+                                showToast(err.message, true);
+                              }
                             }}
                           >
                             Issue
@@ -187,9 +206,13 @@
                             class="btn btn-sm"
                             type="button"
                             onclick={async () => {
-                              await apiFetch(`/api/comms/library/${b.id}`, { method: 'PATCH', body: JSON.stringify({ status: 'Available' }) });
-                              showToast(`Returned "${b.title}"`);
-                              loadAll();
+                              try {
+                                await apiFetch(`/api/comms/library/${b.id}`, { method: 'PATCH', body: JSON.stringify({ status: 'Available' }) });
+                                showToast(`Returned "${b.title}"`);
+                                loadAll();
+                              } catch (err: any) {
+                                showToast(err.message, true);
+                              }
                             }}
                           >
                             Return
@@ -221,8 +244,8 @@
       {:else}
         <div>
           <div class="chip-row" style="margin-bottom: 14px;">
-            <a class="btn btn-soft btn-sm" href="http://localhost:8282" target="_blank" rel="noreferrer">Open Workflow Studio (:8282) ↗</a>
-            <a class="btn btn-soft btn-sm" href="http://localhost:8181" target="_blank" rel="noreferrer">Open Swagger Hub (:8181) ↗</a>
+            <a class="btn btn-soft btn-sm" href={typeof window !== 'undefined' ? `${window.location.protocol}//${window.location.hostname}:8282` : 'http://localhost:8282'} target="_blank" rel="noreferrer">Open Workflow Studio (:8282) ↗</a>
+            <a class="btn btn-soft btn-sm" href={typeof window !== 'undefined' ? `${window.location.protocol}//${window.location.hostname}:8181` : 'http://localhost:8181'} target="_blank" rel="noreferrer">Open Swagger Hub (:8181) ↗</a>
           </div>
           <div class="list">
             {#each SERVICES as s}
@@ -238,7 +261,7 @@
     </section>
 
     <Drawer open={holOpen} title="Add School Holiday" onClose={() => (holOpen = false)}>
-      <form class="list" onsubmit={async (e) => { e.preventDefault(); await apiFetch('/api/attendance/holidays', { method: 'POST', body: JSON.stringify(holForm) }); holOpen = false; holForm = { holidayDate: '', title: '', category: 'Festival' }; showToast('Holiday added'); loadAll(); }}>
+      <form class="list" onsubmit={async (e) => { e.preventDefault(); try { await apiFetch('/api/attendance/holidays', { method: 'POST', body: JSON.stringify(holForm) }); holOpen = false; holForm = { holidayDate: '', title: '', category: 'Festival' }; showToast('Holiday added'); loadAll(); } catch (err: any) { showToast(err.message, true); } }}>
         <label class="field">Date<input required type="date" bind:value={holForm.holidayDate} /></label>
         <label class="field">Holiday / Event Title<input required bind:value={holForm.title} /></label>
         <label class="field">Category<select bind:value={holForm.category}><option value="Festival">Festival</option><option value="National Holiday">National Holiday</option><option value="School Event">School Event</option></select></label>
@@ -247,7 +270,7 @@
     </Drawer>
 
     <Drawer open={bookOpen} title="Add Library Book" onClose={() => (bookOpen = false)}>
-      <form class="list" onsubmit={async (e) => { e.preventDefault(); await apiFetch('/api/comms/library', { method: 'POST', body: JSON.stringify(bookForm) }); bookOpen = false; bookForm = { bookCode: '', title: '', author: '' }; showToast('Book cataloged'); loadAll(); }}>
+      <form class="list" onsubmit={async (e) => { e.preventDefault(); try { await apiFetch('/api/comms/library', { method: 'POST', body: JSON.stringify(bookForm) }); bookOpen = false; bookForm = { bookCode: '', title: '', author: '' }; showToast('Book cataloged'); loadAll(); } catch (err: any) { showToast(err.message, true); } }}>
         <label class="field">Book Code (optional)<input bind:value={bookForm.bookCode} placeholder="LIB-109" /></label>
         <label class="field">Book Title<input required bind:value={bookForm.title} /></label>
         <label class="field">Author<input required bind:value={bookForm.author} /></label>
@@ -256,7 +279,7 @@
     </Drawer>
 
     <Drawer open={certOpen} title="Issue Admission / Bonafide / TC" onClose={() => (certOpen = false)}>
-      <form class="list" onsubmit={async (e) => { e.preventDefault(); await apiFetch('/api/comms/certificates', { method: 'POST', body: JSON.stringify(certForm) }); certOpen = false; showToast('Certificate issued'); loadAll(); }}>
+      <form class="list" onsubmit={async (e) => { e.preventDefault(); try { await apiFetch('/api/comms/certificates', { method: 'POST', body: JSON.stringify(certForm) }); certOpen = false; showToast('Certificate issued'); loadAll(); } catch (err: any) { showToast(err.message, true); } }}>
         <div class="form-row">
           <label class="field">Student ID<input required bind:value={certForm.studentId} /></label>
           <label class="field">Class<input required bind:value={certForm.classGrade} /></label>

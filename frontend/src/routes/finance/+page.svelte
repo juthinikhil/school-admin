@@ -134,7 +134,7 @@
                     {/if}
                     {#if isFinanceAdmin}
                       <button class="btn btn-sm" type="button" onclick={() => { invForm = { ...inv, _editing: inv.id }; invOpen = true; }}>Edit</button>
-                      <button class="btn btn-danger btn-sm" type="button" onclick={async () => { await apiFetch(`/api/billing/invoices/${encodeURIComponent(inv.id)}`, { method: 'DELETE' }); showToast('Deleted'); loadAll(); }}>Delete</button>
+                      <button class="btn btn-danger btn-sm" type="button" onclick={async () => { try { await apiFetch(`/api/billing/invoices/${encodeURIComponent(inv.id)}`, { method: 'DELETE' }); showToast('Deleted'); loadAll(); } catch (err: any) { showToast(err.message, true); } }}>Delete</button>
                     {:else}
                       <button class="btn btn-sm" type="button" onclick={() => window.print()}>Receipt</button>
                     {/if}
@@ -174,7 +174,7 @@
     </section>
 
     <Drawer open={invOpen} title={invForm._editing ? `Edit ${invForm._editing}` : 'New Fee Receipt'} onClose={() => (invOpen = false)}>
-      <form class="form-grid" onsubmit={async (e) => { e.preventDefault(); const stu = students.find((s) => (s.linkedStudentId || s.username) === invForm.studentId); const body = { ...invForm, studentName: stu?.fullName || invForm.studentId, amount: Number(invForm.amount) }; if (invForm._editing) await apiFetch(`/api/billing/invoices/${encodeURIComponent(invForm._editing)}`, { method: 'PUT', body: JSON.stringify(body) }); else await apiFetch('/api/billing/invoices', { method: 'POST', body: JSON.stringify(body) }); invOpen = false; showToast('Receipt saved'); loadAll(); }}>
+      <form class="form-grid" onsubmit={async (e) => { e.preventDefault(); try { const stu = students.find((s) => (s.linkedStudentId || s.username) === invForm.studentId); const body = { ...invForm, studentName: stu?.fullName || invForm.studentId, amount: Number(invForm.amount) }; if (invForm._editing) await apiFetch(`/api/billing/invoices/${encodeURIComponent(invForm._editing)}`, { method: 'PUT', body: JSON.stringify(body) }); else await apiFetch('/api/billing/invoices', { method: 'POST', body: JSON.stringify(body) }); invOpen = false; showToast('Receipt saved'); loadAll(); } catch (err: any) { showToast(err.message, true); } }}>
         <label class="field" style="grid-column: 1 / -1;">Student<select bind:value={invForm.studentId}>{#each students as s}{@const sid = s.linkedStudentId || s.username}<option value={sid}>{s.fullName} ({sid})</option>{/each}</select></label>
         <label class="field" style="grid-column: 1 / -1;">Term<input required bind:value={invForm.term} /></label>
         <label class="field">Amount (₹)<input type="number" min={1} required bind:value={invForm.amount} /></label>
@@ -193,7 +193,7 @@
           </div>
           <div><strong>Pay {inr(payInv.amount)} via UPI</strong><small>juthisschool.hnk@sbi (Hanamkonda) · Receipt {payInv.id}</small></div>
         </div>
-        <form class="form-grid" onsubmit={async (e) => { e.preventDefault(); await apiFetch(`/api/billing/invoices/${encodeURIComponent(payInv.id)}`, { method: 'PATCH', body: JSON.stringify({ status: 'Paid', paymentMode: payMode, paymentRef: payRef }) }); const paidId = payInv.id; payInv = null; showToast(`Receipt ${paidId} paid`); loadAll(); }}>
+        <form class="form-grid" onsubmit={async (e) => { e.preventDefault(); try { await apiFetch(`/api/billing/invoices/${encodeURIComponent(payInv.id)}`, { method: 'PATCH', body: JSON.stringify({ status: 'Paid', paymentMode: payMode, paymentRef: payRef }) }); const paidId = payInv.id; payInv = null; showToast(`Receipt ${paidId} paid`); loadAll(); } catch (err: any) { showToast(err.message, true); } }}>
           <label class="field" style="grid-column: 1 / -1;">Payment Mode<select bind:value={payMode}><option value="UPI">UPI / QR Code</option><option value="Bank Transfer">Bank Transfer</option><option value="Cash">Cash Counter</option><option value="Cheque">Cheque</option></select></label>
           <label class="field" style="grid-column: 1 / -1;">UTR / Ref #<input bind:value={payRef} /></label>
           <div style="grid-column: 1 / -1;"><button class="btn btn-primary" type="submit" style="width: 100%; justify-content: center;">Confirm Payment (₹)</button></div>
@@ -206,22 +206,26 @@
         class="form-grid"
         onsubmit={async (e) => {
           e.preventDefault();
-          const targets = students
-            .filter((s) => !bulkForm.gradeFilter || s.grade === bulkForm.gradeFilter)
-            .map((s) => ({ studentId: s.linkedStudentId || s.username, studentName: s.fullName, grade: s.grade }));
-          const res = await apiFetch('/api/billing/invoices/bulk-generate', {
-            method: 'POST',
-            body: JSON.stringify({
-              term: bulkForm.term,
-              students: targets,
-              discountPct: Number(bulkForm.discountPct),
-              lateFee: Number(bulkForm.lateFee),
-              concessionNote: bulkForm.concessionNote
-            })
-          });
-          bulkOpen = false;
-          showToast(`Generated ${res.count} fee receipts`);
-          loadAll();
+          try {
+            const targets = students
+              .filter((s) => !bulkForm.gradeFilter || s.grade === bulkForm.gradeFilter)
+              .map((s) => ({ studentId: s.linkedStudentId || s.username, studentName: s.fullName, grade: s.grade }));
+            const res = await apiFetch('/api/billing/invoices/bulk-generate', {
+              method: 'POST',
+              body: JSON.stringify({
+                term: bulkForm.term,
+                students: targets,
+                discountPct: Number(bulkForm.discountPct),
+                lateFee: Number(bulkForm.lateFee),
+                concessionNote: bulkForm.concessionNote
+              })
+            });
+            bulkOpen = false;
+            showToast(`Generated ${res.count} fee receipts`);
+            loadAll();
+          } catch (err: any) {
+            showToast(err.message, true);
+          }
         }}
       >
         <label class="field" style="grid-column: 1 / -1;">Term Label<input required bind:value={bulkForm.term} /></label>
@@ -234,7 +238,7 @@
     </Drawer>
 
     <Drawer open={fsOpen} title="Save Class Fee Structure (₹)" onClose={() => (fsOpen = false)}>
-      <form class="form-grid" onsubmit={async (e) => { e.preventDefault(); await apiFetch('/api/billing/fee-structures', { method: 'POST', body: JSON.stringify(fsForm) }); fsOpen = false; showToast('Fee structure saved'); loadAll(); }}>
+      <form class="form-grid" onsubmit={async (e) => { e.preventDefault(); try { await apiFetch('/api/billing/fee-structures', { method: 'POST', body: JSON.stringify(fsForm) }); fsOpen = false; showToast('Fee structure saved'); loadAll(); } catch (err: any) { showToast(err.message, true); } }}>
         <label class="field" style="grid-column: 1 / -1;">Class Band<input required bind:value={fsForm.classGrade} placeholder="Class 6–8 (Middle)" /></label>
         <label class="field">Tuition (₹)<input type="number" required bind:value={fsForm.tuitionFee} /></label>
         <label class="field">Transport (₹)<input type="number" bind:value={fsForm.transportFee} /></label>

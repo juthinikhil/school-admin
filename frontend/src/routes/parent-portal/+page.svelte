@@ -167,12 +167,16 @@
                     class="btn btn-primary btn-sm"
                     type="button"
                     onclick={async () => {
-                      await apiFetch(`/api/attendance/ptm-slots/${s.id}/book`, {
-                        method: 'PATCH',
-                        body: JSON.stringify({ studentId: sid, studentName: activeChild?.fullName || sid, status: 'Booked' })
-                      });
-                      showToast('PTM slot booked');
-                      loadPortal(sid);
+                      try {
+                        await apiFetch(`/api/attendance/ptm-slots/${s.id}/book`, {
+                          method: 'PATCH',
+                          body: JSON.stringify({ studentId: sid, studentName: activeChild?.fullName || sid, status: 'Booked' })
+                        });
+                        showToast('PTM slot booked');
+                        loadPortal(sid);
+                      } catch (err: any) {
+                        showToast(err.message, true);
+                      }
                     }}
                   >
                     Book Slot

@@ -118,9 +118,13 @@
                         value={e.stage}
                         onchange={async (ev) => {
                           const stage = (ev.target as HTMLSelectElement).value;
-                          await apiFetch(`/api/admissions/enquiries/${e.id}`, { method: 'PATCH', body: JSON.stringify({ stage }) });
-                          showToast(`${e.studentName} -> ${stage}`);
-                          loadAll();
+                          try {
+                            await apiFetch(`/api/admissions/enquiries/${e.id}`, { method: 'PATCH', body: JSON.stringify({ stage }) });
+                            showToast(`${e.studentName} -> ${stage}`);
+                            loadAll();
+                          } catch (err: any) {
+                            showToast(err.message, true);
+                          }
                         }}
                       >
                         {#each STAGES as st}<option value={st}>{st}</option>{/each}
@@ -173,7 +177,7 @@
     </section>
 
     <Drawer open={newOpen} title="New Admission Enquiry" onClose={() => (newOpen = false)}>
-      <form class="list" onsubmit={async (e) => { e.preventDefault(); await apiFetch('/api/admissions/enquiries', { method: 'POST', body: JSON.stringify(newForm) }); newOpen = false; showToast('Enquiry created'); loadAll(); }}>
+      <form class="list" onsubmit={async (e) => { e.preventDefault(); try { await apiFetch('/api/admissions/enquiries', { method: 'POST', body: JSON.stringify(newForm) }); newOpen = false; newForm = { studentName: '', targetGrade: 'Class 5', guardianName: '', guardianPhone: '+91-98800-00000', guardianEmail: '', previousSchool: '', concessionPct: 0, notes: '' }; showToast('Enquiry created'); loadAll(); } catch (err: any) { showToast(err.message, true); } }}>
         <div class="form-row">
           <label class="field">Applicant Name<input required bind:value={newForm.studentName} /></label>
           <label class="field">Target Class<select bind:value={newForm.targetGrade}>{#each Array.from({ length: 10 }, (_, i) => `Class ${i + 1}`) as g}<option value={g}>{g}</option>{/each}</select></label>
@@ -183,16 +187,17 @@
           <label class="field">Phone<input required bind:value={newForm.guardianPhone} /></label>
         </div>
         <div class="form-row">
+          <label class="field">Guardian Email<input type="email" bind:value={newForm.guardianEmail} placeholder="parent@example.com" /></label>
           <label class="field">Previous School<input bind:value={newForm.previousSchool} /></label>
-          <label class="field">Scholarship %<input type="number" min={0} max={100} bind:value={newForm.concessionPct} /></label>
         </div>
+        <label class="field">Scholarship %<input type="number" min={0} max={100} bind:value={newForm.concessionPct} /></label>
         <label class="field">Notes<textarea rows={3} bind:value={newForm.notes}></textarea></label>
         <button class="btn btn-primary" type="submit">Submit Application</button>
       </form>
     </Drawer>
 
     <Drawer open={assessOpen} title="Record Entrance Assessment" onClose={() => (assessOpen = false)}>
-      <form class="list" onsubmit={async (e) => { e.preventDefault(); await apiFetch('/api/admissions/assessments', { method: 'POST', body: JSON.stringify(assessForm) }); assessOpen = false; showToast('Assessment recorded'); loadAll(); }}>
+      <form class="list" onsubmit={async (e) => { e.preventDefault(); try { await apiFetch('/api/admissions/assessments', { method: 'POST', body: JSON.stringify(assessForm) }); assessOpen = false; showToast('Assessment recorded'); loadAll(); } catch (err: any) { showToast(err.message, true); } }}>
         <div class="form-row">
           <label class="field">Test Score (%)<input type="number" min={0} max={100} required bind:value={assessForm.testScore} /></label>
           <label class="field">Recommendation<select bind:value={assessForm.readinessRating}><option>Highly Recommended</option><option>Recommended</option><option>Waitlist</option></select></label>

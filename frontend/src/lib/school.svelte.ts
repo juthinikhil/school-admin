@@ -136,7 +136,8 @@ export const SUBMENUS: Record<string, { href: string; label: string; roles: Role
   ],
   comms: [
     { href: '/communication', label: 'Notices & Messages', roles: ALL_ROLES },
-    { href: '/parent-portal', label: 'Principal Escalations', roles: ['Principal', 'Parent'] }
+    { href: '/principal-ops', label: 'Principal Escalations', roles: ['Principal'] },
+    { href: '/parent-portal', label: 'Principal Escalations', roles: ['Parent'] }
   ],
   ai: [
     { href: '/ai', label: 'School AI Assistant', roles: ['Principal', 'Teacher', 'Parent', 'Student'] },
@@ -256,7 +257,7 @@ export function inferModuleKey(pathname: string, role?: Role): string {
   const stripped = BASE_PATH && pathname.startsWith(BASE_PATH) ? pathname.slice(BASE_PATH.length) || '/' : pathname;
   const p = stripped.replace(/\/$/, '') || '/overview';
   const isPS = role === 'Parent' || role === 'Student';
-  if (p === '/principal-ops' || p === '/logins') return 'principal';
+  if (p === '/principal-ops' || p === '/logins' || (p === '/settings' && role === 'Principal')) return 'principal';
   if (p === '/parent-portal') return 'parent';
   if (p === '/students' || p === '/parents') return 'students';
   if (p === '/student-profile') return isPS ? 'dossier' : 'students';

@@ -80,8 +80,8 @@
             <h4>Principal Platform Tools</h4>
             <div class="chip-row">
               <a class="btn btn-primary btn-sm" href={appHref('/logins')}>Open Logins &amp; RBAC</a>
-              <a class="btn btn-soft btn-sm" href="http://localhost:8282" target="_blank" rel="noreferrer">Workflow Studio (:8282) ↗</a>
-              <a class="btn btn-soft btn-sm" href="http://localhost:8181" target="_blank" rel="noreferrer">Swagger API Hub (:8181) ↗</a>
+              <a class="btn btn-soft btn-sm" href={typeof window !== 'undefined' ? `${window.location.protocol}//${window.location.hostname}:8282` : 'http://localhost:8282'} target="_blank" rel="noreferrer">Workflow Studio (:8282) ↗</a>
+              <a class="btn btn-soft btn-sm" href={typeof window !== 'undefined' ? `${window.location.protocol}//${window.location.hostname}:8181` : 'http://localhost:8181'} target="_blank" rel="noreferrer">Swagger API Hub (:8181) ↗</a>
             </div>
           </div>
         {/if}

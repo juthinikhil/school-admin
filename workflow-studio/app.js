@@ -379,7 +379,7 @@
 
       { id: 'pg', x: 40, y: 325, w: 430, h: 58, title: 'PostgreSQL 16 Server (postgres:5432)', sub: 'identity_db | academic_db | attendance_db | billing_db | comms_db | ai_db', fill: '#2e1d3d', stroke: '#c084fc' },
       { id: 'redis', x: 495, y: 325, w: 145, h: 58, title: 'Redis Cache', sub: 'redis:6379 (60s TTL)', fill: '#3f1d24', stroke: '#f87171' },
-      { id: 'ollama', x: 660, y: 325, w: 145, h: 58, title: 'Host Ollama', sub: ':11434 qwen2.5:7b', fill: '#163626', stroke: '#4ade80' }
+      { id: 'ollama', x: 660, y: 325, w: 145, h: 58, title: 'Host Ollama', sub: ':11434 qwen3.5:4b', fill: '#163626', stroke: '#4ade80' }
     ];
     const edges = [
       ['ui', 'gw'], ['wf', 'gw'], ['sw', 'gw'],

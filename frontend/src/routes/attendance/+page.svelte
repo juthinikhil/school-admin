@@ -157,16 +157,20 @@
                 class="btn btn-primary btn-sm"
                 type="button"
                 onclick={async () => {
-                  const entries = students.map((u) => {
-                    const sid = u.linkedStudentId || u.username;
-                    return { studentId: sid, studentName: u.fullName, status: bulkSel[sid] || 'present' };
-                  });
-                  const res = await apiFetch<{ count: number }>('/api/attendance/attendance/bulk', {
-                    method: 'POST',
-                    body: JSON.stringify({ classId, entries })
-                  });
-                  showToast(`Recorded ${res.count} students for ${classId}`);
-                  loadBase(user);
+                  try {
+                    const entries = students.map((u) => {
+                      const sid = u.linkedStudentId || u.username;
+                      return { studentId: sid, studentName: u.fullName, status: bulkSel[sid] || 'present' };
+                    });
+                    const res = await apiFetch<{ count: number }>('/api/attendance/attendance/bulk', {
+                      method: 'POST',
+                      body: JSON.stringify({ classId, entries })
+                    });
+                    showToast(`Recorded ${res.count} students for ${classId}`);
+                    loadBase(user);
+                  } catch (err: any) {
+                    showToast(err.message, true);
+                  }
                 }}
               >
                 Submit Class Register
@@ -248,7 +252,7 @@
     </section>
 
     <Drawer open={drawer === 'mark'} title={markForm.id ? `Edit Log #${markForm.id}` : 'Mark Single Student'} onClose={() => (drawer = null)}>
-      <form class="form-grid" onsubmit={async (e) => { e.preventDefault(); const stu = students.find((s) => (s.linkedStudentId || s.username) === markForm.studentId); if (markForm.id) await apiFetch(`/api/attendance/attendance/${markForm.id}`, { method: 'PUT', body: JSON.stringify({ status: markForm.status, date: markForm.date }) }); else await apiFetch('/api/attendance/attendance/mark', { method: 'POST', body: JSON.stringify({ ...markForm, studentName: stu?.fullName || markForm.studentId }) }); drawer = null; showToast('Attendance saved'); loadBase(user); }}>
+      <form class="form-grid" onsubmit={async (e) => { e.preventDefault(); try { const stu = students.find((s) => (s.linkedStudentId || s.username) === markForm.studentId); if (markForm.id) await apiFetch(`/api/attendance/attendance/${markForm.id}`, { method: 'PUT', body: JSON.stringify({ status: markForm.status, date: markForm.date }) }); else await apiFetch('/api/attendance/attendance/mark', { method: 'POST', body: JSON.stringify({ ...markForm, studentName: stu?.fullName || markForm.studentId }) }); drawer = null; showToast('Attendance saved'); loadBase(user); } catch (err: any) { showToast(err.message, true); } }}>
         <label class="field">Class<select bind:value={markForm.classId}>{#each classes as c}<option value={c.classId}>{c.title}</option>{/each}</select></label>
         <label class="field">Student<select bind:value={markForm.studentId}>{#each students as u}{@const sid = u.linkedStudentId || u.username}<option value={sid}>{u.fullName}</option>{/each}</select></label>
         <label class="field">Status<select bind:value={markForm.status}><option value="present">present</option><option value="absent">absent</option><option value="late">late</option><option value="excused">excused</option></select></label>
@@ -258,7 +262,7 @@
     </Drawer>
 
     <Drawer open={drawer === 'leave'} title="Submit Leave Request" onClose={() => (drawer = null)}>
-      <form class="form-grid" onsubmit={async (e) => { e.preventDefault(); const stu = students.find((s) => (s.linkedStudentId || s.username) === leaveForm.studentId); await apiFetch('/api/attendance/leaves', { method: 'POST', body: JSON.stringify({ ...leaveForm, studentName: stu?.fullName || leaveForm.studentId }) }); drawer = null; leaveForm = { ...leaveForm, reason: '' }; showToast('Leave submitted'); loadBase(user); }}>
+      <form class="form-grid" onsubmit={async (e) => { e.preventDefault(); try { const stu = students.find((s) => (s.linkedStudentId || s.username) === leaveForm.studentId); await apiFetch('/api/attendance/leaves', { method: 'POST', body: JSON.stringify({ ...leaveForm, studentName: stu?.fullName || leaveForm.studentId }) }); drawer = null; leaveForm = { ...leaveForm, reason: '' }; showToast('Leave submitted'); loadBase(user); } catch (err: any) { showToast(err.message, true); } }}>
         <label class="field">Student<select bind:value={leaveForm.studentId}>{#each leaveStudents as u}{@const sid = u.linkedStudentId || u.username}<option value={sid}>{u.fullName}</option>{/each}</select></label>
         <label class="field">Date<input type="date" bind:value={leaveForm.leaveDate} required /></label>
         <label class="field" style="grid-column: 1 / -1;">Reason<textarea rows={3} required bind:value={leaveForm.reason}></textarea></label>
@@ -267,7 +271,7 @@
     </Drawer>
 
     <Drawer open={drawer === 'qr'} title="Gate QR Check-In" onClose={() => (drawer = null)}>
-      <form class="form-grid" onsubmit={async (e) => { e.preventDefault(); const stu = students.find((s) => (s.linkedStudentId || s.username) === qrForm.studentId); await apiFetch('/api/attendance/attendance/qr-checkin', { method: 'POST', body: JSON.stringify({ ...qrForm, studentName: stu?.fullName || qrForm.studentId }) }); drawer = null; showToast('QR check-in recorded'); loadBase(user); }}>
+      <form class="form-grid" onsubmit={async (e) => { e.preventDefault(); try { const stu = students.find((s) => (s.linkedStudentId || s.username) === qrForm.studentId); await apiFetch('/api/attendance/attendance/qr-checkin', { method: 'POST', body: JSON.stringify({ ...qrForm, studentName: stu?.fullName || qrForm.studentId }) }); drawer = null; showToast('QR check-in recorded'); loadBase(user); } catch (err: any) { showToast(err.message, true); } }}>
         <label class="field">Student<select bind:value={qrForm.studentId}>{#each students as u}{@const sid = u.linkedStudentId || u.username}<option value={sid}>{u.fullName}</option>{/each}</select></label>
         <label class="field">Class<select bind:value={qrForm.classId}>{#each classes as c}<option value={c.classId}>{c.title}</option>{/each}</select></label>
         <div style="grid-column: 1 / -1;"><button class="btn btn-primary" type="submit" style="width: 100%; justify-content: center;">Record Gate Scan</button></div>

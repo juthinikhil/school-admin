@@ -7,7 +7,7 @@ const app = express();
 const PORT = process.env.PORT || 5002;
 const OLLAMA_HOST = process.env.OLLAMA_HOST || '172.17.0.1';
 const OLLAMA_PORT = process.env.OLLAMA_PORT || '11434';
-const MODEL = process.env.AI_MODEL || 'qwen2.5-coder:7b';
+const MODEL = process.env.AI_MODEL || 'qwen3.5:4b';
 const DATABASE_URL = process.env.DATABASE_URL || 'postgresql://user:password@postgres:5432/ai_db';
 const JWT_SECRET = process.env.JWT_SECRET || 'school-admin-secret-key';
 
@@ -156,6 +156,7 @@ app.post('/generate', async (req, res) => {
       model: MODEL,
       prompt: finalPrompt,
       system: systemPrompt,
+      think: false,
       stream: false,
       options: { temperature: 0.3, num_predict: 512 }
     });

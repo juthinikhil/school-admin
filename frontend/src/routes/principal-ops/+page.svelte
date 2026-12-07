@@ -79,16 +79,37 @@
 
   async function sendAbsenceAlert(a: any) {
     try {
-      await apiFetch('/api/comms/messages', {
-        method: 'POST',
-        body: JSON.stringify({
-          recipientRole: 'Parent',
-          recipientUsername: a.studentId,
-          subject: `Absence Alert: ${a.studentName}`,
-          body: `Namaste, ${a.studentName} was marked absent today without a prior leave request. Please update via Parent Desk.`
-        })
-      });
-      showToast(`Absence alert sent for ${a.studentName}`);
+      const cRes = await apiFetch<{ contacts: any[] }>(`/api/auth/contacts?studentId=${encodeURIComponent(a.studentId)}`).catch(() => ({ contacts: [] }));
+      const parent = (cRes.contacts || []).find((c) => c.role === 'Parent') || (cRes.contacts || [])[0];
+      const msgBody = `Namaste, ${a.studentName} (${a.studentId}) was marked absent today without a prior leave request. Please update via Parent Desk.`;
+      await Promise.all([
+        apiFetch('/api/notify/notifications/publish', {
+          method: 'POST',
+          body: JSON.stringify({
+            title: `Absence Alert: ${a.studentName}`,
+            message: msgBody,
+            category: 'Attendance',
+            severity: 'warn',
+            targetRole: 'Parent',
+            targetUsername: parent?.username || '',
+            studentId: a.studentId,
+            linkHref: '/attendance',
+            channels: ['in_app', 'email', 'whatsapp', 'sms']
+          })
+        }),
+        parent?.username
+          ? apiFetch('/api/comms/messages', {
+              method: 'POST',
+              body: JSON.stringify({
+                recipientRole: parent.role,
+                recipientUsername: parent.username,
+                subject: `Absence Alert: ${a.studentName}`,
+                body: msgBody
+              })
+            })
+          : Promise.resolve()
+      ]);
+      showToast(`Multi-channel absence alert dispatched for ${a.studentName}${parent ? ` (${parent.fullName})` : ''}`);
     } catch (err: any) {
       showToast(err.message, true);
     }

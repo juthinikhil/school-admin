@@ -19,7 +19,7 @@ window.WORKFLOW_STUDIO_DATA = {
         { id: 'hr', name: 'hr-payroll-service', port: ':4105 → :4005', health: '/api/hr/health', tech: 'Express + Self-Scope', db: 'hr_db', desc: 'Staff salary bands (Basic+HRA+DA-PF), monthly INR payslips, NEFT disbursement, school operational expenses.' },
         { id: 'admissions', name: 'admissions-service', port: ':4106 → :4006', health: '/api/admissions/health', tech: 'Cross-Service Orchestrator', db: 'admissions_db', desc: 'Enquiry pipeline, entrance test scoring, 1-click Enroll -> creates Auth login + Billing Term 1 receipt + SSE alert.' },
         { id: 'notify', name: 'notification-service', port: ':4107 → :4007', health: '/api/notify/health', tech: 'Redis Pub/Sub + SSE', db: 'notify_db + Redis', desc: 'Real-time Server-Sent Events alert stream (GET /events/stream), role/user push alerts & unread read-state.' },
-        { id: 'ai', name: 'ai-service', port: ':5102 → :5002', health: '/api/ai/health', tech: 'Zero-PII + Ollama HTTP', db: 'ai_db + Ollama :11434', desc: 'Sanitizes emails/phones/IDs, checks safety flags, dispatches role prompts to local qwen2.5-coder:7b.' }
+        { id: 'ai', name: 'ai-service', port: ':5102 → :5002', health: '/api/ai/health', tech: 'Zero-PII + Ollama HTTP', db: 'ai_db + Ollama :11434', desc: 'Sanitizes emails/phones/IDs, checks safety flags, dispatches role prompts to local qwen3.5:4b.' }
       ]
     },
     {
@@ -27,7 +27,7 @@ window.WORKFLOW_STUDIO_DATA = {
       nodes: [
         { id: 'pg', name: 'PostgreSQL 16 Server', port: 'postgres:5432', tech: 'postgres:16-alpine (pgdata)', db: '9 Isolated Logical DBs', desc: 'identity_db, academic_db, attendance_db, billing_db, comms_db, hr_db, admissions_db, notify_db, ai_db.' },
         { id: 'redis', name: 'Redis Cache Engine', port: 'redis:6379', tech: 'redis:alpine', db: 'attendance:<class>:<date>', desc: 'Sub-millisecond cache-aside reads (60s TTL) with automatic invalidation on roll-call & QR check-in.' },
-        { id: 'ollama', name: 'Host Ollama Runtime', port: '172.17.0.1:11434', tech: 'Local LLM (qwen2.5-coder:7b)', db: 'On-Premise Inference', desc: 'Private school AI inference via Docker host-gateway without sending data to cloud LLMs.' }
+        { id: 'ollama', name: 'Host Ollama Runtime', port: '172.17.0.1:11434', tech: 'Local LLM (qwen3.5:4b)', db: 'On-Premise Inference', desc: 'Private school AI inference via Docker host-gateway without sending data to cloud LLMs.' }
       ]
     }
   ],
@@ -121,7 +121,7 @@ window.WORKFLOW_STUDIO_DATA = {
       steps: [
         { band: 'trigger', label: 'AI Trigger', title: 'Student / Teacher Asks School AI', sub: 'POST /api/ai/generate', detail: 'Prompt includes an email/phone to demonstrate live PII scrubbing.' },
         { band: 'rbac', label: 'Zero-PII Sanitizer', title: 'Mask Email, Phone & Student Refs', sub: 'sanitizePII() -> [REDACTED_EMAIL]', detail: 'Strips PII and scans for Counselor Alert distress keywords before inference.' },
-        { band: 'ai', label: 'Ollama Gateway', title: 'Host Ollama (qwen2.5-coder:7b)', sub: '172.17.0.1:11434/api/chat', detail: 'Applies deterministic Socratic tutor / Teacher copilot system prompt.' },
+        { band: 'ai', label: 'Ollama Gateway', title: 'Host Ollama (qwen3.5:4b)', sub: '172.17.0.1:11434/api/chat', detail: 'Applies deterministic Socratic tutor / Teacher copilot system prompt.' },
         { band: 'db', label: 'Immutable Ledger', title: 'Log to ai_db.ai_audit_logs', sub: 'Stores sanitizedPrompt, reply, riskFlag', detail: 'Guarantees zero raw PII reaches logs or LLM.' }
       ]
     },
@@ -243,7 +243,7 @@ window.WORKFLOW_STUDIO_DATA = {
 
     // AI Service
     { svc: 'ai', method: 'GET', path: '/api/ai/health', roles: 'Public', tables: 'ai_db, Ollama :11434', body: null, desc: 'AI DB & active model verification' },
-    { svc: 'ai', method: 'POST', path: '/api/ai/generate', roles: 'Any Authenticated JWT / Public', tables: 'Ollama + ai_audit_logs', body: { role: 'Teacher', prompt: 'Create 2 Class 9 Maths MCQ questions on Polynomials.' }, desc: 'PII-redacted LLM inference via local Ollama qwen2.5-coder:7b' },
+    { svc: 'ai', method: 'POST', path: '/api/ai/generate', roles: 'Any Authenticated JWT / Public', tables: 'Ollama + ai_audit_logs', body: { role: 'Teacher', prompt: 'Create 2 Class 9 Maths MCQ questions on Polynomials.' }, desc: 'PII-redacted LLM inference via local Ollama qwen3.5:4b' },
     { svc: 'ai', method: 'GET', path: '/api/ai/audit', roles: 'Public', tables: 'ai_audit_logs', body: null, desc: 'Immutable AI interaction & safety alert log' },
 
     // HR & Payroll Service

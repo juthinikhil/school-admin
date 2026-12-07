@@ -209,11 +209,11 @@
                     {#if g.reportLocked}<span class="badge info">Approved</span>{/if}
                   </td>
                   <td style="display: flex; gap: 5px;">
-                    {#if isTeacher}
+                    {#if isTeacher && !g.reportLocked}
                       <button class="btn btn-sm" type="button" onclick={() => { formState = { ...g, _editing: g.id }; drawer = 'grade'; }}>Edit</button>
-                      <button class="btn btn-danger btn-sm" type="button" onclick={async () => { await apiFetch(`/api/academic/grades/${g.id}`, { method: 'DELETE' }); showToast('Deleted'); loadAll(); }}>Delete</button>
+                      <button class="btn btn-danger btn-sm" type="button" onclick={async () => { try { await apiFetch(`/api/academic/grades/${g.id}`, { method: 'DELETE' }); showToast('Deleted'); loadAll(); } catch (err: any) { showToast(err.message, true); } }}>Delete</button>
                     {:else}
-                      <span class="badge info">Verified</span>
+                      <span class="badge info">{g.reportLocked ? 'Locked' : 'Verified'}</span>
                     {/if}
                   </td>
                 </tr>
@@ -253,13 +253,17 @@
                     class="btn btn-primary btn-sm"
                     type="button"
                     onclick={async () => {
-                      const sel = quizSelections[qz.id] ?? 0;
-                      const res = await apiFetch(`/api/academic/quizzes/${qz.id}/attempt`, {
-                        method: 'POST',
-                        body: JSON.stringify({ selectedIndex: sel })
-                      });
-                      showToast(res.isCorrect ? `Correct! +${res.score} pts` : 'Submitted — review concept!', !res.isCorrect);
-                      loadAll();
+                      try {
+                        const sel = quizSelections[qz.id] ?? 0;
+                        const res = await apiFetch(`/api/academic/quizzes/${qz.id}/attempt`, {
+                          method: 'POST',
+                          body: JSON.stringify({ selectedIndex: sel })
+                        });
+                        showToast(res.isCorrect ? `Correct! +${res.score} pts` : 'Submitted — review concept!', !res.isCorrect);
+                        loadAll();
+                      } catch (err: any) {
+                        showToast(err.message, true);
+                      }
                     }}
                   >
                     Submit Answer
@@ -345,7 +349,7 @@
     </Drawer>
 
     <Drawer open={drawer === 'grade'} title="Record Marks" onClose={() => (drawer = null)}>
-      <form class="form-grid" onsubmit={async (e) => { e.preventDefault(); const stu = students.find((s) => (s.linkedStudentId || s.username) === formState.studentId); const payload = { ...formState, studentName: stu?.fullName || formState.studentId }; if (formState._editing) await apiFetch(`/api/academic/grades/${formState._editing}`, { method: 'PUT', body: JSON.stringify(payload) }); else await apiFetch('/api/academic/grades', { method: 'POST', body: JSON.stringify(payload) }); drawer = null; showToast('Marks saved'); loadAll(); }}>
+      <form class="form-grid" onsubmit={async (e) => { e.preventDefault(); try { const stu = students.find((s) => (s.linkedStudentId || s.username) === formState.studentId); const payload = { ...formState, studentName: stu?.fullName || formState.studentId }; if (formState._editing) await apiFetch(`/api/academic/grades/${formState._editing}`, { method: 'PUT', body: JSON.stringify(payload) }); else await apiFetch('/api/academic/grades', { method: 'POST', body: JSON.stringify(payload) }); drawer = null; showToast('Marks saved'); loadAll(); } catch (err: any) { showToast(err.message, true); } }}>
         <label class="field">Student<select bind:value={formState.studentId}>{#each students as u}{@const sid = u.linkedStudentId || u.username}<option value={sid}>{u.fullName} ({u.grade})</option>{/each}</select></label>
         <label class="field">Subject<select bind:value={formState.courseId}>{#each courses as c}<option value={c.id}>{c.title}</option>{/each}</select></label>
         <label class="field">Marks (0-100)<input type="number" min={0} max={100} required bind:value={formState.score} /></label>
@@ -427,7 +431,7 @@
     </Drawer>
 
     <Drawer open={drawer === 'submit'} title="Submit Homework" onClose={() => (drawer = null)}>
-      <form class="form-grid" onsubmit={async (e) => { e.preventDefault(); await apiFetch('/api/academic/submissions', { method: 'POST', body: JSON.stringify(formState) }); drawer = null; showToast('Submitted!'); loadAll(); }}>
+      <form class="form-grid" onsubmit={async (e) => { e.preventDefault(); try { await apiFetch('/api/academic/submissions', { method: 'POST', body: JSON.stringify(formState) }); drawer = null; showToast('Submitted!'); loadAll(); } catch (err: any) { showToast(err.message, true); } }}>
         <label class="field" style="grid-column: 1 / -1;">Homework<select bind:value={formState.assignmentId}>{#each assignments as a}<option value={a.id}>{a.title}</option>{/each}</select></label>
         <label class="field" style="grid-column: 1 / -1;">Response<textarea rows={4} required bind:value={formState.content}></textarea></label>
         <div style="grid-column: 1 / -1;"><button class="btn btn-primary" type="submit" style="width: 100%; justify-content: center;">Submit Work</button></div>

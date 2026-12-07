@@ -176,11 +176,21 @@
         items.push({ id: ev.id, title: ev.title, sub: `${ev.category} · ${ev.message}`, href: ev.linkHref || '/overview', isRead: ev.isRead })
       );
       (nRes.notices || []).slice(0, 2).forEach((n) =>
-        items.push({ title: n.title, sub: `Notice · ${n.target}`, href: '/communication', isRead: false })
+        items.push({ title: n.title, sub: `Notice · ${n.target}`, href: '/communication', isRead: true })
       );
-      unreadCount = evRes.unreadCount || items.filter((i) => !i.isRead).length;
+      unreadCount = evRes.unreadCount ?? items.filter((i) => !i.isRead).length;
     } catch {}
     notifs = items;
+  }
+
+  async function markNotifRead(it: any) {
+    notifOpen = false;
+    if (it?.id && !it.isRead) {
+      it.isRead = true;
+      notifs = [...notifs];
+      unreadCount = Math.max(0, unreadCount - 1);
+      apiFetch(`/api/notify/notifications/${it.id}/read`, { method: 'PATCH' }).catch(() => {});
+    }
   }
 
   async function markAllAlertsRead() {
@@ -198,10 +208,17 @@
 
   async function handleDemoSwitch(username: string) {
     try {
-      const data = await apiFetch<{ token: string; profile: UserProfile }>('/api/auth/login', {
-        method: 'POST',
-        body: JSON.stringify({ username, password: 'password123' })
-      });
+      const loginFallback = () =>
+        apiFetch<{ token: string; profile: UserProfile }>('/api/auth/login', {
+          method: 'POST',
+          body: JSON.stringify({ username, password: 'password123' })
+        });
+      const data = await (user?.role === 'Principal'
+        ? apiFetch<{ token: string; profile: UserProfile }>('/api/auth/impersonate', {
+            method: 'POST',
+            body: JSON.stringify({ username })
+          }).catch(loginFallback)
+        : loginFallback());
       setSession(data.token, data.profile);
       showToast(`Signed in as ${data.profile.fullName} (${data.profile.role})`);
       window.location.href = appHref(getLandingPage(data.profile));
@@ -391,7 +408,7 @@
                     <a
                       class="spotlight-item"
                       href={appHref(it.href)}
-                      onclick={() => (notifOpen = false)}
+                      onclick={() => markNotifRead(it)}
                       style={`border: 1px solid var(--border); background: ${it.isRead ? 'var(--surface)' : 'var(--surface-subtle)'};`}
                     >
                       <div>

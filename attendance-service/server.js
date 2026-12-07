@@ -8,6 +8,7 @@ const PORT = process.env.PORT || 4002;
 const JWT_SECRET = process.env.JWT_SECRET || 'school-admin-secret-key';
 const DATABASE_URL = process.env.DATABASE_URL || 'postgresql://user:password@postgres:5432/attendance_db';
 const REDIS_URL = process.env.REDIS_URL || 'redis://redis:6379';
+const NOTIFY_URL = process.env.NOTIFY_URL || 'http://notification-service:4007';
 const VALID_STATUSES = ['present', 'absent', 'late', 'excused'];
 
 const pool = new Pool({ connectionString: DATABASE_URL });
@@ -27,6 +28,29 @@ app.use(express.json());
 async function logAudit(actor, action, details) {
   try {
     await pool.query('INSERT INTO attendance_audit_logs (actor, action, details) VALUES ($1, $2, $3)', [actor || 'system', action, details]);
+  } catch {}
+}
+
+async function notifyAbsenceIfUninformed(actorUsername, row) {
+  if (!row || row.status !== 'absent') return;
+  try {
+    const lv = await pool.query('SELECT 1 FROM leave_requests WHERE student_id = $1 AND leave_date = $2 LIMIT 1', [row.studentId, row.date]);
+    if (lv.rows.length > 0) return;
+    const internalJwt = jwt.sign({ username: actorUsername || 'attendance-service', role: 'Teacher' }, JWT_SECRET, { expiresIn: '5m' });
+    fetch(`${NOTIFY_URL}/notifications/publish`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${internalJwt}` },
+      body: JSON.stringify({
+        title: `Absence Alert: ${row.studentName}`,
+        message: `${row.studentName} (${row.studentId}) was marked absent in ${row.classId} on ${row.date} with no prior leave request.`,
+        category: 'Attendance',
+        severity: 'warn',
+        targetRole: 'Parent',
+        studentId: row.studentId,
+        linkHref: '/attendance',
+        channels: ['in_app', 'email', 'whatsapp', 'sms']
+      })
+    }).catch(() => {});
   } catch {}
 }
 
@@ -257,6 +281,7 @@ app.post('/attendance/mark', requireRole(['Teacher', 'Principal']), async (req, 
 
     await clearClassCache(classId.trim(), logDate);
     await logAudit(req.user.username, 'MARK', `Marked ${studentId} as ${cleanStatus} in ${classId} (${logDate})`);
+    notifyAbsenceIfUninformed(req.user.username, result.rows[0]);
     res.status(201).json({ message: 'Attendance recorded', log: result.rows[0] });
   } catch (err) {
     res.status(500).json({ error: 'Failed to mark attendance', details: err.message });
@@ -287,6 +312,9 @@ app.post('/attendance/bulk', requireRole(['Teacher', 'Principal']), async (req, 
       await redisClient.del(`attendance:${classId.trim()}:${logDate}`);
     }
     await logAudit(req.user.username, 'BULK_ROLLCALL', `Submitted ${inserted.length} roll-call entries for ${classId} (${logDate})`);
+    for (const row of inserted) {
+      if (row.status === 'absent') notifyAbsenceIfUninformed(req.user.username, row);
+    }
     res.status(201).json({ count: inserted.length, logs: inserted });
   } catch (err) {
     res.status(500).json({ error: 'Failed to submit bulk roll-call', details: err.message });
@@ -465,6 +493,14 @@ app.post('/leaves', requireRole(['Parent', 'Student', 'Teacher', 'Principal']), 
   try {
     const { studentId, studentName, classId, reason, leaveDate } = req.body || {};
     if (!studentId || !classId || !reason) return res.status(400).json({ error: 'studentId, classId, and reason are required' });
+    if (req.user.role === 'Parent' || req.user.role === 'Student') {
+      const allowed = Array.isArray(req.user.linkedStudentIds) && req.user.linkedStudentIds.length
+        ? req.user.linkedStudentIds
+        : (req.user.linkedStudentId ? [req.user.linkedStudentId] : [req.user.username]);
+      if (!allowed.includes(studentId.trim())) {
+        return res.status(403).json({ error: 'Access denied: cannot submit leave for another student' });
+      }
+    }
     const d = (leaveDate && leaveDate.trim()) || new Date().toISOString().split('T')[0];
     const result = await pool.query(
       `INSERT INTO leave_requests (student_id, student_name, class_id, reason, leave_date, status)
@@ -539,16 +575,32 @@ app.patch('/ptm-slots/:id/book', requireRole(['Parent', 'Teacher', 'Principal'])
   try {
     const { studentId, studentName, status, notes } = req.body || {};
     const nextStatus = status && ['Available', 'Booked', 'Completed'].includes(status) ? status : 'Booked';
+    if (req.user.role === 'Parent') {
+      if (nextStatus !== 'Booked') {
+        return res.status(403).json({ error: 'Parents can only book available PTM slots' });
+      }
+      const allowed = Array.isArray(req.user.linkedStudentIds) && req.user.linkedStudentIds.length
+        ? req.user.linkedStudentIds
+        : (req.user.linkedStudentId ? [req.user.linkedStudentId] : [req.user.username]);
+      if (studentId && !allowed.includes(studentId)) {
+        return res.status(403).json({ error: 'Access denied: cannot book PTM for another family student' });
+      }
+      const cur = await pool.query('SELECT status FROM ptm_slots WHERE id = $1', [req.params.id]);
+      if (cur.rows.length === 0) return res.status(404).json({ error: 'PTM slot not found' });
+      if (cur.rows[0].status !== 'Available') {
+        return res.status(409).json({ error: 'PTM slot is already booked' });
+      }
+    }
     const result = await pool.query(
       `UPDATE ptm_slots
-       SET student_id = COALESCE($1, student_id),
-           student_name = COALESCE($2, student_name),
-           parent_username = $3,
+       SET student_id = CASE WHEN $4 = 'Available' THEN NULL ELSE COALESCE($1, student_id) END,
+           student_name = CASE WHEN $4 = 'Available' THEN NULL ELSE COALESCE($2, student_name) END,
+           parent_username = CASE WHEN $7 = 'Parent' THEN $3 WHEN $4 = 'Available' THEN NULL ELSE COALESCE(parent_username, $3) END,
            status = $4,
            notes = COALESCE($5, notes)
        WHERE id = $6
        RETURNING id, teacher_username AS "teacherUsername", teacher_name AS "teacherName", slot_date AS "slotDate", slot_time AS "slotTime", student_id AS "studentId", student_name AS "studentName", status, notes`,
-      [studentId || null, studentName || null, req.user.username, nextStatus, notes || null, req.params.id]
+      [studentId || null, studentName || null, req.user.username, nextStatus, notes || null, req.params.id, req.user.role]
     );
     if (result.rows.length === 0) return res.status(404).json({ error: 'PTM slot not found' });
     res.json(result.rows[0]);

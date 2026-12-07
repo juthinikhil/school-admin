@@ -1,27 +1,37 @@
 <script lang="ts">
+  import { page } from '$app/state';
   import SchoolShell from '$lib/components/SchoolShell.svelte';
   import { apiFetch, appHref } from '$lib/school.svelte';
 
   let target = $state('');
   let records = $state<any[]>([]);
+  let initialized = $state(false);
 
-  async function loadClass() {
+  $effect(() => {
+    const qClass = new URLSearchParams(page.url.search).get('classId') || '';
+    if (initialized && qClass && qClass !== target) {
+      loadClass(qClass);
+    }
+  });
+
+  async function loadClass(overrideId?: string) {
     if (typeof window === 'undefined') return;
     const params = new URLSearchParams(window.location.search);
-    let id = params.get('classId') || '';
+    let id = overrideId || params.get('classId') || '';
     try {
       if (!id) {
         const cRes = await apiFetch('/api/attendance/classes');
         id = cRes.classes?.[0]?.classId || 'cls9-math';
       }
       target = id;
+      initialized = true;
       const res = await apiFetch(`/api/attendance/attendance/${encodeURIComponent(id)}`);
       records = res.records || [];
     } catch {}
   }
 </script>
 
-<SchoolShell title="Class Register" eyebrow="Class Attendance" onUser={loadClass}>
+<SchoolShell title="Class Register" eyebrow="Class Attendance" onUser={() => loadClass()}>
   {#snippet children(_user)}
     <section class="card">
       <div class="card-header">

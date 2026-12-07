@@ -63,6 +63,15 @@ assert_http "Auth /users search"      "http://localhost:4100/users?role=Student&
 assert_http "Auth /impersonate"       "http://localhost:4100/impersonate" "200" "POST" '{"username":"rajesh.kumar"}' "$PRINCIPAL_TOKEN"
 assert_http "Auth /audit (Principal)" "http://localhost:4100/audit" "200" "GET" "" "$PRINCIPAL_TOKEN"
 assert_http "Bulk Promote Students"   "http://localhost:4100/users/promote" "200" "POST" "{\"userIds\":[$AARAV_ID],\"grade\":\"Class 9\",\"section\":\"Section A\"}" "$PRINCIPAL_TOKEN"
+assert_http "Batch Promote by Grade"  "http://localhost:4100/users/promote" "200" "POST" '{"fromGrade":"Class 99","toGrade":"Class 100"}' "$PRINCIPAL_TOKEN"
+PARENT_MULTI=$(curl -s "http://localhost:4100/users?role=Parent" -H "Authorization: Bearer $PRINCIPAL_TOKEN" | node -e "const d=JSON.parse(require('fs').readFileSync(0,'utf8'));const p=(d.users||[]).find(u=>u.username==='rajesh.kumar');console.log(Array.isArray(p?.linkedStudentIds)&&p.linkedStudentIds.length>=2?'ok':'fail')" 2>/dev/null || echo "fail")
+if [ "$PARENT_MULTI" = "ok" ]; then
+  printf "  ✔ [%-32s] linkedStudentIds hydrated\n" "Parent Multi-Child List"
+  PASS=$((PASS + 1))
+else
+  printf "  ✖ [%-32s] %s\n" "Parent Multi-Child List" "$PARENT_MULTI"
+  FAIL=$((FAIL + 1))
+fi
 
 echo ""
 echo "3. Academic CRUD, Recaps, Timetables & RBAC:"
@@ -131,8 +140,33 @@ assert_http "POST /assessments"         "http://localhost:4106/assessments" "201
 assert_http "Enroll -> Auth+Bill+Notify" "http://localhost:4106/enquiries/${ENQ_ID:-1}/enroll" "201" "POST" '{}' "$PRINCIPAL_TOKEN"
 assert_http "GET /notifications"        "http://localhost:4107/notifications" "200" "GET" "" "$PRINCIPAL_TOKEN"
 assert_http "POST /notify/publish"      "http://localhost:4107/notifications/publish" "201" "POST" '{"title":"Automated Alert","message":"Health verification event","severity":"good","targetRole":"All"}' "$PRINCIPAL_TOKEN"
+assert_http "GET /auth/contacts"        "http://localhost:4100/contacts?studentId=STU-901" "200"
+assert_http "GET /notify/channels/cfg"  "http://localhost:4107/channels/config" "200" "GET" "" "$PRINCIPAL_TOKEN"
+assert_http "POST /notify/test (WA)"    "http://localhost:4107/channels/test" "201" "POST" '{"channel":"whatsapp","recipient":"+919849020001","title":"Test WA","message":"Test WhatsApp"}' "$PRINCIPAL_TOKEN"
+assert_http "POST /notify/test (SMS)"   "http://localhost:4107/channels/test" "201" "POST" '{"channel":"sms","recipient":"+919849020001","title":"Test SMS","message":"Test SMS"}' "$PRINCIPAL_TOKEN"
+assert_http "POST /notify/test (Email)" "http://localhost:4107/channels/test" "201" "POST" '{"channel":"email","recipient":"rajesh.kumar@gmail.com","title":"Test Email","message":"Test Email"}' "$PRINCIPAL_TOKEN"
+assert_http "POST /notify/multichannel" "http://localhost:4107/notifications/publish" "201" "POST" '{"title":"Fee Reminder","message":"Term 3 reminder","targetRole":"Parent","studentId":"STU-901","channels":["in_app","email","whatsapp","sms"]}' "$PRINCIPAL_TOKEN"
+assert_http "GET /notify/deliveries"    "http://localhost:4107/deliveries" "200" "GET" "" "$PRINCIPAL_TOKEN"
 assert_http "CBSE Weighted Transcript"  "http://localhost:4101/transcript?studentId=STU-901" "200" "GET" "" "$STUDENT_TOKEN"
 assert_http "GET /academic/quizzes"     "http://localhost:4101/quizzes" "200"
+QUIZ_MASK=$(curl -s "http://localhost:4101/quizzes" -H "Authorization: Bearer $STUDENT_TOKEN" | node -e "const d=JSON.parse(require('fs').readFileSync(0,'utf8'));console.log((d.quizzes||[]).every(q=>q.correctIndex===null)?'ok':'leaked')" 2>/dev/null || echo "fail")
+if [ "$QUIZ_MASK" = "ok" ]; then
+  printf "  ✔ [%-32s] correctIndex masked for Student\n" "Quiz Answer Protection"
+  PASS=$((PASS + 1))
+else
+  printf "  ✖ [%-32s] %s\n" "Quiz Answer Protection" "$QUIZ_MASK"
+  FAIL=$((FAIL + 1))
+fi
+LOCKED_GID=$(curl -s "http://localhost:4101/grades?studentId=STU-901" -H "Authorization: Bearer $PRINCIPAL_TOKEN" | node -e "const d=JSON.parse(require('fs').readFileSync(0,'utf8'));const g=(d.grades||[]).find(x=>x.reportLocked);console.log(g?.id||'')" 2>/dev/null || true)
+if [ -n "$LOCKED_GID" ]; then
+  assert_http "Locked Grade Edit Deny"   "http://localhost:4101/grades/${LOCKED_GID}" "403" "PUT" '{"score":50}' "$TEACHER_TOKEN"
+fi
+assert_http "HR Unauth Payroll Deny"    "http://localhost:4105/payroll" "401"
+assert_http "HR Bad Salary Structure"   "http://localhost:4105/salary-structures" "400" "POST" '{"role":"TestBad","baseSalary":-100}' "$PRINCIPAL_TOKEN"
+assert_http "Comms Unauth Msg Deny"     "http://localhost:4104/messages" "401"
+assert_http "Comms Scoped Msg Read"     "http://localhost:4104/messages" "200" "GET" "" "$STUDENT_TOKEN"
+assert_http "Leave Other Student Deny"  "http://localhost:4102/leaves" "403" "POST" '{"studentId":"STU-OTHER-999","classId":"cls9-math","reason":"Test"}' "$STUDENT_TOKEN"
+assert_http "Parent Pay Unowned Deny"   "http://localhost:4103/invoices/NONEXISTENT" "403" "PATCH" '{"status":"Pending"}' "$PARENT_TOKEN"
 assert_http "POST /billing/bulk-gen"    "http://localhost:4103/invoices/bulk-generate" "201" "POST" '{"term":"Lab Test Term","students":[{"studentId":"STU-901","studentName":"Aarav Kumar","grade":"Class 9"}],"discountPct":10}' "$ACCOUNTANT_TOKEN"
 
 echo ""

@@ -1,5 +1,6 @@
 const express = require('express');
 const jwt = require('jsonwebtoken');
+const nodemailer = require('nodemailer');
 const { Pool } = require('pg');
 const { createClient } = require('redis');
 
@@ -8,6 +9,7 @@ const PORT = process.env.PORT || 4007;
 const JWT_SECRET = process.env.JWT_SECRET || 'school-admin-secret-key';
 const DATABASE_URL = process.env.DATABASE_URL || 'postgresql://user:password@postgres:5432/notify_db';
 const REDIS_URL = process.env.REDIS_URL || 'redis://redis:6379';
+const AUTH_URL = process.env.AUTH_URL || 'http://auth-service:4000';
 const CHANNEL = 'school_events';
 
 const pool = new Pool({ connectionString: DATABASE_URL });
@@ -61,6 +63,519 @@ function fanoutEvent(payload) {
   }
 }
 
+function defaultChannelConfigs() {
+  return {
+    email: {
+      enabled: true,
+      provider: 'smtp',
+      config: {
+        host: process.env.SMTP_HOST || '',
+        port: Number(process.env.SMTP_PORT || 587),
+        secure: String(process.env.SMTP_SECURE || 'false') === 'true',
+        user: process.env.SMTP_USER || '',
+        pass: process.env.SMTP_PASS || '',
+        from: process.env.SMTP_FROM || "Juthi's Public School <noreply@juthisschool.in>"
+      }
+    },
+    whatsapp: {
+      enabled: true,
+      provider: process.env.WHATSAPP_WEBHOOK_URL ? 'webhook' : 'meta-cloud-api',
+      config: {
+        phoneNumberId: process.env.WHATSAPP_PHONE_NUMBER_ID || '',
+        accessToken: process.env.WHATSAPP_ACCESS_TOKEN || '',
+        apiVersion: process.env.WHATSAPP_API_VERSION || 'v21.0',
+        templateName: process.env.WHATSAPP_TEMPLATE_NAME || '',
+        templateLang: process.env.WHATSAPP_TEMPLATE_LANG || 'en',
+        webhookUrl: process.env.WHATSAPP_WEBHOOK_URL || ''
+      }
+    },
+    sms: {
+      enabled: true,
+      provider: process.env.SMS_PROVIDER || 'msg91',
+      config: {
+        apiKey: process.env.SMS_API_KEY || '',
+        senderId: process.env.SMS_SENDER_ID || 'JUTHIS',
+        dltTeId: process.env.SMS_DLT_TE_ID || '',
+        flowId: process.env.SMS_FLOW_ID || '',
+        webhookUrl: process.env.SMS_WEBHOOK_URL || ''
+      }
+    }
+  };
+}
+
+function normalizePhone(raw) {
+  const digits = String(raw || '').replace(/[^0-9]/g, '');
+  if (!digits) return '';
+  if (digits.length === 10) return `+91${digits}`;
+  if (digits.length === 11 && digits.startsWith('0')) return `+91${digits.slice(1)}`;
+  return `+${digits}`;
+}
+
+function sanitizePublicConfig(channel, row) {
+  const cfg = row.config || {};
+  if (channel === 'email') {
+    return {
+      channel,
+      enabled: row.enabled,
+      provider: row.provider,
+      configured: Boolean(cfg.host && cfg.user && cfg.pass),
+      config: {
+        host: cfg.host || '',
+        port: cfg.port || 587,
+        secure: Boolean(cfg.secure),
+        user: cfg.user || '',
+        from: cfg.from || '',
+        hasPass: Boolean(cfg.pass)
+      },
+      updatedAt: row.updatedAt
+    };
+  }
+  if (channel === 'whatsapp') {
+    return {
+      channel,
+      enabled: row.enabled,
+      provider: row.provider,
+      configured: Boolean((cfg.phoneNumberId && cfg.accessToken) || cfg.webhookUrl),
+      config: {
+        phoneNumberId: cfg.phoneNumberId || '',
+        apiVersion: cfg.apiVersion || 'v21.0',
+        templateName: cfg.templateName || '',
+        templateLang: cfg.templateLang || 'en',
+        webhookUrl: cfg.webhookUrl || '',
+        hasAccessToken: Boolean(cfg.accessToken)
+      },
+      updatedAt: row.updatedAt
+    };
+  }
+  return {
+    channel,
+    enabled: row.enabled,
+    provider: row.provider,
+    configured: Boolean(cfg.apiKey || cfg.webhookUrl),
+    config: {
+      senderId: cfg.senderId || 'JUTHIS',
+      dltTeId: cfg.dltTeId || '',
+      flowId: cfg.flowId || '',
+      webhookUrl: cfg.webhookUrl || '',
+      hasApiKey: Boolean(cfg.apiKey)
+    },
+    updatedAt: row.updatedAt
+  };
+}
+
+async function getChannelConfigMap() {
+  const res = await pool.query(
+    'SELECT channel, enabled, provider, config_json AS config, updated_at AS "updatedAt" FROM channel_settings'
+  );
+  const map = {};
+  for (const r of res.rows) {
+    map[r.channel] = r;
+  }
+  return map;
+}
+
+async function resolveRecipients({ targetRole, targetUsername, studentId, recipientEmail, recipientPhone }) {
+  const emails = new Map();
+  const phones = new Map();
+
+  if (recipientEmail && String(recipientEmail).includes('@')) {
+    emails.set(String(recipientEmail).trim(), 'Guardian');
+  }
+  if (recipientPhone) {
+    const norm = normalizePhone(recipientPhone);
+    if (norm) phones.set(norm, 'Guardian');
+  }
+
+  if (emails.size === 0 || phones.size === 0) {
+    const qs = new URLSearchParams();
+    if (studentId) qs.set('studentId', String(studentId).trim());
+    if (targetUsername) qs.set('username', String(targetUsername).trim());
+    if (!studentId && !targetUsername && targetRole && targetRole !== 'All') {
+      qs.set('role', String(targetRole).trim());
+    }
+    if ([...qs.keys()].length > 0) {
+      try {
+        const resp = await fetch(`${AUTH_URL}/contacts?${qs.toString()}`);
+        if (resp.ok) {
+          const data = await resp.json();
+          for (const c of data.contacts || []) {
+            if (c.email && String(c.email).includes('@')) {
+              emails.set(String(c.email).trim(), c.fullName || c.username);
+            }
+            const norm = normalizePhone(c.guardianPhone);
+            if (norm) {
+              phones.set(norm, c.fullName || c.username);
+            }
+          }
+        }
+      } catch {}
+    }
+  }
+
+  return {
+    emails: [...emails.entries()].map(([address, name]) => ({ address, name })).slice(0, 20),
+    phones: [...phones.entries()].map(([number, name]) => ({ number, name })).slice(0, 20)
+  };
+}
+
+async function recordDelivery(entry) {
+  const res = await pool.query(
+    `INSERT INTO notification_deliveries
+       (notification_id, channel, recipient, recipient_name, status, provider, provider_ref, error_message, payload_preview)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+     RETURNING id, notification_id AS "notificationId", channel, recipient, recipient_name AS "recipientName",
+               status, provider, provider_ref AS "providerRef", error_message AS "errorMessage",
+               payload_preview AS "payloadPreview", created_at AS "createdAt"`,
+    [
+      entry.notificationId || null,
+      entry.channel,
+      entry.recipient,
+      entry.recipientName || '',
+      entry.status,
+      entry.provider || '',
+      entry.providerRef || '',
+      entry.errorMessage || '',
+      String(entry.payloadPreview || '').slice(0, 240)
+    ]
+  );
+  return res.rows[0];
+}
+
+async function dispatchEmail(cfgRow, recipient, title, message, notificationId) {
+  const cfg = cfgRow?.config || {};
+  const preview = `${title}: ${message}`;
+  if (!cfgRow?.enabled) {
+    return recordDelivery({
+      notificationId,
+      channel: 'email',
+      recipient: recipient.address,
+      recipientName: recipient.name,
+      status: 'skipped',
+      provider: cfgRow?.provider || 'smtp',
+      errorMessage: 'Email channel disabled',
+      payloadPreview: preview
+    });
+  }
+  if (!cfg.host || !cfg.user || !cfg.pass) {
+    return recordDelivery({
+      notificationId,
+      channel: 'email',
+      recipient: recipient.address,
+      recipientName: recipient.name,
+      status: 'sandbox',
+      provider: 'smtp',
+      providerRef: `sandbox-email-${Date.now()}`,
+      payloadPreview: preview
+    });
+  }
+  try {
+    const transporter = nodemailer.createTransport({
+      host: cfg.host,
+      port: Number(cfg.port || 587),
+      secure: Boolean(cfg.secure),
+      auth: { user: cfg.user, pass: cfg.pass }
+    });
+    const info = await transporter.sendMail({
+      from: cfg.from || cfg.user,
+      to: recipient.address,
+      subject: `[Juthi's School] ${title}`,
+      text: `${title}\n\n${message}\n\n— Juthi's Public School OS`
+    });
+    return recordDelivery({
+      notificationId,
+      channel: 'email',
+      recipient: recipient.address,
+      recipientName: recipient.name,
+      status: 'sent',
+      provider: 'smtp',
+      providerRef: info.messageId || 'smtp-ok',
+      payloadPreview: preview
+    });
+  } catch (err) {
+    return recordDelivery({
+      notificationId,
+      channel: 'email',
+      recipient: recipient.address,
+      recipientName: recipient.name,
+      status: 'failed',
+      provider: 'smtp',
+      errorMessage: err.message,
+      payloadPreview: preview
+    });
+  }
+}
+
+async function dispatchWhatsApp(cfgRow, recipient, title, message, notificationId) {
+  const cfg = cfgRow?.config || {};
+  const provider = cfgRow?.provider || 'meta-cloud-api';
+  const textBody = `*${title}*\n${message}\n— Juthi's Public School`;
+  if (!cfgRow?.enabled) {
+    return recordDelivery({
+      notificationId,
+      channel: 'whatsapp',
+      recipient: recipient.number,
+      recipientName: recipient.name,
+      status: 'skipped',
+      provider,
+      errorMessage: 'WhatsApp channel disabled',
+      payloadPreview: textBody
+    });
+  }
+  if (provider === 'webhook' && cfg.webhookUrl) {
+    try {
+      const r = await fetch(cfg.webhookUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ to: recipient.number, name: recipient.name, title, message, text: textBody })
+      });
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      return recordDelivery({
+        notificationId,
+        channel: 'whatsapp',
+        recipient: recipient.number,
+        recipientName: recipient.name,
+        status: 'sent',
+        provider: 'whatsapp-webhook',
+        providerRef: `webhook-${Date.now()}`,
+        payloadPreview: textBody
+      });
+    } catch (err) {
+      return recordDelivery({
+        notificationId,
+        channel: 'whatsapp',
+        recipient: recipient.number,
+        recipientName: recipient.name,
+        status: 'failed',
+        provider: 'whatsapp-webhook',
+        errorMessage: err.message,
+        payloadPreview: textBody
+      });
+    }
+  }
+  if (!cfg.phoneNumberId || !cfg.accessToken) {
+    return recordDelivery({
+      notificationId,
+      channel: 'whatsapp',
+      recipient: recipient.number,
+      recipientName: recipient.name,
+      status: 'sandbox',
+      provider: 'meta-cloud-api',
+      providerRef: `sandbox-wa-${Date.now()}`,
+      payloadPreview: textBody
+    });
+  }
+  try {
+    const version = cfg.apiVersion || 'v21.0';
+    const toDigits = recipient.number.replace(/[^0-9]/g, '');
+    const waPayload = cfg.templateName
+      ? {
+          messaging_product: 'whatsapp',
+          to: toDigits,
+          type: 'template',
+          template: {
+            name: cfg.templateName,
+            language: { code: cfg.templateLang || 'en' },
+            components: [{ type: 'body', parameters: [{ type: 'text', text: `${title}: ${message}`.slice(0, 500) }] }]
+          }
+        }
+      : {
+          messaging_product: 'whatsapp',
+          to: toDigits,
+          type: 'text',
+          text: { preview_url: false, body: textBody }
+        };
+    const r = await fetch(`https://graph.facebook.com/${version}/${cfg.phoneNumberId}/messages`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${cfg.accessToken}`
+      },
+      body: JSON.stringify(waPayload)
+    });
+    const body = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(body?.error?.message || `Meta API HTTP ${r.status}`);
+    return recordDelivery({
+      notificationId,
+      channel: 'whatsapp',
+      recipient: recipient.number,
+      recipientName: recipient.name,
+      status: 'sent',
+      provider: 'meta-cloud-api',
+      providerRef: body?.messages?.[0]?.id || 'meta-ok',
+      payloadPreview: textBody
+    });
+  } catch (err) {
+    return recordDelivery({
+      notificationId,
+      channel: 'whatsapp',
+      recipient: recipient.number,
+      recipientName: recipient.name,
+      status: 'failed',
+      provider: 'meta-cloud-api',
+      errorMessage: err.message,
+      payloadPreview: textBody
+    });
+  }
+}
+
+async function dispatchSms(cfgRow, recipient, title, message, notificationId) {
+  const cfg = cfgRow?.config || {};
+  const provider = cfgRow?.provider || 'msg91';
+  const smsText = `[Juthi School] ${title}: ${message}`.slice(0, 320);
+  if (!cfgRow?.enabled) {
+    return recordDelivery({
+      notificationId,
+      channel: 'sms',
+      recipient: recipient.number,
+      recipientName: recipient.name,
+      status: 'skipped',
+      provider,
+      errorMessage: 'SMS channel disabled',
+      payloadPreview: smsText
+    });
+  }
+  if (!cfg.apiKey && !cfg.webhookUrl) {
+    return recordDelivery({
+      notificationId,
+      channel: 'sms',
+      recipient: recipient.number,
+      recipientName: recipient.name,
+      status: 'sandbox',
+      provider,
+      providerRef: `sandbox-sms-${Date.now()}`,
+      payloadPreview: smsText
+    });
+  }
+  try {
+    if (provider === 'webhook' && cfg.webhookUrl) {
+      const r = await fetch(cfg.webhookUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ to: recipient.number, message: smsText, senderId: cfg.senderId, dltTeId: cfg.dltTeId })
+      });
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      return recordDelivery({
+        notificationId,
+        channel: 'sms',
+        recipient: recipient.number,
+        recipientName: recipient.name,
+        status: 'sent',
+        provider: 'sms-webhook',
+        providerRef: `webhook-${Date.now()}`,
+        payloadPreview: smsText
+      });
+    }
+    if (provider === 'fast2sms') {
+      const num10 = recipient.number.replace(/[^0-9]/g, '').slice(-10);
+      const r = await fetch('https://www.fast2sms.com/dev/bulkV2', {
+        method: 'POST',
+        headers: {
+          authorization: cfg.apiKey,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          route: cfg.dltTeId ? 'dlt' : 'q',
+          sender_id: cfg.senderId || 'JUTHIS',
+          message: cfg.dltTeId || smsText,
+          variables_values: cfg.dltTeId ? `${title}|${message}`.slice(0, 120) : undefined,
+          numbers: num10
+        })
+      });
+      const body = await r.json().catch(() => ({}));
+      if (!r.ok || body.return === false) throw new Error(body.message || `Fast2SMS HTTP ${r.status}`);
+      return recordDelivery({
+        notificationId,
+        channel: 'sms',
+        recipient: recipient.number,
+        recipientName: recipient.name,
+        status: 'sent',
+        provider: 'fast2sms',
+        providerRef: body.request_id || 'fast2sms-ok',
+        payloadPreview: smsText
+      });
+    }
+    // MSG91 Flow / v5 API
+    const mobile = recipient.number.replace(/[^0-9]/g, '');
+    const r = await fetch('https://control.msg91.com/api/v5/flow/', {
+      method: 'POST',
+      headers: {
+        authkey: cfg.apiKey,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        template_id: cfg.flowId || cfg.dltTeId || '',
+        sender: cfg.senderId || 'JUTHIS',
+        short_url: '0',
+        mobiles: mobile,
+        VAR1: title,
+        VAR2: message
+      })
+    });
+    const body = await r.json().catch(() => ({}));
+    if (!r.ok || body.type === 'error') throw new Error(body.message || `MSG91 HTTP ${r.status}`);
+    return recordDelivery({
+      notificationId,
+      channel: 'sms',
+      recipient: recipient.number,
+      recipientName: recipient.name,
+      status: 'sent',
+      provider: 'msg91',
+      providerRef: body.request_id || 'msg91-ok',
+      payloadPreview: smsText
+    });
+  } catch (err) {
+    return recordDelivery({
+      notificationId,
+      channel: 'sms',
+      recipient: recipient.number,
+      recipientName: recipient.name,
+      status: 'failed',
+      provider,
+      errorMessage: err.message,
+      payloadPreview: smsText
+    });
+  }
+}
+
+async function dispatchMultiChannel({
+  notificationId,
+  channels = [],
+  title,
+  message,
+  targetRole,
+  targetUsername,
+  studentId,
+  recipientEmail,
+  recipientPhone
+}) {
+  const cleanChannels = [...new Set((Array.isArray(channels) ? channels : []).map((c) => String(c).toLowerCase()))]
+    .filter((c) => ['email', 'whatsapp', 'sms'].includes(c));
+  if (cleanChannels.length === 0) return [];
+
+  const [cfgMap, recips] = await Promise.all([
+    getChannelConfigMap(),
+    resolveRecipients({ targetRole, targetUsername, studentId, recipientEmail, recipientPhone })
+  ]);
+
+  const deliveries = [];
+  if (cleanChannels.includes('email')) {
+    for (const r of recips.emails) {
+      deliveries.push(await dispatchEmail(cfgMap.email, r, title, message, notificationId));
+    }
+  }
+  if (cleanChannels.includes('whatsapp')) {
+    for (const r of recips.phones) {
+      deliveries.push(await dispatchWhatsApp(cfgMap.whatsapp, r, title, message, notificationId));
+    }
+  }
+  if (cleanChannels.includes('sms')) {
+    for (const r of recips.phones) {
+      deliveries.push(await dispatchSms(cfgMap.sms, r, title, message, notificationId));
+    }
+  }
+  return deliveries;
+}
+
 async function initConnections(retries = 10) {
   while (retries > 0) {
     try {
@@ -86,8 +601,43 @@ async function initConnections(retries = 10) {
           created_at TIMESTAMPTZ DEFAULT NOW()
         );
         CREATE INDEX IF NOT EXISTS idx_notify_target ON notifications(target_role, is_read);
+
+        CREATE TABLE IF NOT EXISTS notification_deliveries (
+          id SERIAL PRIMARY KEY,
+          notification_id INT REFERENCES notifications(id) ON DELETE SET NULL,
+          channel TEXT NOT NULL CHECK (channel IN ('email', 'whatsapp', 'sms')),
+          recipient TEXT NOT NULL,
+          recipient_name TEXT DEFAULT '',
+          status TEXT NOT NULL CHECK (status IN ('sent', 'sandbox', 'failed', 'skipped')),
+          provider TEXT DEFAULT '',
+          provider_ref TEXT DEFAULT '',
+          error_message TEXT DEFAULT '',
+          payload_preview TEXT DEFAULT '',
+          created_at TIMESTAMPTZ DEFAULT NOW()
+        );
+        CREATE INDEX IF NOT EXISTS idx_deliveries_created ON notification_deliveries(created_at DESC);
+
+        CREATE TABLE IF NOT EXISTS channel_settings (
+          channel TEXT PRIMARY KEY CHECK (channel IN ('email', 'whatsapp', 'sms')),
+          enabled BOOLEAN DEFAULT TRUE,
+          provider TEXT NOT NULL,
+          config_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+          updated_by TEXT DEFAULT 'system',
+          updated_at TIMESTAMPTZ DEFAULT NOW()
+        );
       `);
-      console.log('Notification DB & Redis Pub/Sub ready');
+
+      const defaults = defaultChannelConfigs();
+      for (const [ch, def] of Object.entries(defaults)) {
+        await pool.query(
+          `INSERT INTO channel_settings (channel, enabled, provider, config_json)
+           VALUES ($1, $2, $3, $4::jsonb)
+           ON CONFLICT (channel) DO NOTHING`,
+          [ch, def.enabled, def.provider, JSON.stringify(def.config)]
+        );
+      }
+
+      console.log('Notification DB, Redis Pub/Sub & Multi-Channel Dispatcher ready');
       return;
     } catch (err) {
       retries -= 1;
@@ -102,7 +652,19 @@ app.get('/health', async (req, res) => {
   try {
     await pool.query('SELECT 1');
     const pong = pubClient.isOpen ? await pubClient.ping() : 'down';
-    res.json({ status: 'ok', service: 'notification-service', db: 'connected', redis: pong === 'PONG' ? 'connected' : pong, sseClients: sseClients.size });
+    const cfgMap = await getChannelConfigMap();
+    res.json({
+      status: 'ok',
+      service: 'notification-service',
+      db: 'connected',
+      redis: pong === 'PONG' ? 'connected' : pong,
+      sseClients: sseClients.size,
+      channels: {
+        email: sanitizePublicConfig('email', cfgMap.email || { enabled: false, provider: 'smtp', config: {} }).configured ? 'live' : 'sandbox',
+        whatsapp: sanitizePublicConfig('whatsapp', cfgMap.whatsapp || { enabled: false, provider: 'meta-cloud-api', config: {} }).configured ? 'live' : 'sandbox',
+        sms: sanitizePublicConfig('sms', cfgMap.sms || { enabled: false, provider: 'msg91', config: {} }).configured ? 'live' : 'sandbox'
+      }
+    });
   } catch (err) {
     res.status(500).json({ status: 'error', service: 'notification-service', error: err.message });
   }
@@ -133,7 +695,7 @@ app.get('/notifications', async (req, res) => {
   }
 });
 
-app.post('/notifications/publish', requireRole(['Principal', 'Teacher', 'Staff', 'Accountant']), async (req, res) => {
+app.post('/notifications/publish', requireRole(['Principal', 'Teacher', 'Staff', 'Accountant', 'Parent']), async (req, res) => {
   try {
     const {
       title,
@@ -142,7 +704,11 @@ app.post('/notifications/publish', requireRole(['Principal', 'Teacher', 'Staff',
       severity = 'info',
       targetRole = 'All',
       targetUsername = '',
-      linkHref = '/overview'
+      linkHref = '/overview',
+      channels = ['in_app'],
+      studentId = '',
+      recipientEmail = '',
+      recipientPhone = ''
     } = req.body || {};
     if (!title || !message) return res.status(400).json({ error: 'title and message are required' });
     const cleanSev = ['info', 'good', 'warn', 'bad'].includes(severity) ? severity : 'info';
@@ -156,9 +722,115 @@ app.post('/notifications/publish', requireRole(['Principal', 'Teacher', 'Staff',
     );
     const row = result.rows[0];
     if (pubClient.isOpen) await pubClient.publish(CHANNEL, JSON.stringify(row));
-    res.status(201).json(row);
+
+    const deliveries = await dispatchMultiChannel({
+      notificationId: row.id,
+      channels,
+      title: row.title,
+      message: row.message,
+      targetRole,
+      targetUsername,
+      studentId,
+      recipientEmail,
+      recipientPhone
+    });
+
+    res.status(201).json({ ...row, deliveries });
   } catch (err) {
     res.status(500).json({ error: 'Failed to publish notification', details: err.message });
+  }
+});
+
+app.get('/deliveries', requireRole(['Principal', 'Teacher', 'Staff', 'Accountant']), async (req, res) => {
+  try {
+    const [rowsRes, sumRes] = await Promise.all([
+      pool.query(
+        `SELECT id, notification_id AS "notificationId", channel, recipient, recipient_name AS "recipientName",
+                status, provider, provider_ref AS "providerRef", error_message AS "errorMessage",
+                payload_preview AS "payloadPreview", created_at AS "createdAt"
+         FROM notification_deliveries ORDER BY id DESC LIMIT 80`
+      ),
+      pool.query(
+        `SELECT status, COUNT(*)::int AS count FROM notification_deliveries GROUP BY status`
+      )
+    ]);
+    const summary = { sent: 0, sandbox: 0, failed: 0, skipped: 0 };
+    for (const r of sumRes.rows) summary[r.status] = r.count;
+    res.json({ deliveries: rowsRes.rows, summary });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to load deliveries', details: err.message });
+  }
+});
+
+app.get('/channels/config', requireRole(['Principal', 'Teacher', 'Staff', 'Accountant']), async (req, res) => {
+  try {
+    const cfgMap = await getChannelConfigMap();
+    res.json({
+      channels: {
+        email: sanitizePublicConfig('email', cfgMap.email || { enabled: true, provider: 'smtp', config: {} }),
+        whatsapp: sanitizePublicConfig('whatsapp', cfgMap.whatsapp || { enabled: true, provider: 'meta-cloud-api', config: {} }),
+        sms: sanitizePublicConfig('sms', cfgMap.sms || { enabled: true, provider: 'msg91', config: {} })
+      }
+    });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to load channel configuration', details: err.message });
+  }
+});
+
+app.put('/channels/config', requireRole(['Principal']), async (req, res) => {
+  try {
+    const { channel, enabled, provider, config } = req.body || {};
+    if (!['email', 'whatsapp', 'sms'].includes(channel)) {
+      return res.status(400).json({ error: 'channel must be email, whatsapp, or sms' });
+    }
+    const existingRes = await pool.query('SELECT enabled, provider, config_json AS config FROM channel_settings WHERE channel = $1', [channel]);
+    const prev = existingRes.rows[0] || { enabled: true, provider: channel === 'email' ? 'smtp' : channel === 'whatsapp' ? 'meta-cloud-api' : 'msg91', config: {} };
+    const nextConfig = { ...(prev.config || {}), ...(config || {}) };
+    // Preserve stored secrets if client sends empty string
+    for (const secretKey of ['pass', 'accessToken', 'apiKey']) {
+      if (config && config[secretKey] === '' && prev.config?.[secretKey]) {
+        nextConfig[secretKey] = prev.config[secretKey];
+      }
+    }
+    const nextEnabled = enabled !== undefined ? Boolean(enabled) : prev.enabled;
+    const nextProvider = (provider && String(provider).trim()) || prev.provider;
+
+    const up = await pool.query(
+      `INSERT INTO channel_settings (channel, enabled, provider, config_json, updated_by, updated_at)
+       VALUES ($1, $2, $3, $4::jsonb, $5, NOW())
+       ON CONFLICT (channel) DO UPDATE
+       SET enabled = EXCLUDED.enabled, provider = EXCLUDED.provider, config_json = EXCLUDED.config_json,
+           updated_by = EXCLUDED.updated_by, updated_at = NOW()
+       RETURNING channel, enabled, provider, config_json AS config, updated_at AS "updatedAt"`,
+      [channel, nextEnabled, nextProvider, JSON.stringify(nextConfig), req.user.username]
+    );
+    res.json(sanitizePublicConfig(channel, up.rows[0]));
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to update channel configuration', details: err.message });
+  }
+});
+
+app.post('/channels/test', requireRole(['Principal', 'Staff']), async (req, res) => {
+  try {
+    const { channel, recipient, title = 'School OS Test Alert', message = 'Live alert channel verification from Juthi School OS.' } = req.body || {};
+    if (!['email', 'whatsapp', 'sms'].includes(channel)) {
+      return res.status(400).json({ error: 'channel must be email, whatsapp, or sms' });
+    }
+    if (!recipient || !String(recipient).trim()) {
+      return res.status(400).json({ error: 'recipient email or phone is required' });
+    }
+    const cfgMap = await getChannelConfigMap();
+    let delivery;
+    if (channel === 'email') {
+      delivery = await dispatchEmail(cfgMap.email, { address: String(recipient).trim(), name: 'Test Recipient' }, title, message, null);
+    } else if (channel === 'whatsapp') {
+      delivery = await dispatchWhatsApp(cfgMap.whatsapp, { number: normalizePhone(recipient), name: 'Test Recipient' }, title, message, null);
+    } else {
+      delivery = await dispatchSms(cfgMap.sms, { number: normalizePhone(recipient), name: 'Test Recipient' }, title, message, null);
+    }
+    res.status(201).json({ delivery });
+  } catch (err) {
+    res.status(500).json({ error: 'Test dispatch failed', details: err.message });
   }
 });
 

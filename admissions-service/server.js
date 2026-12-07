@@ -287,7 +287,7 @@ app.post('/enquiries/:id/enroll', requireRole(['Principal', 'Staff']), async (re
     }
 
     const gradeNum = (enq.target_grade.match(/\d+/) || ['5'])[0];
-    const suffix = Date.now().toString().slice(-3);
+    const suffix = `${Date.now().toString().slice(-4)}${Math.floor(10 + Math.random() * 90)}`;
     const studentId = `STU-${gradeNum}${suffix}`;
     const baseUser = enq.student_name.toLowerCase().replace(/[^a-z0-9]+/g, '.').replace(/^\.+|\.+$/g, '') || 'student';
     const username = `${baseUser}.${suffix}`;
@@ -311,8 +311,11 @@ app.post('/enquiries/:id/enroll', requireRole(['Principal', 'Staff']), async (re
         })
       });
       authResult = await authRes.json().catch(() => ({}));
+      if (!authRes.ok && authRes.status !== 409) {
+        return res.status(502).json({ error: authResult?.error || 'Failed to create student login account' });
+      }
     } catch (e) {
-      authResult = { warning: e.message };
+      return res.status(502).json({ error: 'Auth service unreachable during enrollment', details: e.message });
     }
 
     const baseFee = Number(gradeNum) <= 5 ? 12500 : Number(gradeNum) <= 8 ? 14500 : 16500;
@@ -349,6 +352,10 @@ app.post('/enquiries/:id/enroll', requireRole(['Principal', 'Staff']), async (re
         category: 'Admissions',
         severity: 'good',
         targetRole: 'All',
+        studentId,
+        recipientEmail: enq.guardian_email || '',
+        recipientPhone: enq.guardian_phone || '',
+        channels: ['in_app', 'email', 'whatsapp', 'sms'],
         linkHref: `/student-profile?id=${encodeURIComponent(studentId)}`
       })
     }).catch(() => {});

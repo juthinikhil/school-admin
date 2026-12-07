@@ -1132,6 +1132,13 @@ export async function demoApiFetch<T = any>(path: string, options: RequestInit =
     const list = st.notifications.filter((n) => n.targetRole === 'All' || n.targetRole === actor.role || actor.role === 'Principal');
     return { notifications: list, unreadCount: list.filter((n) => !n.isRead).length } as T;
   }
+  if (p.match(/^\/api\/notify\/notifications\/\d+\/read$/) && method === 'PATCH') {
+    const nid = Number(p.split('/')[4]);
+    const item = st.notifications.find((n) => n.id === nid);
+    if (item) item.isRead = true;
+    saveState(st);
+    return { ok: true } as T;
+  }
   if (p === '/api/notify/notifications/read-all' && method === 'PATCH') {
     st.notifications.forEach((n) => { n.isRead = true; });
     saveState(st);
@@ -1141,7 +1148,39 @@ export async function demoApiFetch<T = any>(path: string, options: RequestInit =
     const n = { id: st.nextId++, isRead: false, ...body };
     st.notifications.unshift(n);
     saveState(st);
-    return n as T;
+    return { ...n, deliveries: [] } as T;
+  }
+  if (p === '/api/notify/channels/config') {
+    const demoChannels = (st as any).channels || {
+      email: { channel: 'email', enabled: false, provider: 'smtp', config: { host: '', port: '587', from: 'noreply@juthisschool.in' } },
+      whatsapp: { channel: 'whatsapp', enabled: false, provider: 'meta-cloud', config: { phoneNumberId: '', templateName: '' } },
+      sms: { channel: 'sms', enabled: false, provider: 'msg91', config: { senderId: 'JUTHIS' } }
+    };
+    if (method === 'PUT' && body.channel) {
+      demoChannels[body.channel] = { channel: body.channel, enabled: Boolean(body.enabled), provider: body.provider || 'sandbox', config: body.config || {} };
+      (st as any).channels = demoChannels;
+      saveState(st);
+      return { channel: demoChannels[body.channel] } as T;
+    }
+    return { channels: demoChannels } as T;
+  }
+  if (p === '/api/notify/channels/test' && method === 'POST') {
+    const delivery = { id: st.nextId++, channel: body.channel || 'email', recipient: body.recipient || 'demo@juthisschool.in', status: 'sandbox', providerRef: `DEMO-${Date.now()}`, createdAt: new Date().toISOString() };
+    (st as any).deliveries = [delivery, ...((st as any).deliveries || [])];
+    saveState(st);
+    return { delivery } as T;
+  }
+  if (p === '/api/notify/deliveries') {
+    const deliveries = (st as any).deliveries || [];
+    return {
+      deliveries,
+      summary: {
+        sent: deliveries.filter((d: any) => d.status === 'sent').length,
+        sandbox: deliveries.filter((d: any) => d.status === 'sandbox').length,
+        failed: deliveries.filter((d: any) => d.status === 'failed').length,
+        skipped: deliveries.filter((d: any) => d.status === 'skipped').length
+      }
+    } as T;
   }
 
   // --- AI ---

@@ -165,10 +165,14 @@
         class="list"
         onsubmit={async (e) => {
           e.preventDefault();
-          const res = await apiFetch('/api/hr/payroll/generate', { method: 'POST', body: JSON.stringify({ monthLabel, staffMembers: staffUsers }) });
-          runOpen = false;
-          showToast(`Generated ${res.generatedCount} payroll slips for ${monthLabel}`);
-          loadAll(user);
+          try {
+            const res = await apiFetch('/api/hr/payroll/generate', { method: 'POST', body: JSON.stringify({ monthLabel, staffMembers: staffUsers }) });
+            runOpen = false;
+            showToast(`Generated ${res.generatedCount} payroll slips for ${monthLabel}`);
+            loadAll(user);
+          } catch (err: any) {
+            showToast(err.message, true);
+          }
         }}
       >
         <p><small>Generates payslips for all {staffUsers.length} active faculty and school staff members without duplicating existing slips.</small></p>
@@ -178,7 +182,7 @@
     </Drawer>
 
     <Drawer open={expOpen} title="Log Operational Expense (₹)" onClose={() => (expOpen = false)}>
-      <form class="list" onsubmit={async (e) => { e.preventDefault(); await apiFetch('/api/hr/expenses', { method: 'POST', body: JSON.stringify(expForm) }); expOpen = false; expForm = { ...expForm, title: '', vendor: '' }; showToast('Expense logged'); loadAll(user); }}>
+      <form class="list" onsubmit={async (e) => { e.preventDefault(); try { await apiFetch('/api/hr/expenses', { method: 'POST', body: JSON.stringify(expForm) }); expOpen = false; expForm = { ...expForm, title: '', vendor: '' }; showToast('Expense logged'); loadAll(user); } catch (err: any) { showToast(err.message, true); } }}>
         <div class="form-row">
           <label class="field">Category<select bind:value={expForm.category}><option>Science Lab</option><option>Transport Diesel</option><option>Utilities &amp; Power</option><option>IT &amp; Smartboards</option><option>Sports &amp; Events</option></select></label>
           <label class="field">Date<input type="date" required bind:value={expForm.expenseDate} /></label>

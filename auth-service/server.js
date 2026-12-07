@@ -183,11 +183,20 @@ app.post('/register', async (req, res) => {
     );
 
     const user = result.rows[0];
-    if (role === 'Parent' && linkedStudentId) {
-      await pool.query(
-        'INSERT INTO parent_student_links (parent_username, student_id) VALUES ($1, $2) ON CONFLICT DO NOTHING',
-        [user.username, linkedStudentId]
-      );
+    const cleanIds = Array.isArray(req.body?.linkedStudentIds)
+      ? [...new Set(req.body.linkedStudentIds.map((s) => String(s).trim()).filter(Boolean))]
+      : (linkedStudentId ? [String(linkedStudentId).trim()] : []);
+    if (role === 'Parent' && cleanIds.length) {
+      for (const sid of cleanIds) {
+        await pool.query(
+          'INSERT INTO parent_student_links (parent_username, student_id) VALUES ($1, $2) ON CONFLICT DO NOTHING',
+          [user.username, sid]
+        );
+      }
+      if (!user.linkedStudentId) {
+        await pool.query('UPDATE users SET linked_student_id = $1 WHERE id = $2', [cleanIds[0], user.id]);
+        user.linkedStudentId = cleanIds[0];
+      }
     }
     await pool.query('INSERT INTO auth_audit_logs (username, role, action) VALUES ($1, $2, $3)', [user.username, user.role, 'REGISTER']);
     const signed = await attachChildrenAndSignToken(user);
@@ -285,9 +294,75 @@ app.get('/users', async (req, res) => {
     }
     const where = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
     const result = await pool.query(`SELECT ${USER_SELECT} FROM users ${where} ORDER BY id ASC`, params);
+    const parentUsernames = result.rows.filter((r) => r.role === 'Parent').map((r) => r.username);
+    if (parentUsernames.length) {
+      const linkRes = await pool.query(
+        'SELECT parent_username, student_id FROM parent_student_links WHERE parent_username = ANY($1::text[]) ORDER BY id ASC',
+        [parentUsernames]
+      );
+      const linkMap = new Map();
+      for (const lr of linkRes.rows) {
+        if (!linkMap.has(lr.parent_username)) linkMap.set(lr.parent_username, []);
+        linkMap.get(lr.parent_username).push(lr.student_id);
+      }
+      for (const u of result.rows) {
+        if (u.role === 'Parent') {
+          const base = u.linkedStudentId ? [u.linkedStudentId] : [];
+          u.linkedStudentIds = [...new Set([...base, ...(linkMap.get(u.username) || [])])];
+        }
+      }
+    }
     res.json({ users: result.rows });
   } catch (err) {
     res.status(500).json({ error: 'Failed to fetch users', details: err.message });
+  }
+});
+
+app.get('/contacts', async (req, res) => {
+  try {
+    const { studentId, username, role } = req.query;
+    const contacts = [];
+    const seen = new Set();
+    const pushRows = (rows) => {
+      for (const r of rows) {
+        if (seen.has(r.username)) continue;
+        seen.add(r.username);
+        contacts.push(r);
+      }
+    };
+
+    if (username) {
+      const uRes = await pool.query(
+        `SELECT ${USER_SELECT} FROM users WHERE username = $1`,
+        [String(username).trim().toLowerCase()]
+      );
+      pushRows(uRes.rows);
+    }
+
+    if (studentId) {
+      const sid = String(studentId).trim();
+      const sRes = await pool.query(
+        `SELECT ${USER_SELECT}
+         FROM users
+         WHERE linked_student_id = $1
+            OR username IN (SELECT parent_username FROM parent_student_links WHERE student_id = $1)
+         ORDER BY CASE WHEN role = 'Parent' THEN 0 ELSE 1 END, id ASC`,
+        [sid]
+      );
+      pushRows(sRes.rows);
+    }
+
+    if (role && VALID_ROLES.includes(String(role))) {
+      const rRes = await pool.query(
+        `SELECT ${USER_SELECT} FROM users WHERE role = $1 ORDER BY id ASC LIMIT 50`,
+        [String(role)]
+      );
+      pushRows(rRes.rows);
+    }
+
+    res.json({ contacts });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to resolve contacts', details: err.message });
   }
 });
 
@@ -332,12 +407,24 @@ app.put('/users/:id', requirePrincipal, async (req, res) => {
       ]
     );
     if (result.rows.length === 0) return res.status(404).json({ error: 'User not found' });
+    const updatedUser = result.rows[0];
+    if (updatedUser.role === 'Parent' && Array.isArray(req.body?.linkedStudentIds)) {
+      const cleanIds = [...new Set(req.body.linkedStudentIds.map((s) => String(s).trim()).filter(Boolean))];
+      await pool.query('DELETE FROM parent_student_links WHERE parent_username = $1', [updatedUser.username]);
+      for (const sid of cleanIds) {
+        await pool.query(
+          'INSERT INTO parent_student_links (parent_username, student_id) VALUES ($1, $2) ON CONFLICT DO NOTHING',
+          [updatedUser.username, sid]
+        );
+      }
+      updatedUser.linkedStudentIds = cleanIds;
+    }
     await pool.query('INSERT INTO auth_audit_logs (username, role, action) VALUES ($1, $2, $3)', [
-      result.rows[0].username,
-      result.rows[0].role,
+      updatedUser.username,
+      updatedUser.role,
       passwordHash ? 'UPDATE_PASSWORD' : 'UPDATE_USER'
     ]);
-    res.json(result.rows[0]);
+    res.json(updatedUser);
   } catch (err) {
     res.status(500).json({ error: 'Failed to update user', details: err.message });
   }
@@ -369,21 +456,32 @@ app.delete('/users/:id', requirePrincipal, async (req, res) => {
 
 app.post('/users/promote', requirePrincipal, async (req, res) => {
   try {
-    const { userIds, grade, section } = req.body || {};
-    if (!Array.isArray(userIds) || userIds.length === 0 || !grade) {
-      return res.status(400).json({ error: 'userIds array and target grade are required' });
+    const { userIds, grade, fromGrade, toGrade, section } = req.body || {};
+    const targetGrade = (grade || toGrade || '').trim();
+    let result;
+    if (Array.isArray(userIds) && userIds.length > 0 && targetGrade) {
+      result = await pool.query(
+        `UPDATE users
+         SET grade = $1, section = COALESCE($2, section)
+         WHERE id = ANY($3::int[]) AND role = 'Student'
+         RETURNING ${USER_SELECT}`,
+        [targetGrade, section ? section.trim() : null, userIds.map(Number)]
+      );
+    } else if (fromGrade && targetGrade) {
+      result = await pool.query(
+        `UPDATE users
+         SET grade = $1, section = COALESCE($2, section)
+         WHERE grade = $3 AND role = 'Student'
+         RETURNING ${USER_SELECT}`,
+        [targetGrade, section ? section.trim() : null, String(fromGrade).trim()]
+      );
+    } else {
+      return res.status(400).json({ error: 'Either (userIds + grade) or (fromGrade + toGrade) are required' });
     }
-    const result = await pool.query(
-      `UPDATE users
-       SET grade = $1, section = COALESCE($2, section)
-       WHERE id = ANY($3::int[]) AND role = 'Student'
-       RETURNING ${USER_SELECT}`,
-      [grade.trim(), section ? section.trim() : null, userIds.map(Number)]
-    );
     await pool.query('INSERT INTO auth_audit_logs (username, role, action) VALUES ($1, $2, $3)', [
       req.user.username,
       req.user.role,
-      `PROMOTE_${result.rows.length}_TO_${grade.trim()}`
+      `PROMOTE_${result.rows.length}_TO_${targetGrade}`
     ]);
     res.json({ updatedCount: result.rows.length, students: result.rows });
   } catch (err) {

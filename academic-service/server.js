@@ -345,7 +345,7 @@ app.post('/assignments', requireRole(['Teacher']), async (req, res) => {
     if (!courseId || !title || !dueDate) {
       return res.status(400).json({ error: 'courseId, title, and dueDate are required' });
     }
-    const id = `asgn-${Date.now().toString().slice(-5)}`;
+    const id = `asgn-${Date.now().toString().slice(-6)}${Math.floor(10 + Math.random() * 90)}`;
     const result = await pool.query(
       `INSERT INTO assignments (id, course_id, title, due_date, max_points, description)
        VALUES ($1, $2, $3, $4, $5, $6)
@@ -416,7 +416,9 @@ app.post('/submissions', requireRole(['Student', 'Teacher']), async (req, res) =
   try {
     const { assignmentId, studentId, studentName, content } = req.body || {};
     if (!assignmentId || !content) return res.status(400).json({ error: 'assignmentId and content are required' });
-    const sId = (studentId && studentId.trim()) || req.user.username;
+    const sId = req.user.role === 'Student'
+      ? (req.user.linkedStudentId || req.user.username)
+      : ((studentId && studentId.trim()) || req.user.username);
     const sName = (studentName && studentName.trim()) || req.user.fullName || req.user.username;
     const result = await pool.query(
       `INSERT INTO submissions (assignment_id, student_id, student_name, content, status)
@@ -552,11 +554,14 @@ app.post('/grades/approve', requireRole(['Principal']), async (req, res) => {
   }
 });
 
-app.put('/grades/:id', requireRole(['Teacher']), async (req, res) => {
+app.put('/grades/:id', requireRole(['Teacher', 'Principal']), async (req, res) => {
   try {
     const { studentId, studentName, courseId, score, gradeLetter, remarks } = req.body || {};
-    const prev = await pool.query('SELECT score::float AS score, student_id AS "studentId", course_id AS "courseId" FROM grades WHERE id = $1', [req.params.id]);
+    const prev = await pool.query('SELECT score::float AS score, student_id AS "studentId", course_id AS "courseId", report_locked AS "reportLocked" FROM grades WHERE id = $1', [req.params.id]);
     if (prev.rows.length === 0) return res.status(404).json({ error: 'Grade not found' });
+    if (prev.rows[0].reportLocked && req.user.role !== 'Principal') {
+      return res.status(403).json({ error: 'Report card is Principal-locked; unlock before editing marks' });
+    }
 
     const numScore = score !== undefined ? Number(score) : null;
     if (numScore !== null && (Number.isNaN(numScore) || numScore < 0 || numScore > 100)) return res.status(400).json({ error: 'score must be between 0 and 100' });
@@ -991,9 +996,12 @@ app.get('/transcript', async (req, res) => {
 // Online MCQ Quizzes & Student Practice Attempts
 app.get('/quizzes', async (req, res) => {
   try {
+    const scope = resolveStudentScope(req, res, null);
+    if (!scope) return;
+    const hideAnswers = scope.restricted;
     const qRes = await pool.query(
       `SELECT id, course_id AS "courseId", title, question_text AS "questionText", options_json AS options,
-              correct_index AS "correctIndex", max_points AS "maxPoints", created_by AS "createdBy", created_at AS "createdAt"
+              ${hideAnswers ? 'NULL::int' : 'correct_index'} AS "correctIndex", max_points AS "maxPoints", created_by AS "createdBy", created_at AS "createdAt"
        FROM quizzes ORDER BY id DESC`
     );
     const attRes = await pool.query(

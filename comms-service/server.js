@@ -204,13 +204,18 @@ app.delete('/notices/:id', requireRole(['Principal', 'Teacher']), async (req, re
   }
 });
 
-app.get('/messages', async (req, res) => {
+app.get('/messages', requireRole(['Principal', 'Teacher', 'Parent', 'Student', 'Accountant', 'Staff']), async (req, res) => {
   try {
-    const result = await pool.query(
-      `SELECT id, sender_username AS "senderUsername", sender_name AS "senderName", sender_role AS "senderRole",
-              recipient_role AS "recipientRole", recipient_username AS "recipientUsername", subject, body, created_at AS "createdAt"
-       FROM messages ORDER BY id DESC LIMIT 100`
-    );
+    let query = `SELECT id, sender_username AS "senderUsername", sender_name AS "senderName", sender_role AS "senderRole",
+                        recipient_role AS "recipientRole", recipient_username AS "recipientUsername", subject, body, created_at AS "createdAt"
+                 FROM messages`;
+    const params = [];
+    if (req.user.role !== 'Principal') {
+      params.push(req.user.username, req.user.role);
+      query += ` WHERE sender_username = $1 OR recipient_username = $1 OR recipient_username = 'all' OR recipient_role = $2`;
+    }
+    query += ' ORDER BY id DESC LIMIT 100';
+    const result = await pool.query(query, params);
     res.json({ messages: result.rows });
   } catch (err) {
     res.status(500).json({ error: 'Failed to fetch messages', details: err.message });
