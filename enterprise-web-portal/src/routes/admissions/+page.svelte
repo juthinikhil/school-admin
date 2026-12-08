@@ -113,7 +113,7 @@
       {#key tab}
         <div class="tab-stage">
       {#if tab === 'pipeline'}
-        <div class="chip-row" style="margin-bottom: 12px;">
+        <div class="chip-row chip-scroll" style="margin-bottom: 12px;">
           <button type="button" class={`chip ${!stageFilter ? 'active' : ''}`} onclick={() => { stageFilter = ''; loadAll(); }}>All Stages</button>
           {#each STAGES as st}
             <button type="button" class={`chip ${stageFilter === st ? 'active' : ''}`} onclick={() => { stageFilter = st; loadAll(); }}>{st}</button>
@@ -121,15 +121,15 @@
         </div>
 
         <div class="table-wrap">
-          <table>
+          <table class="mob-cards">
             <thead><tr><th>Application #</th><th>Applicant</th><th>Guardian &amp; Prev School</th><th>Stage</th><th>Scholarship</th><th>Actions</th></tr></thead>
             <tbody>
               {#each pagedEnquiries as e}
                 <tr>
-                  <td><code>{e.applicationNo}</code></td>
-                  <td><strong>{e.studentName}</strong><br /><small>{e.targetGrade} {e.assignedStudentId ? `· ID ${e.assignedStudentId}` : ''}</small></td>
-                  <td><small>{e.guardianName} ({e.guardianPhone})</small><br /><small>{e.previousSchool || '—'}</small></td>
-                  <td>
+                  <td data-label="App #"><code>{e.applicationNo}</code></td>
+                  <td data-label="Applicant"><strong>{e.studentName}</strong><br /><small>{e.targetGrade} {e.assignedStudentId ? `· ID ${e.assignedStudentId}` : ''}</small></td>
+                  <td data-label="Guardian"><small>{e.guardianName} ({e.guardianPhone})</small><br /><small>{e.previousSchool || '—'}</small></td>
+                  <td data-label="Stage">
                     {#if isAdmin && e.stage !== 'Enrolled'}
                       <select
                         class="input-sm"
@@ -152,7 +152,7 @@
                       <span class={`badge ${e.stage === 'Enrolled' ? 'good' : e.stage === 'Offered' ? 'info' : 'warn'}`}>{e.stage}</span>
                     {/if}
                   </td>
-                  <td>{e.concessionPct ? `${e.concessionPct}%` : '—'}</td>
+                  <td data-label="Scholarship">{e.concessionPct ? `${e.concessionPct}%` : '—'}</td>
                   <td>
                     <div class="chip-row">
                       <button class="btn btn-sm" type="button" onclick={() => { assessForm = { enquiryId: e.id, testScore: 88, readinessRating: 'Highly Recommended', remarks: '' }; assessOpen = true; }}>

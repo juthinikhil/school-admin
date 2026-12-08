@@ -42,6 +42,7 @@
     inferModuleKey,
     inr,
     moduleLabel,
+    moduleShortLabel,
     pwaState,
     refreshTenantBranding,
     setSession,
@@ -687,7 +688,7 @@
           {:else if m.id === 'comms'}<Bell size={16} />
           {:else}<Sparkles size={16} />
           {/if}
-          <span>{moduleLabel(m, user.role)}</span>
+          <span>{moduleShortLabel(m, user.role)}</span>
         </a>
       {/each}
     </nav>

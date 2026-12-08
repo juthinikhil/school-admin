@@ -35,6 +35,7 @@
   let webhookForm = $state({ invoiceId: '', transactionRef: '', paymentMode: 'UPI Gateway', status: 'Paid' });
   let fsCsvOpen = $state(false);
   let fsCsvText = $state('classGrade,tuitionFee,transportFee,examFee,labFee\nClass 1-2 (Foundational),9500,2200,500,300\nClass 3-5 (Preparatory),11000,2400,700,500');
+  let toolsOpen = $state(false);
   let pageNum = $state(1);
   const perPage = 15;
 
@@ -226,14 +227,14 @@
           <button type="button" class={`tab-btn ${tab === 'credit' ? 'active' : ''}`} onclick={() => (tab = 'credit')}>Credit Notes ({creditNotes.length})</button>
         </div>
         <div class="chip-row no-print">
-          <button class="btn btn-sm" onclick={downloadStatementPdf} type="button">Statement PDF ↓</button>
+          <button class="btn btn-sm desktop-only-tools" onclick={downloadStatementPdf} type="button">Statement PDF ↓</button>
           {#if isFinanceAdmin}
-            <button class="btn btn-sm" onclick={exportTallyCsv} type="button">Tally CSV ↓</button>
+            <button class="btn btn-sm desktop-only-tools" onclick={exportTallyCsv} type="button">Tally CSV ↓</button>
           {/if}
-          <button class="btn btn-sm" onclick={() => window.print()} type="button">Print</button>
+          <button class="btn btn-sm desktop-only-tools" onclick={() => window.print()} type="button">Print</button>
           {#if isFinanceAdmin}
             <button
-              class="btn btn-soft btn-sm"
+              class="btn btn-soft btn-sm desktop-only-tools"
               type="button"
               onclick={() => {
                 const pending = invoices.find((i) => i.status !== 'Paid') || invoices[0];
@@ -248,9 +249,9 @@
             >
               ✓ Verify Gateway Ref
             </button>
-            <button class="btn btn-soft btn-sm" type="button" onclick={() => (bulkOpen = true)}>⚡ Bulk Generate Fees</button>
-            <button class="btn btn-soft btn-sm" type="button" onclick={() => (fsCsvOpen = true)}>↑ CSV Structures</button>
-            <button class="btn btn-soft btn-sm" type="button" onclick={() => (fsOpen = true)}>+ Fee Structure</button>
+            <button class="btn btn-soft btn-sm desktop-only-tools" type="button" onclick={() => (bulkOpen = true)}>⚡ Bulk Generate Fees</button>
+            <button class="btn btn-soft btn-sm desktop-only-tools" type="button" onclick={() => (fsCsvOpen = true)}>↑ CSV Structures</button>
+            <button class="btn btn-soft btn-sm desktop-only-tools" type="button" onclick={() => (fsOpen = true)}>+ Fee Structure</button>
             <button
               class="btn btn-primary btn-sm"
               type="button"
@@ -261,14 +262,17 @@
             >
               + New Fee Receipt
             </button>
+          {:else}
+            <button class="btn btn-primary btn-sm mobile-tools-btn" onclick={downloadStatementPdf} type="button">Statement PDF ↓</button>
           {/if}
+          <button class="btn btn-soft btn-sm mobile-tools-btn" type="button" onclick={() => (toolsOpen = true)}>⋯ Tools</button>
         </div>
       </div>
 
       {#key tab}
         <div class="tab-stage">
       {#if tab === 'ledger'}
-        <div class="chip-row" style="margin-bottom: 12px;">
+        <div class="chip-row chip-scroll" style="margin-bottom: 12px;">
           {#each ['', 'Paid', 'Pending', 'Overdue'] as st}
             <button
               type="button"
@@ -283,17 +287,17 @@
           {/each}
         </div>
         <div class="table-wrap">
-          <table>
+          <table class="mob-cards">
             <thead><tr><th>Receipt #</th><th>Student</th><th>Fee Term &amp; Mode</th><th>Amount (₹)</th><th>Status</th><th>Actions</th></tr></thead>
             <tbody>
               {#each pagedInvoices as inv}
                 {@const modeTxt = inv.paymentMode ? `${inv.paymentMode}${inv.paymentRef ? ` · ${inv.paymentRef}` : ''}` : ''}
                 <tr>
-                  <td><code>{inv.id}</code></td>
-                  <td><strong>{inv.studentName}</strong><br /><small style="color: var(--muted);">{inv.studentId}</small></td>
-                  <td>{inv.term}{#if modeTxt}<br /><small style="color: var(--primary);">{modeTxt}</small>{/if}</td>
-                  <td><strong>{inr(inv.amount)}</strong></td>
-                  <td><span class={`badge ${inv.status === 'Paid' ? 'good' : inv.status === 'Pending' ? 'warn' : 'bad'}`}>{inv.status}</span></td>
+                  <td data-label="Receipt #"><code>{inv.id}</code></td>
+                  <td data-label="Student"><strong>{inv.studentName}</strong><br /><small style="color: var(--muted);">{inv.studentId}</small></td>
+                  <td data-label="Fee Term">{inv.term}{#if modeTxt}<br /><small style="color: var(--primary);">{modeTxt}</small>{/if}</td>
+                  <td data-label="Amount"><strong>{inr(inv.amount)}</strong></td>
+                  <td data-label="Status"><span class={`badge ${inv.status === 'Paid' ? 'good' : inv.status === 'Pending' ? 'warn' : 'bad'}`}>{inv.status}</span></td>
                   <td class="no-print" style="display: flex; gap: 5px; flex-wrap: wrap;">
                     {#if canPay && inv.status !== 'Paid'}
                       <button class="btn btn-soft btn-sm" type="button" onclick={() => { payInv = inv; payRef = `UTR-${Date.now().toString().slice(-6)}`; }}>
@@ -327,17 +331,17 @@
         </div>
       {:else if tab === 'struct'}
         <div class="table-wrap">
-          <table>
+          <table class="mob-cards">
             <thead><tr><th>Class Band</th><th>Tuition (₹)</th><th>Transport (₹)</th><th>Exam Fee (₹)</th><th>Lab Fee (₹)</th><th>Total Term Fee (₹)</th></tr></thead>
             <tbody>
               {#each structures as fs}
                 <tr>
-                  <td><strong>{fs.classGrade}</strong></td>
-                  <td>{inr(fs.tuitionFee)}</td>
-                  <td>{inr(fs.transportFee)}</td>
-                  <td>{inr(fs.examFee)}</td>
-                  <td>{inr(fs.labFee)}</td>
-                  <td><strong>{inr(fs.totalFee)}</strong></td>
+                  <td data-label="Class Band"><strong>{fs.classGrade}</strong></td>
+                  <td data-label="Tuition">{inr(fs.tuitionFee)}</td>
+                  <td data-label="Transport">{inr(fs.transportFee)}</td>
+                  <td data-label="Exam Fee">{inr(fs.examFee)}</td>
+                  <td data-label="Lab Fee">{inr(fs.labFee)}</td>
+                  <td data-label="Total Term"><strong>{inr(fs.totalFee)}</strong></td>
                 </tr>
               {/each}
             </tbody>
@@ -509,6 +513,31 @@
           <button class="btn btn-danger" type="submit">Issue Credit Note &amp; Cancel Receipt</button>
         </form>
       {/if}
+    </Drawer>
+
+    <Drawer open={toolsOpen} title="Finance Tools & Exports" onClose={() => (toolsOpen = false)}>
+      <div class="list">
+        <button class="btn" type="button" onclick={() => { toolsOpen = false; downloadStatementPdf(); }}>Statement PDF ↓</button>
+        <button class="btn" type="button" onclick={() => { toolsOpen = false; window.print(); }}>Print Statements</button>
+        {#if isFinanceAdmin}
+          <button class="btn" type="button" onclick={() => { toolsOpen = false; exportTallyCsv(); }}>Tally Accounting CSV ↓</button>
+          <button
+            class="btn btn-soft"
+            type="button"
+            onclick={() => {
+              toolsOpen = false;
+              const pending = invoices.find((i) => i.status !== 'Paid') || invoices[0];
+              webhookForm = { invoiceId: pending ? String(pending.id) : '', transactionRef: `UTR-${Date.now().toString().slice(-6)}`, paymentMode: 'UPI Gateway', status: 'Paid' };
+              webhookOpen = true;
+            }}
+          >
+            ✓ Verify Gateway Payment Ref
+          </button>
+          <button class="btn btn-soft" type="button" onclick={() => { toolsOpen = false; bulkOpen = true; }}>⚡ Bulk Generate Class Fees</button>
+          <button class="btn btn-soft" type="button" onclick={() => { toolsOpen = false; fsCsvOpen = true; }}>↑ Import Fee Structures (CSV)</button>
+          <button class="btn btn-soft" type="button" onclick={() => { toolsOpen = false; fsOpen = true; }}>+ Add Fee Structure Band</button>
+        {/if}
+      </div>
     </Drawer>
   {/snippet}
 </SchoolShell>

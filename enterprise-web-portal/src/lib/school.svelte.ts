@@ -86,6 +86,7 @@ export interface NavItem {
   id: string;
   href: string;
   label: string;
+  shortLabel?: string;
   group: NavGroup;
   roles: Role[];
   roleLabels?: Partial<Record<Role, string>>;
@@ -95,22 +96,26 @@ export function moduleLabel(item: NavItem, role?: Role): string {
   return (role && item.roleLabels?.[role]) || item.label;
 }
 
+export function moduleShortLabel(item: NavItem, role?: Role): string {
+  return item.shortLabel || moduleLabel(item, role);
+}
+
 export const MODULES: NavItem[] = [
-  { id: 'home', href: '/overview', label: 'Home', group: 'daily', roles: ALL_ROLES },
-  { id: 'principal', href: '/principal-ops', label: 'Principal Desk', group: 'daily', roles: ['Principal'] },
-  { id: 'parent', href: '/parent-portal', label: 'Parent Desk', group: 'daily', roles: ['Teacher', 'Parent'], roleLabels: { Teacher: 'Class Recap & PTM' } },
-  { id: 'attendance', href: '/attendance', label: 'Attendance', group: 'daily', roles: ['Principal', 'Teacher', 'Parent', 'Student', 'Staff'] },
-  { id: 'timetable', href: '/timetable', label: 'Timetable', group: 'daily', roles: ['Principal', 'Teacher', 'Parent', 'Student', 'Staff'] },
-  { id: 'academics', href: '/academics', label: 'Marks & Homework', group: 'daily', roles: ['Principal', 'Teacher', 'Parent', 'Student'] },
-  { id: 'students', href: '/students', label: 'Students', group: 'campus', roles: ['Principal', 'Teacher', 'Staff'] },
-  { id: 'dossier', href: '/student-profile', label: 'My Profile', group: 'campus', roles: ['Parent', 'Student'] },
-  { id: 'teachers', href: '/teachers', label: 'Teachers', group: 'campus', roles: ['Principal', 'Teacher', 'Parent', 'Staff'] },
-  { id: 'admissions', href: '/admissions', label: 'Admissions', group: 'campus', roles: ['Principal', 'Staff', 'Teacher'] },
-  { id: 'campus', href: '/schoolinfo', label: 'Bus, Holidays & Docs', group: 'campus', roles: ALL_ROLES },
-  { id: 'finance', href: '/finance', label: 'Fees (₹)', group: 'office', roles: ['Principal', 'Accountant', 'Parent', 'Student'] },
-  { id: 'payroll', href: '/payroll', label: 'Salaries & Expenses', group: 'office', roles: ['Principal', 'Accountant', 'Teacher', 'Staff'] },
-  { id: 'comms', href: '/communication', label: 'Notices & Alerts', group: 'office', roles: ALL_ROLES },
-  { id: 'ai', href: '/ai', label: 'Study Helper', group: 'office', roles: ['Principal', 'Teacher', 'Parent', 'Student'] }
+  { id: 'home', href: '/overview', label: 'Home', shortLabel: 'Home', group: 'daily', roles: ALL_ROLES },
+  { id: 'principal', href: '/principal-ops', label: 'Principal Desk', shortLabel: 'Desk', group: 'daily', roles: ['Principal'] },
+  { id: 'parent', href: '/parent-portal', label: 'Parent Desk', shortLabel: 'Recap', group: 'daily', roles: ['Teacher', 'Parent'], roleLabels: { Teacher: 'Class Recap & PTM' } },
+  { id: 'attendance', href: '/attendance', label: 'Attendance', shortLabel: 'Roll-Call', group: 'daily', roles: ['Principal', 'Teacher', 'Parent', 'Student', 'Staff'] },
+  { id: 'timetable', href: '/timetable', label: 'Timetable', shortLabel: 'Schedule', group: 'daily', roles: ['Principal', 'Teacher', 'Parent', 'Student', 'Staff'] },
+  { id: 'academics', href: '/academics', label: 'Marks & Homework', shortLabel: 'Marks', group: 'daily', roles: ['Principal', 'Teacher', 'Parent', 'Student'] },
+  { id: 'students', href: '/students', label: 'Students', shortLabel: 'Students', group: 'campus', roles: ['Principal', 'Teacher', 'Staff'] },
+  { id: 'dossier', href: '/student-profile', label: 'My Profile', shortLabel: 'Profile', group: 'campus', roles: ['Parent', 'Student'] },
+  { id: 'teachers', href: '/teachers', label: 'Teachers', shortLabel: 'Faculty', group: 'campus', roles: ['Principal', 'Teacher', 'Parent', 'Staff'] },
+  { id: 'admissions', href: '/admissions', label: 'Admissions', shortLabel: 'Admit', group: 'campus', roles: ['Principal', 'Staff', 'Teacher'] },
+  { id: 'campus', href: '/schoolinfo', label: 'Bus, Holidays & Docs', shortLabel: 'Campus', group: 'campus', roles: ALL_ROLES },
+  { id: 'finance', href: '/finance', label: 'Fees (₹)', shortLabel: 'Fees (₹)', group: 'office', roles: ['Principal', 'Accountant', 'Parent', 'Student'] },
+  { id: 'payroll', href: '/payroll', label: 'Salaries & Expenses', shortLabel: 'Payroll', group: 'office', roles: ['Principal', 'Accountant', 'Teacher', 'Staff'] },
+  { id: 'comms', href: '/communication', label: 'Notices & Alerts', shortLabel: 'Notices', group: 'office', roles: ALL_ROLES },
+  { id: 'ai', href: '/ai', label: 'Study Helper', shortLabel: 'Tutor', group: 'office', roles: ['Principal', 'Teacher', 'Parent', 'Student'] }
 ];
 
 export interface IntentAction {

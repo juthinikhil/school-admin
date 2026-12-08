@@ -80,10 +80,12 @@
           {/if}
         </div>
         <div class="chip-row no-print">
-          <button class="btn btn-sm" type="button" onclick={() => window.print()}>Print Statement</button>
-          <button class="btn btn-soft btn-sm" type="button" onclick={() => (expOpen = true)}>+ Log Expense</button>
+          <button class="btn btn-sm desktop-only-tools" type="button" onclick={() => window.print()}>Print Statement</button>
+          <button class="btn btn-soft btn-sm desktop-only-tools" type="button" onclick={() => (expOpen = true)}>+ Log Expense</button>
           {#if isFinance}
             <button class="btn btn-primary btn-sm" type="button" onclick={() => (runOpen = true)}>+ Run Monthly Payroll</button>
+          {:else}
+            <button class="btn btn-primary btn-sm" type="button" onclick={() => (expOpen = true)}>+ Log Expense</button>
           {/if}
         </div>
       </div>
@@ -92,17 +94,17 @@
         <div class="tab-stage">
       {#if tab === 'slips'}
         <div class="table-wrap">
-          <table>
+          <table class="mob-cards">
             <thead><tr><th>Slip #</th><th>Employee</th><th>Month</th><th>Basic + Allow − PF</th><th>Net Pay (₹)</th><th>Status</th>{#if isFinance}<th>Action</th>{/if}</tr></thead>
             <tbody>
               {#each slips as s}
                 <tr>
-                  <td><code>{s.id}</code></td>
-                  <td><strong>{s.staffName}</strong><br /><small>{s.staffRole} · @{s.staffUsername}</small></td>
-                  <td>{s.monthLabel}</td>
-                  <td><small>{inr(s.baseSalary)} + {inr(s.allowances)} − {inr(s.deductions)}</small></td>
-                  <td><strong>{inr(s.netPay)}</strong></td>
-                  <td>
+                  <td data-label="Slip #"><code>{s.id}</code></td>
+                  <td data-label="Employee"><strong>{s.staffName}</strong><br /><small>{s.staffRole} · @{s.staffUsername}</small></td>
+                  <td data-label="Month">{s.monthLabel}</td>
+                  <td data-label="Breakdown"><small>{inr(s.baseSalary)} + {inr(s.allowances)} − {inr(s.deductions)}</small></td>
+                  <td data-label="Net Pay"><strong>{inr(s.netPay)}</strong></td>
+                  <td data-label="Status">
                     <span class={`badge ${s.status === 'Paid' ? 'good' : 'warn'}`}>{s.status}</span>
                     {#if s.paymentRef}<br /><small style="color: var(--primary);">{s.paymentMode} · {s.paymentRef}</small>{/if}
                   </td>
@@ -124,16 +126,16 @@
         </div>
       {:else if tab === 'expenses'}
         <div class="table-wrap">
-          <table>
+          <table class="mob-cards">
             <thead><tr><th>Expense Item</th><th>Category &amp; Vendor</th><th>Date</th><th>Amount (₹)</th><th>Status</th>{#if isFinance}<th>Action</th>{/if}</tr></thead>
             <tbody>
               {#each expenses as x}
                 <tr>
-                  <td><strong>{x.title}</strong><br /><small>By {x.requestedBy}</small></td>
-                  <td><span class="badge info">{x.category}</span><br /><small>{x.vendor || '—'}</small></td>
-                  <td>{x.expenseDate}</td>
-                  <td><strong>{inr(x.amount)}</strong></td>
-                  <td><span class={`badge ${x.status === 'Paid' || x.status === 'Approved' ? 'good' : x.status === 'Rejected' ? 'bad' : 'warn'}`}>{x.status}</span></td>
+                  <td data-label="Expense"><strong>{x.title}</strong><br /><small>By {x.requestedBy}</small></td>
+                  <td data-label="Category"><span class="badge info">{x.category}</span><br /><small>{x.vendor || '—'}</small></td>
+                  <td data-label="Date">{x.expenseDate}</td>
+                  <td data-label="Amount"><strong>{inr(x.amount)}</strong></td>
+                  <td data-label="Status"><span class={`badge ${x.status === 'Paid' || x.status === 'Approved' ? 'good' : x.status === 'Rejected' ? 'bad' : 'warn'}`}>{x.status}</span></td>
                   {#if isFinance}
                     <td class="chip-row">
                       {#if x.status === 'Pending'}

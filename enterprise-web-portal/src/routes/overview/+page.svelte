@@ -140,37 +140,35 @@
       </div>
     </section>
 
-    <section class="grid-2">
-      <div class="card" style="display: flex; align-items: center; gap: 16px;">
-        <DonutChart pct={attSummary.rate} color="var(--success)" />
-        <div style="flex: 1;">
-          <h3 style="margin: 0 0 8px;">Campus Pulse</h3>
-          <BarChart
-            items={[
-              { label: 'Attendance Presence', value: attSummary.rate, color: 'var(--success)', hint: `${attSummary.rate}%` },
-              { label: 'Fee Collection (INR)', value: pct, color: 'var(--primary)', hint: `${pct}%` }
-            ]}
-          />
-        </div>
+    <section class="card overview-desktop-only" style="display: flex; align-items: center; gap: 16px;">
+      <DonutChart pct={attSummary.rate} color="var(--success)" />
+      <div style="flex: 1;">
+        <h3 style="margin: 0 0 8px;">Campus Pulse</h3>
+        <BarChart
+          items={[
+            { label: 'Attendance Presence', value: attSummary.rate, color: 'var(--success)', hint: `${attSummary.rate}%` },
+            { label: 'Fee Collection (INR)', value: pct, color: 'var(--primary)', hint: `${pct}%` }
+          ]}
+        />
       </div>
+    </section>
 
-      <div class="card">
-        <div class="card-header">
-          <div>
-            <h3>Start Here · Today’s Tasks</h3>
-            <small>Direct shortcuts tailored for {user.role}</small>
-          </div>
-          <span class="badge info">{user.role}</span>
+    <section class="card overview-tasks-card">
+      <div class="card-header">
+        <div>
+          <h3>Start Here · Today’s Tasks</h3>
+          <small>Direct shortcuts tailored for {user.role}</small>
         </div>
-        <div class="task-grid">
-          {#each getRoleTasks(user) as task}
-            <a class="task-card" href={appHref(task.href)}>
-              <span class="badge info" style="width: fit-content;">{task.tag}</span>
-              <strong style="margin-top: 2px;">{task.title} →</strong>
-              <small>{task.sub}</small>
-            </a>
-          {/each}
-        </div>
+        <span class="badge info">{user.role}</span>
+      </div>
+      <div class="task-grid">
+        {#each getRoleTasks(user) as task}
+          <a class="task-card" href={appHref(task.href)}>
+            <span class="badge info" style="width: fit-content;">{task.tag}</span>
+            <strong style="margin-top: 2px;">{task.title} →</strong>
+            <small>{task.sub}</small>
+          </a>
+        {/each}
       </div>
     </section>
 

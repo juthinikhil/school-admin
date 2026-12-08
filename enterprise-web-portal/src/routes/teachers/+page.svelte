@@ -108,28 +108,28 @@
       </div>
 
       <div class="table-wrap">
-        <table>
+        <table class="mob-cards">
           <thead><tr><th>Educator</th><th>Qualification &amp; Homeroom</th><th>Assigned Courses</th><th>Workload / Office Hours</th>{#if isPrincipal}<th>Actions</th>{/if}</tr></thead>
           <tbody>
             {#each teachers as t}
               {@const last = (t.fullName || '').split(' ').pop()?.toLowerCase() || ''}
               {@const mine = courses.filter((c) => c.teacher?.toLowerCase().includes(last))}
               <tr>
-                <td>
+                <td data-label="Educator">
                   <div style="display: flex; align-items: center; gap: 10px;">
                     <Avatar name={t.fullName || t.username} />
                     <div><strong>{t.fullName}</strong><br /><small>{t.email || t.username}</small></div>
                   </div>
                 </td>
-                <td><strong>{t.qualification || 'B.Ed'}</strong><br /><small>{t.homeroomClass ? `Homeroom: ${t.homeroomClass}` : 'Subject Specialist'}</small></td>
-                <td>
+                <td data-label="Qualification"><strong>{t.qualification || 'B.Ed'}</strong><br /><small>{t.homeroomClass ? `Homeroom: ${t.homeroomClass}` : 'Subject Specialist'}</small></td>
+                <td data-label="Courses">
                   {#if mine.length}
                     <div class="chip-row">{#each mine as c}<span class="badge info">{c.id}</span>{/each}</div>
                   {:else}
                     <small>—</small>
                   {/if}
                 </td>
-                <td><strong>{t.weeklyHours || 24} hrs/wk</strong><br /><small>{t.officeHours || 'Mon–Fri 3:00 PM'}</small></td>
+                <td data-label="Workload"><strong>{t.weeklyHours || 24} hrs/wk</strong><br /><small>{t.officeHours || 'Mon–Fri 3:00 PM'}</small></td>
                 {#if isPrincipal}
                   <td>
                     <div class="chip-row">

@@ -10,6 +10,7 @@
   let csvOpen = $state(false);
   let csvText = $state('fullName,username,grade,section,admissionNo,guardianPhone,bloodGroup\nAnanya Rao,ananya8a,Class 8,A,ADM-8801,+91-9848011223,B+');
   let csvBusy = $state(false);
+  let toolsOpen = $state(false);
 
   function parseStudentCsv(raw: string) {
     const lines = raw
@@ -251,9 +252,10 @@
             style="min-width: 200px; width: auto;"
           />
           {#if isPrincipal}
-            <button class="btn btn-sm" type="button" onclick={exportUdiseCsv}>UDISE+ CSV ↓</button>
-            <button class="btn btn-soft btn-sm" type="button" onclick={() => (csvOpen = true)}>↑ CSV Import</button>
-            <button class="btn btn-soft btn-sm" type="button" onclick={() => (promoteOpen = true)}>↑ Promote Batch</button>
+            <button class="btn btn-sm desktop-only-tools" type="button" onclick={exportUdiseCsv}>UDISE+ CSV ↓</button>
+            <button class="btn btn-soft btn-sm desktop-only-tools" type="button" onclick={() => (csvOpen = true)}>↑ CSV Import</button>
+            <button class="btn btn-soft btn-sm desktop-only-tools" type="button" onclick={() => (promoteOpen = true)}>↑ Promote Batch</button>
+            <button class="btn btn-soft btn-sm mobile-tools-btn" type="button" onclick={() => (toolsOpen = true)}>⋯ Tools</button>
           {/if}
           {#if canEdit}
             <button class="btn btn-primary btn-sm" type="button" onclick={openNew}>+ Enroll Student</button>
@@ -261,7 +263,7 @@
         </div>
       </div>
 
-      <div class="chip-row" style="margin-bottom: 12px;">
+      <div class="chip-row chip-scroll" style="margin-bottom: 12px;">
         <button type="button" class={`chip ${!gradeFilter ? 'active' : ''}`} onclick={() => { gradeFilter = ''; pageNum = 1; }}>
           All ({students.length})
         </button>
@@ -271,22 +273,22 @@
       </div>
 
       <div class="table-wrap">
-        <table>
+        <table class="mob-cards">
           <thead><tr><th>Student</th><th>Admission #</th><th>Class &amp; Sec</th><th>Guardian &amp; Health</th><th>Actions</th></tr></thead>
           <tbody>
             {#if pagedStudents.length}
               {#each pagedStudents as s}
                 {@const sid = s.linkedStudentId || s.username}
                 <tr>
-                  <td>
+                  <td data-label="Student">
                     <div style="display: flex; align-items: center; gap: 10px;">
                       <Avatar name={s.fullName || s.username} />
                       <div><strong>{s.fullName}</strong><br /><small>{s.username} {s.email ? `· ${s.email}` : ''}</small></div>
                     </div>
                   </td>
-                  <td><code>{s.admissionNo || sid}</code></td>
-                  <td><span class="badge info">{s.grade || '—'}</span> {#if s.section}<span class="badge">Sec {s.section}</span>{/if}</td>
-                  <td>
+                  <td data-label="Admission #"><code>{s.admissionNo || sid}</code></td>
+                  <td data-label="Class"><span class="badge info">{s.grade || '—'}</span> {#if s.section}<span class="badge">Sec {s.section}</span>{/if}</td>
+                  <td data-label="Guardian">
                     <small>{s.guardianPhone || '—'}</small><br />
                     <small>{s.bloodGroup ? `Blood: ${s.bloodGroup}` : ''} {s.medicalNotes ? `· ${s.medicalNotes}` : ''}</small>
                   </td>
@@ -422,5 +424,13 @@
       }}
       onCancel={() => (deleteTarget = null)}
     />
+
+    <Drawer open={toolsOpen} title="Directory Tools & Bulk Actions" onClose={() => (toolsOpen = false)}>
+      <div class="list">
+        <button class="btn" type="button" onclick={() => { toolsOpen = false; exportUdiseCsv(); }}>Export UDISE+ Student CSV ↓</button>
+        <button class="btn btn-soft" type="button" onclick={() => { toolsOpen = false; csvOpen = true; }}>↑ Bulk CSV Import Students</button>
+        <button class="btn btn-soft" type="button" onclick={() => { toolsOpen = false; promoteOpen = true; }}>↑ Promote Class Batch</button>
+      </div>
+    </Drawer>
   {/snippet}
 </SchoolShell>
