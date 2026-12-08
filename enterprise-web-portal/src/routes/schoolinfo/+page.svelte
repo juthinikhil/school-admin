@@ -4,15 +4,15 @@
   import { IS_STATIC_DEMO, apiFetch, canAccess, showToast, type UserProfile } from '$lib/school.svelte';
 
   const SERVICES = [
-    { key: 'auth', label: 'Identity & Access Service', port: 4100, url: '/api/auth/health' },
-    { key: 'academic', label: 'Academics & Curriculum Service', port: 4101, url: '/api/academic/health' },
-    { key: 'attendance', label: 'Attendance & Campus Service', port: 4102, url: '/api/attendance/health' },
-    { key: 'billing', label: 'Finance & Billing Service', port: 4103, url: '/api/billing/health' },
-    { key: 'comms', label: 'Communications Portal Service', port: 4104, url: '/api/comms/health' },
-    { key: 'hr', label: 'HR & Payroll Service', port: 4105, url: '/api/hr/health' },
-    { key: 'admissions', label: 'Admissions CRM Service', port: 4106, url: '/api/admissions/health' },
-    { key: 'notify', label: 'Alerts & Notification Service', port: 4107, url: '/api/notify/health' },
-    { key: 'ai', label: 'AI Copilot Gateway (Ollama)', port: 5102, url: '/api/ai/health' }
+    { key: 'auth', label: 'School Logins & Accounts', port: 4100, url: '/api/auth/health' },
+    { key: 'academic', label: 'Marks, Homework & Syllabus', port: 4101, url: '/api/academic/health' },
+    { key: 'attendance', label: 'Attendance & School Bus', port: 4102, url: '/api/attendance/health' },
+    { key: 'billing', label: 'School Fees & Receipts (₹)', port: 4103, url: '/api/billing/health' },
+    { key: 'comms', label: 'Notices, Library & Certificates', port: 4104, url: '/api/comms/health' },
+    { key: 'hr', label: 'Salaries & School Expenses', port: 4105, url: '/api/hr/health' },
+    { key: 'admissions', label: 'New Admissions', port: 4106, url: '/api/admissions/health' },
+    { key: 'notify', label: 'Email, WhatsApp & SMS Alerts', port: 4107, url: '/api/notify/health' },
+    { key: 'ai', label: 'Study & Teaching Helper', port: 5102, url: '/api/ai/health' }
   ];
 
   let tab = $state<'holidays' | 'transport' | 'library' | 'certs' | 'health'>('holidays');
@@ -74,8 +74,8 @@
 </script>
 
 <SchoolShell
-  title="Campus Info & Library"
-  eyebrow="Holidays · Transport · Library · Certificates · System Health"
+  title="Bus, Holidays & Library"
+  eyebrow="Holidays · School Bus · Library · Certificates · System Status"
   onUser={loadAll}
 >
   {#snippet children(user)}
@@ -88,13 +88,13 @@
           <button type="button" class={`tab-btn ${tab === 'transport' ? 'active' : ''}`} onclick={() => (tab = 'transport')}>Bus Routes ({routes.length})</button>
           <button type="button" class={`tab-btn ${tab === 'library' ? 'active' : ''}`} onclick={() => (tab = 'library')}>Library ({books.length})</button>
           <button type="button" class={`tab-btn ${tab === 'certs' ? 'active' : ''}`} onclick={() => (tab = 'certs')}>Certificates ({certs.length})</button>
-          <button type="button" class={`tab-btn ${tab === 'health' ? 'active' : ''}`} onclick={() => (tab = 'health')}>Systems Matrix</button>
+          <button type="button" class={`tab-btn ${tab === 'health' ? 'active' : ''}`} onclick={() => (tab = 'health')}>System Status</button>
         </div>
         <div class="chip-row">
           {#if tab === 'holidays' && isAdmin}<button class="btn btn-primary btn-sm" type="button" onclick={() => (holOpen = true)}>+ Add Holiday</button>{/if}
           {#if tab === 'library' && isAdmin}<button class="btn btn-primary btn-sm" type="button" onclick={() => (bookOpen = true)}>+ Add Book</button>{/if}
           {#if tab === 'certs' && isAdmin}<button class="btn btn-primary btn-sm" type="button" onclick={() => (certOpen = true)}>+ Issue Certificate</button>{/if}
-          {#if tab === 'health'}<button class="btn btn-soft btn-sm" type="button" onclick={checkMatrix}>↻ Refresh Probes</button>{/if}
+          {#if tab === 'health'}<button class="btn btn-soft btn-sm" type="button" onclick={checkMatrix}>↻ Check Status</button>{/if}
         </div>
       </div>
 

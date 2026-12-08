@@ -78,7 +78,7 @@
   const activeChild = $derived(students.find((s) => (s.linkedStudentId || s.username) === sid));
 </script>
 
-<SchoolShell title="Parent Desk" eyebrow="Parent Transparency" allowedRoles={['Principal', 'Teacher', 'Parent']} onUser={initPortal}>
+<SchoolShell title="Parent Desk" eyebrow="Daily Class Updates · Marks · PTM Booking" allowedRoles={['Principal', 'Teacher', 'Parent']} onUser={initPortal}>
   {#snippet children(user)}
     <section class="kpi-grid">
       <div class="kpi-card">

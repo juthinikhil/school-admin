@@ -64,8 +64,8 @@
 </script>
 
 <SchoolShell
-  title="Admissions CRM"
-  eyebrow="Enquiries · Entrance Assessment · 1-Click Enrollment"
+  title="Admissions"
+  eyebrow="New Enquiries · Entrance Test · 1-Click Joining"
   allowedRoles={['Principal', 'Staff', 'Teacher']}
   onUser={loadAll}
 >

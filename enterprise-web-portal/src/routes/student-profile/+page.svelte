@@ -82,7 +82,7 @@
   const pendingFee = $derived(invoices.filter((i) => i.status !== 'Paid').reduce((acc, i) => acc + Number(i.amount || 0), 0));
 </script>
 
-<SchoolShell title="Student 360° Profile" eyebrow="Academic · Conduct · ID Card · Admit Card" onUser={initStudentPage}>
+<SchoolShell title="Student Progress & ID Card" eyebrow="Report Card · Attendance · ID Card · Hall Ticket" onUser={initStudentPage}>
   {#snippet children(user)}
     {@const isStaffEducator = canAccess(user, 'Principal', 'Teacher')}
     {@const isPrincipal = canAccess(user, 'Principal')}

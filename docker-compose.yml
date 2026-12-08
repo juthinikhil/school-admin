@@ -58,6 +58,7 @@ services:
       - PORT=4000
       - DATABASE_URL=postgresql://${POSTGRES_USER:-user}:${POSTGRES_PASSWORD:-password}@postgres-database:5432/identity_db
       - JWT_SECRET=${JWT_SECRET:-school-os-enterprise-dev-jwt-secret}
+      - ENABLE_DEMO_MODE=${ENABLE_DEMO_MODE:-true}
     depends_on:
       postgres-database:
         condition: service_healthy

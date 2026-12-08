@@ -34,12 +34,12 @@ export interface UserProfile {
 export const ALL_ROLES: Role[] = ['Principal', 'Teacher', 'Parent', 'Student', 'Accountant', 'Staff'];
 
 export const ROLE_META: Record<Role, { label: string; tag: string; desc: string }> = {
-  Principal: { label: 'Principal', tag: 'Full Administration', desc: 'Monitor teacher registry, uninformed absences, homework SLA, logins & report card approvals.' },
-  Teacher: { label: 'Teacher', tag: 'Classroom & Grading', desc: 'Mark class roll-call, post daily recaps, assign homework, record bulk marks & syllabus.' },
-  Parent: { label: 'Parent', tag: 'Transparency View', desc: 'View child attendance, read-only timetable, daily recaps, PTM booking & pay ₹ fees.' },
-  Student: { label: 'Student', tag: 'Learner Portal', desc: 'View class timetable (read-only), attendance %, submit homework & open Study AI.' },
-  Accountant: { label: 'Accountant', tag: 'Fee & Accounts Desk', desc: 'Create ₹ fee receipts, mark UPI/cash payments, manage fee structures & print ledgers.' },
-  Staff: { label: 'School Staff', tag: 'Office & Records', desc: 'Publish notices, manage library books, issue Bonafide/TC certificates & bus routes.' }
+  Principal: { label: 'Principal', tag: 'Full School Control', desc: 'Check morning attendance, approve progress cards, manage logins, admissions, salaries & parent requests.' },
+  Teacher: { label: 'Teacher', tag: 'Class & Marks', desc: 'Mark daily roll-call, share today’s class recap, give homework, enter FA/SA marks & syllabus.' },
+  Parent: { label: 'Parent', tag: 'Parent View', desc: 'Check child attendance, timetable, daily class recap, book PTM & pay school fees (₹).' },
+  Student: { label: 'Student', tag: 'Student View', desc: 'See class timetable, attendance %, submit homework, take quizzes & ask the Study Helper.' },
+  Accountant: { label: 'Accountant', tag: 'Fees & Accounts', desc: 'Create ₹ fee bills, record UPI/cash payments, manage fee rules, salaries & school expenses.' },
+  Staff: { label: 'Office Clerk', tag: 'School Office', desc: 'Handle new admissions, issue Bonafide/TC certificates, manage library books, notices & bus routes.' }
 };
 
 export interface NavItem {
@@ -50,97 +50,97 @@ export interface NavItem {
 }
 
 export const MODULES: NavItem[] = [
-  { id: 'home', href: '/overview', label: 'Overview', roles: ALL_ROLES },
-  { id: 'principal', href: '/principal-ops', label: 'Principal Ops', roles: ['Principal'] },
+  { id: 'home', href: '/overview', label: 'Home', roles: ALL_ROLES },
+  { id: 'principal', href: '/principal-ops', label: 'Principal Desk', roles: ['Principal'] },
   { id: 'parent', href: '/parent-portal', label: 'Parent Desk', roles: ['Principal', 'Teacher', 'Parent'] },
   { id: 'students', href: '/students', label: 'Students', roles: ['Principal', 'Teacher', 'Staff'] },
-  { id: 'dossier', href: '/student-profile', label: 'My Record', roles: ['Parent', 'Student'] },
+  { id: 'dossier', href: '/student-profile', label: 'My Profile', roles: ['Parent', 'Student'] },
   { id: 'teachers', href: '/teachers', label: 'Teachers', roles: ['Principal', 'Teacher', 'Parent', 'Staff'] },
-  { id: 'academics', href: '/academics', label: 'Academics', roles: ['Principal', 'Teacher', 'Parent', 'Student'] },
+  { id: 'academics', href: '/academics', label: 'Marks & Homework', roles: ['Principal', 'Teacher', 'Parent', 'Student'] },
   { id: 'attendance', href: '/attendance', label: 'Attendance', roles: ['Principal', 'Teacher', 'Parent', 'Student', 'Staff'] },
   { id: 'timetable', href: '/timetable', label: 'Timetable', roles: ['Principal', 'Teacher', 'Parent', 'Student', 'Staff'] },
   { id: 'finance', href: '/finance', label: 'Fees (₹)', roles: ['Principal', 'Accountant', 'Parent', 'Student'] },
-  { id: 'payroll', href: '/payroll', label: 'HR & Payroll', roles: ['Principal', 'Accountant', 'Teacher', 'Staff'] },
+  { id: 'payroll', href: '/payroll', label: 'Salaries & Expenses', roles: ['Principal', 'Accountant', 'Teacher', 'Staff'] },
   { id: 'admissions', href: '/admissions', label: 'Admissions', roles: ['Principal', 'Staff', 'Teacher'] },
-  { id: 'campus', href: '/schoolinfo', label: 'Campus Desk', roles: ALL_ROLES },
+  { id: 'campus', href: '/schoolinfo', label: 'Bus, Holidays & Library', roles: ALL_ROLES },
   { id: 'comms', href: '/communication', label: 'Notices', roles: ALL_ROLES },
-  { id: 'ai', href: '/ai', label: 'Study AI', roles: ['Principal', 'Teacher', 'Parent', 'Student'] }
+  { id: 'ai', href: '/ai', label: 'Study Helper', roles: ['Principal', 'Teacher', 'Parent', 'Student'] }
 ];
 
 export const SUBMENUS: Record<string, { href: string; label: string; roles: Role[] }[]> = {
   home: [
-    { href: '/overview', label: 'Dashboard', roles: ALL_ROLES },
-    { href: '/schoolinfo', label: 'Campus Desk & Library', roles: ALL_ROLES },
+    { href: '/overview', label: 'School Summary', roles: ALL_ROLES },
+    { href: '/schoolinfo', label: 'Bus, Holidays & Library', roles: ALL_ROLES },
     { href: '/reports', label: 'School Reports', roles: ['Principal', 'Teacher', 'Accountant', 'Staff'] }
   ],
   principal: [
-    { href: '/principal-ops', label: 'Daily Registry & SLA', roles: ['Principal'] },
-    { href: '/logins', label: 'School Logins & Access', roles: ['Principal'] },
-    { href: '/reports', label: 'At-Risk & Analytics', roles: ['Principal'] },
-    { href: '/settings', label: 'Admin Settings', roles: ['Principal'] }
+    { href: '/principal-ops', label: 'Morning Attendance & Marks', roles: ['Principal'] },
+    { href: '/logins', label: 'School Logins & Passwords', roles: ['Principal'] },
+    { href: '/reports', label: 'Low Marks & School Reports', roles: ['Principal'] },
+    { href: '/settings', label: 'Account Settings', roles: ['Principal'] }
   ],
   parent: [
-    { href: '/parent-portal', label: 'Daily Classroom Recap', roles: ['Principal', 'Teacher', 'Parent'] },
-    { href: '/student-profile', label: 'Child 360° Record', roles: ['Principal', 'Teacher', 'Parent'] },
+    { href: '/parent-portal', label: 'Daily Class Recap & PTM', roles: ['Principal', 'Teacher', 'Parent'] },
+    { href: '/student-profile', label: 'Child Progress Card & ID', roles: ['Principal', 'Teacher', 'Parent'] },
     { href: '/attendance', label: 'Child Attendance', roles: ['Principal', 'Teacher', 'Parent'] },
-    { href: '/finance', label: 'Tuition & Receipts (₹)', roles: ['Principal', 'Parent'] }
+    { href: '/finance', label: 'School Fees & Receipts (₹)', roles: ['Principal', 'Parent'] }
   ],
   students: [
-    { href: '/students', label: 'Student Directory', roles: ['Principal', 'Teacher', 'Staff'] },
-    { href: '/student-profile', label: '360° Student Dossier', roles: ['Principal', 'Teacher', 'Staff'] },
-    { href: '/parents', label: 'Parents Directory', roles: ['Principal', 'Teacher', 'Staff'] }
+    { href: '/students', label: 'All Students', roles: ['Principal', 'Teacher', 'Staff'] },
+    { href: '/student-profile', label: 'Student Progress Card', roles: ['Principal', 'Teacher', 'Staff'] },
+    { href: '/parents', label: 'Parents List', roles: ['Principal', 'Teacher', 'Staff'] }
   ],
   dossier: [
-    { href: '/student-profile', label: '360° Report Card', roles: ['Parent', 'Student'] },
-    { href: '/attendance', label: 'Attendance & Leaves', roles: ['Parent', 'Student'] },
-    { href: '/timetable', label: 'Timetable (Read-Only)', roles: ['Parent', 'Student'] },
+    { href: '/student-profile', label: 'Progress Report Card', roles: ['Parent', 'Student'] },
+    { href: '/attendance', label: 'Attendance & Leave', roles: ['Parent', 'Student'] },
+    { href: '/timetable', label: 'Class Timetable', roles: ['Parent', 'Student'] },
     { href: '/finance', label: 'Fee Receipts (₹)', roles: ['Parent', 'Student'] }
   ],
   teachers: [
-    { href: '/teachers', label: 'Teacher Registry', roles: ['Principal', 'Teacher', 'Parent', 'Staff'] },
-    { href: '/principal-ops', label: 'Substitutes & Oversight', roles: ['Principal'] },
-    { href: '/academics', label: 'Daily Recaps & Grading', roles: ['Principal', 'Teacher'] }
+    { href: '/teachers', label: 'Teachers List', roles: ['Principal', 'Teacher', 'Parent', 'Staff'] },
+    { href: '/principal-ops', label: 'Substitute Teachers', roles: ['Principal'] },
+    { href: '/academics', label: 'Class Recaps & Marks', roles: ['Principal', 'Teacher'] }
   ],
   academics: [
-    { href: '/academics', label: 'Subjects & Homework', roles: ['Principal', 'Teacher', 'Parent', 'Student'] },
+    { href: '/academics', label: 'Subjects, Homework & Marks', roles: ['Principal', 'Teacher', 'Parent', 'Student'] },
     { href: '/timetable', label: 'Timetable & Exams', roles: ['Principal', 'Teacher', 'Parent', 'Student'] },
-    { href: '/ai', label: 'Study & Lesson AI', roles: ['Principal', 'Teacher', 'Parent', 'Student'] }
+    { href: '/ai', label: 'Study & Teaching Helper', roles: ['Principal', 'Teacher', 'Parent', 'Student'] }
   ],
   attendance: [
-    { href: '/attendance', label: 'Attendance & Leaves', roles: ['Principal', 'Teacher', 'Parent', 'Student', 'Staff'] },
-    { href: '/principal-ops', label: 'Daily Compliance', roles: ['Principal'] }
+    { href: '/attendance', label: 'Attendance & Leave', roles: ['Principal', 'Teacher', 'Parent', 'Student', 'Staff'] },
+    { href: '/principal-ops', label: 'Morning Check', roles: ['Principal'] }
   ],
   timetable: [
-    { href: '/timetable', label: 'Weekly Timetable', roles: ['Principal', 'Teacher', 'Parent', 'Student', 'Staff'] },
+    { href: '/timetable', label: 'Weekly Timetable & Exams', roles: ['Principal', 'Teacher', 'Parent', 'Student', 'Staff'] },
     { href: '/academics', label: 'Subjects & Homework', roles: ['Principal', 'Teacher', 'Parent', 'Student'] }
   ],
   finance: [
-    { href: '/finance', label: 'Fee Ledger & Receipts', roles: ['Principal', 'Accountant', 'Parent', 'Student'] },
-    { href: '/payroll', label: 'Staff Payroll & Expenses', roles: ['Principal', 'Accountant'] },
-    { href: '/reports', label: 'Collection Summary', roles: ['Principal', 'Accountant'] }
+    { href: '/finance', label: 'Fee Bills & Receipts', roles: ['Principal', 'Accountant', 'Parent', 'Student'] },
+    { href: '/payroll', label: 'Staff Salaries & Expenses', roles: ['Principal', 'Accountant'] },
+    { href: '/reports', label: 'Fee Collection Report', roles: ['Principal', 'Accountant'] }
   ],
   payroll: [
-    { href: '/payroll', label: 'Payslips & Expenses (₹)', roles: ['Principal', 'Accountant', 'Teacher', 'Staff'] },
-    { href: '/finance', label: 'Student Fee Ledger', roles: ['Principal', 'Accountant'] },
-    { href: '/teachers', label: 'Faculty Directory', roles: ['Principal', 'Teacher', 'Staff'] }
+    { href: '/payroll', label: 'Salary Slips & Expenses (₹)', roles: ['Principal', 'Accountant', 'Teacher', 'Staff'] },
+    { href: '/finance', label: 'Student Fee Bills', roles: ['Principal', 'Accountant'] },
+    { href: '/teachers', label: 'Teachers List', roles: ['Principal', 'Teacher', 'Staff'] }
   ],
   admissions: [
-    { href: '/admissions', label: 'Enquiries & Enrollment', roles: ['Principal', 'Staff', 'Teacher'] },
-    { href: '/students', label: 'Enrolled Students', roles: ['Principal', 'Staff', 'Teacher'] },
-    { href: '/parents', label: 'Parents Directory', roles: ['Principal', 'Staff', 'Teacher'] }
+    { href: '/admissions', label: 'New Admissions', roles: ['Principal', 'Staff', 'Teacher'] },
+    { href: '/students', label: 'All Students', roles: ['Principal', 'Staff', 'Teacher'] },
+    { href: '/parents', label: 'Parents List', roles: ['Principal', 'Staff', 'Teacher'] }
   ],
   campus: [
-    { href: '/schoolinfo', label: 'Holidays, Bus & Library', roles: ALL_ROLES },
-    { href: '/students', label: 'Student Directory', roles: ['Principal', 'Teacher', 'Staff'] },
-    { href: '/parents', label: 'Parents Directory', roles: ['Principal', 'Teacher', 'Staff'] }
+    { href: '/schoolinfo', label: 'Holidays, Bus, Library & TC', roles: ALL_ROLES },
+    { href: '/students', label: 'All Students', roles: ['Principal', 'Teacher', 'Staff'] },
+    { href: '/parents', label: 'Parents List', roles: ['Principal', 'Teacher', 'Staff'] }
   ],
   comms: [
     { href: '/communication', label: 'Notices & Messages', roles: ALL_ROLES },
-    { href: '/principal-ops', label: 'Principal Escalations', roles: ['Principal'] },
-    { href: '/parent-portal', label: 'Principal Escalations', roles: ['Parent'] }
+    { href: '/principal-ops', label: 'Parent Requests', roles: ['Principal'] },
+    { href: '/parent-portal', label: 'Write to Principal', roles: ['Parent'] }
   ],
   ai: [
-    { href: '/ai', label: 'School AI Assistant', roles: ['Principal', 'Teacher', 'Parent', 'Student'] },
+    { href: '/ai', label: 'Study & Teaching Helper', roles: ['Principal', 'Teacher', 'Parent', 'Student'] },
     { href: '/academics', label: 'Subjects & Homework', roles: ['Principal', 'Teacher', 'Parent', 'Student'] }
   ]
 };

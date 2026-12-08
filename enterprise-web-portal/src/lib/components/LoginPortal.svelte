@@ -144,27 +144,27 @@
         <img src={appHref('/school-icon.svg')} alt="School OS Enterprise Crest" width="42" height="42" style="border-radius: 10px; flex-shrink: 0;" />
         <div>
           <strong style="font-size: 1.05rem;">School OS Enterprise</strong>
-          <small>Institutional Campus Suite · Class 1–10 · Enterprise Edition</small>
+          <small>Telangana Campus · Classes 1–10 (State &amp; CBSE)</small>
         </div>
       </div>
 
       <div class="auth-headline">
-        <span class="badge info">Enterprise Campus · Academic Year 2026–27</span>
-        <h1>Sign in to your enterprise workspace</h1>
+        <span class="badge info">Academic Year 2026–27 · Telangana</span>
+        <h1>Sign in to your school portal</h1>
         <p>
-          Access daily classroom attendance, CBSE term marks &amp; transcripts, campus bus routes, INR (₹)
-          tuition receipts, admissions CRM, HR payroll, and multi-channel alerts.
+          Check daily attendance, FA/SA exam marks &amp; progress cards, school bus routes, fee receipts (₹),
+          new admissions, and parent–teacher messages.
         </p>
       </div>
 
       <div class="auth-highlights">
         <div class="auth-highlight-item">
-          <strong>Unified Campus Portal</strong>
-          <small>Dedicated workspaces for Principal, Teachers, Parents, Students, Accounts, and Office Staff.</small>
+          <strong>All School Work in One Place</strong>
+          <small>Separate logins for Principal, Teachers, Parents, Students, Accountant, and Office Clerk.</small>
         </div>
         <div class="auth-highlight-item">
-          <strong>Real-Time Transparency</strong>
-          <small>Live SSE notifications for roll-call, homework deadlines, PTMs, and tuition receipts.</small>
+          <strong>Instant School Alerts</strong>
+          <small>Quick notifications for attendance, homework, Parent-Teacher Meetings, and fee receipts.</small>
         </div>
       </div>
 
@@ -268,7 +268,7 @@
             style="width: 100%; justify-content: space-between;"
             onclick={() => (demoOpen = !demoOpen)}
           >
-            <span>Demo &amp; Staff Quick Sign-In (6 Roles)</span>
+            <span>Quick Sample Login (6 School Roles)</span>
             {#if demoOpen}<ChevronUp size={15} />{:else}<ChevronDown size={15} />{/if}
           </button>
 

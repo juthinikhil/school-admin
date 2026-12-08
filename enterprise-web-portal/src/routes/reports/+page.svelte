@@ -71,7 +71,7 @@
       </div>
       <div class="kpi-card" style="display: flex; align-items: center; gap: 14px;">
         <DonutChart pct={passRate} color="#0f766e" />
-        <div><div class="kpi-label">Pass Compliance</div><div class="kpi-sub">{courses.length} active CBSE courses</div></div>
+        <div><div class="kpi-label">Pass Rate</div><div class="kpi-sub">{courses.length} active subjects</div></div>
       </div>
     </section>
 
@@ -89,7 +89,7 @@
 
     <section class="card">
       <div class="card-header">
-        <div><h3>Official CSV Data Exports</h3><small>Download live database snapshots for board audits, PTM packets, and accounting reconciliation</small></div>
+        <div><h3>Download School Reports (Excel / CSV)</h3><small>Download student marks, attendance, and fee records for school reviews and PTM</small></div>
         <div class="chip-row">
           <button
             class="btn btn-primary btn-sm"

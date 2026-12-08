@@ -7,6 +7,7 @@ const app = express();
 const PORT = process.env.PORT || 4000;
 const JWT_SECRET = process.env.JWT_SECRET || 'school-os-enterprise-dev-jwt-secret';
 const DATABASE_URL = process.env.DATABASE_URL || 'postgresql://user:password@postgres-database:5432/identity_db';
+const ENABLE_DEMO_MODE = String(process.env.ENABLE_DEMO_MODE ?? 'true').toLowerCase() !== 'false';
 const VALID_ROLES = ['Principal', 'Teacher', 'Parent', 'Student', 'Accountant', 'Staff'];
 
 const pool = new Pool({ connectionString: DATABASE_URL });
@@ -144,7 +145,7 @@ async function attachChildrenAndSignToken(profile) {
 app.get('/health', async (req, res) => {
   try {
     await pool.query('SELECT 1');
-    res.json({ status: 'ok', service: 'identity-access-service', db: 'connected', timestamp: new Date().toISOString() });
+    res.json({ status: 'ok', service: 'identity-access-service', db: 'connected', demoMode: ENABLE_DEMO_MODE, timestamp: new Date().toISOString() });
   } catch (err) {
     res.status(500).json({ status: 'error', service: 'identity-access-service', error: err.message });
   }
@@ -432,6 +433,9 @@ app.put('/users/:id', requirePrincipal, async (req, res) => {
 
 app.post('/impersonate', requirePrincipal, async (req, res) => {
   try {
+    if (!ENABLE_DEMO_MODE) {
+      return res.status(403).json({ error: 'Account switching / impersonation is disabled when ENABLE_DEMO_MODE=false' });
+    }
     const { username } = req.body || {};
     if (!username) return res.status(400).json({ error: 'username is required' });
     const result = await pool.query(`SELECT ${USER_SELECT} FROM users WHERE username = $1`, [username.trim().toLowerCase()]);

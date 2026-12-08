@@ -84,11 +84,11 @@
   });
 </script>
 
-<SchoolShell title="Logins & Identity" eyebrow="Principal RBAC · Multi-Role Accounts · Audit" allowedRoles={['Principal']} onUser={loadAll}>
+<SchoolShell title="School Logins & Passwords" eyebrow="Principal Access · Manage School Accounts" allowedRoles={['Principal']} onUser={loadAll}>
   {#snippet children(user)}
     <section class="card">
       <div class="card-header">
-        <div><h3>Campus Accounts ({users.length})</h3><small>All 6 roles · Principal can create, edit, delete, or impersonate any portal account</small></div>
+        <div><h3>School Accounts ({users.length})</h3><small>All 6 school roles · Principal can create, edit, remove, or preview any login</small></div>
         <button class="btn btn-primary btn-sm" type="button" onclick={openNew}>+ Create Login Account</button>
       </div>
 
@@ -131,7 +131,7 @@
 
     <div class="two-col">
       <section class="card">
-        <div class="card-header"><h3>Auth Audit Log</h3></div>
+        <div class="card-header"><h3>Login Activity Log</h3></div>
         <div class="list">
           {#if audit.length}
             {#each audit.slice(0, 12) as a}
@@ -147,7 +147,7 @@
       </section>
 
       <section class="card">
-        <div class="card-header"><h3>Active JWT Token Claims</h3></div>
+        <div class="card-header"><h3>Current Login Session Details</h3></div>
         <pre style="margin: 0; overflow-x: auto; font-size: 12px;">{jwtClaims || 'No decoded JWT payload'}</pre>
       </section>
     </div>

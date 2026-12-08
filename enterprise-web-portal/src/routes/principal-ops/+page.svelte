@@ -120,11 +120,11 @@
   const openTickets = $derived(escs.filter((e) => e.status !== 'Resolved').length);
 </script>
 
-<SchoolShell title="Principal Ops" eyebrow="Principal Command & Compliance" allowedRoles={['Principal']} onUser={loadAll}>
+<SchoolShell title="Principal Desk" eyebrow="Morning Attendance · Homework Check · Parent Requests" allowedRoles={['Principal']} onUser={loadAll}>
   {#snippet children(_user)}
     <section class="kpi-grid">
       <div class="kpi-card">
-        <div class="kpi-label">Daily Registry</div>
+        <div class="kpi-label">Morning Attendance</div>
         <div class="kpi-value">{submitted}/{reg.compliance.length}</div>
         <div class="kpi-sub">{reg.date}</div>
       </div>
@@ -148,13 +148,13 @@
     <section class="card">
       <div class="card-header">
         <div class="tabs" style="margin-bottom: 0; border-bottom: none; width: auto;">
-          <button type="button" class={`tab-btn ${tab === 'reg' ? 'active' : ''}`} onclick={() => (tab = 'reg')}>Registry</button>
+          <button type="button" class={`tab-btn ${tab === 'reg' ? 'active' : ''}`} onclick={() => (tab = 'reg')}>Class Attendance</button>
           <button type="button" class={`tab-btn ${tab === 'abs' ? 'active' : ''}`} onclick={() => (tab = 'abs')}>Uninformed Absences</button>
-          <button type="button" class={`tab-btn ${tab === 'hw' ? 'active' : ''}`} onclick={() => (tab = 'hw')}>Homework SLA</button>
+          <button type="button" class={`tab-btn ${tab === 'hw' ? 'active' : ''}`} onclick={() => (tab = 'hw')}>Pending Homework</button>
           <button type="button" class={`tab-btn ${tab === 'subs' ? 'active' : ''}`} onclick={() => (tab = 'subs')}>Substitutes</button>
           <button type="button" class={`tab-btn ${tab === 'tl' ? 'active' : ''}`} onclick={() => (tab = 'tl')}>Teacher Leaves</button>
-          <button type="button" class={`tab-btn ${tab === 'esc' ? 'active' : ''}`} onclick={() => (tab = 'esc')}>Escalations</button>
-          <button type="button" class={`tab-btn ${tab === 'audit' ? 'active' : ''}`} onclick={() => (tab = 'audit')}>Audit</button>
+          <button type="button" class={`tab-btn ${tab === 'esc' ? 'active' : ''}`} onclick={() => (tab = 'esc')}>Parent Requests</button>
+          <button type="button" class={`tab-btn ${tab === 'audit' ? 'active' : ''}`} onclick={() => (tab = 'audit')}>Activity Log</button>
         </div>
         <div class="chip-row">
           <button class="btn btn-soft btn-sm" type="button" onclick={approveAllReportCards}>✔ Approve Report Cards</button>

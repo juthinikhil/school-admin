@@ -48,8 +48,8 @@
 </script>
 
 <SchoolShell
-  title="AI Assistant"
-  eyebrow="Local Ollama Service (:5102) · Zero-PII Guardrail Protected"
+  title="Study & Teaching Helper"
+  eyebrow="Safe School Assistant · Privacy Protected"
   allowedRoles={['Principal', 'Teacher', 'Parent', 'Student']}
   onUser={loadAudit}
 >
@@ -57,30 +57,30 @@
     {@const isPrincipal = canAccess(user, 'Principal')}
 
     <div class="role-scope-banner">
-      <span><strong>Zero-PII Guardrail Active:</strong> Emails, 10-digit phone numbers, and personal refs are redacted automatically before Ollama inference.</span>
-      <span class="badge info">Port 5102 · Ollama</span>
+      <span><strong>Privacy Protection Active:</strong> Student phone numbers, emails, and personal IDs are automatically hidden before generating answers.</span>
+      <span class="badge info">Campus Assistant</span>
     </div>
 
     <div class="two-col">
       <section class="card">
-        <div class="card-header"><h3>Academic Content Generator</h3></div>
+        <div class="card-header"><h3>Ask the Study &amp; Teaching Helper</h3></div>
         <div class="chip-row" style="margin-bottom: 12px;">
           {#each PRESETS as p}
             <button type="button" class="chip" onclick={() => (prompt = p.prompt)}>{p.label}</button>
           {/each}
         </div>
         <form onsubmit={(e) => runAi(e, user)} class="list">
-          <label class="field">School Context (optional)<input bind:value={context} /></label>
-          <label class="field">Prompt (PII is automatically masked)<textarea required rows={5} bind:value={prompt}></textarea></label>
-          <button class="btn btn-primary" type="submit" disabled={loading}>{loading ? 'Generating...' : '✨ Generate with AI'}</button>
+          <label class="field">Class or Subject Details (optional)<input bind:value={context} /></label>
+          <label class="field">Your Question or Topic<textarea required rows={5} bind:value={prompt}></textarea></label>
+          <button class="btn btn-primary" type="submit" disabled={loading}>{loading ? 'Generating...' : '✨ Get Answer'}</button>
         </form>
       </section>
 
       <section class="card">
         <div class="card-header">
-          <h3>Generated Output</h3>
+          <h3>Generated Answer</h3>
           <div class="chip-row">
-            {#if piiRedacted}<span class="badge warn">PII Masked</span>{/if}
+            {#if piiRedacted}<span class="badge warn">Personal Info Hidden</span>{/if}
             {#if providerInfo}<span class="badge good">{providerInfo}</span>{/if}
           </div>
         </div>
@@ -95,7 +95,7 @@
     {#if isPrincipal}
       <section class="card">
         <div class="card-header">
-          <h3>Principal AI Usage &amp; Guardrail Audit</h3>
+          <h3>School Helper Activity Log</h3>
           <span class="badge info">{audit.length} requests</span>
         </div>
         <div class="list">

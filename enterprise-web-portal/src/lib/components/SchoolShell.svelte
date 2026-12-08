@@ -324,7 +324,7 @@
             <img src={appHref('/school-icon.svg')} alt="School OS Enterprise Crest" width="34" height="34" style="border-radius: 9px; flex-shrink: 0;" />
             <div>
               <strong>School OS Enterprise</strong>
-              <small>Institutional Edition · Campus Hub</small>
+              <small>Telangana Campus · Classes 1–10</small>
             </div>
           </a>
         </div>

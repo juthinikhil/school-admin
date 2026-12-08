@@ -58,6 +58,7 @@ Default variables in `.env.example`:
 - `POSTGRES_PASSWORD=change-me-in-production`
 - `JWT_SECRET=change-me-to-a-long-random-secret`
 - `AI_MODEL=qwen3.5:4b`
+- `ENABLE_DEMO_MODE=true` *(set `false` in live production to disable demo account switching/impersonation)*
 
 ### 2. Build & Start All 14 Containers
 ```bash
@@ -68,6 +69,7 @@ docker compose up -d --build
 ```bash
 ./database/reseed-enterprise.sh   # Ensures all 9 DBs exist, loads seed.sql + seed-bulk.sql & flushes Redis
 ./database/backup-postgres.sh     # Saves gzipped pg_dumpall snapshot to database/backups/
+./database/restore-postgres.sh    # Restores latest (or specified) .sql.gz snapshot & flushes Redis
 ```
 
 ### 4. Complete Port, Service & Directory Map

@@ -42,8 +42,8 @@
 </script>
 
 <SchoolShell
-  title="HR, Payroll & Expenses (₹)"
-  eyebrow="Staff Payslips (INR) · Operational Expense Approvals"
+  title="Salaries & School Expenses (₹)"
+  eyebrow="Monthly Staff Salary Slips · School Expense Approvals"
   allowedRoles={['Principal', 'Accountant', 'Teacher', 'Staff']}
   onUser={loadAll}
 >
