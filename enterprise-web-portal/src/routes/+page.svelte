@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { fly, fade } from 'svelte/transition';
+  import { cubicOut } from 'svelte/easing';
   import {
     ArrowRight,
     Bell,
@@ -10,13 +12,15 @@
     Download,
     GraduationCap,
     IndianRupee,
+    Menu,
     Moon,
     ShieldCheck,
     Sparkles,
     Sun,
     UserPlus,
     Users,
-    Wallet
+    Wallet,
+    X
   } from 'lucide-svelte';
   import {
     ALL_ROLES,
@@ -36,6 +40,8 @@
   let theme = $state<'light' | 'dark'>('light');
   let signedUser = $state<UserProfile | null>(null);
   let selectedRole = $state<Role>('Parent');
+  let activePreview = $state<'parent' | 'teacher' | 'fees'>('parent');
+  let mobileMenuOpen = $state(false);
 
   $effect(() => {
     theme = getTheme();
@@ -49,6 +55,84 @@
     theme = theme === 'dark' ? 'light' : 'dark';
     applyTheme(theme);
   }
+
+  function reveal(node: HTMLElement, delay = 0) {
+    if (typeof window === 'undefined') return;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      node.classList.add('is-visible');
+      return;
+    }
+    node.style.transitionDelay = `${delay}ms`;
+    const io = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) {
+            node.classList.add('is-visible');
+            io.unobserve(node);
+          }
+        }
+      },
+      { threshold: 0.12, rootMargin: '0px 0px -24px 0px' }
+    );
+    io.observe(node);
+    return {
+      destroy() {
+        io.disconnect();
+      }
+    };
+  }
+
+  const PREVIEW_TABS: {
+    id: 'parent' | 'teacher' | 'fees';
+    label: string;
+    heading: string;
+    sub: string;
+    badge: string;
+    badgeTone: 'good' | 'info' | 'warn';
+    rows: { label: string; meta: string; status: string; tone: 'good' | 'info' | 'warn' }[];
+  }[] = [
+    {
+      id: 'parent',
+      label: 'Parent View',
+      heading: 'Aarav Kumar · Class 9 (Sec A)',
+      sub: 'Telangana SSC / CBSE · Roll #901',
+      badge: '96.4% Attendance',
+      badgeTone: 'good',
+      rows: [
+        { label: 'Morning Gate Check-In', meta: '08:42 AM · Route 1 (Kazipet)', status: 'Present', tone: 'good' },
+        { label: 'SA-1 Progress Report', meta: 'Maths 94 · Science 89 · Eng 91', status: 'Verified', tone: 'info' },
+        { label: 'Today’s Homework', meta: 'Linear Equations · Ex 3.1', status: 'Due Fri', tone: 'warn' }
+      ]
+    },
+    {
+      id: 'teacher',
+      label: 'Teacher Roll-Call',
+      heading: 'Class 9 Mathematics · Period 1',
+      sub: 'Sri Ramesh Sharma · 09:00 AM',
+      badge: '34 / 35 Present',
+      badgeTone: 'info',
+      rows: [
+        { label: '1-Click Mark All Present', meta: 'Saved instantly for Principal view', status: 'Synced', tone: 'good' },
+        { label: '1 Student Marked Absent', meta: 'Auto-alert ready for parent phone', status: 'Notify', tone: 'warn' },
+        { label: 'FA-1 Marks Sheet', meta: 'Bulk class marks + syllabus tracker', status: 'Updated', tone: 'info' }
+      ]
+    },
+    {
+      id: 'fees',
+      label: 'Fees & UPI (₹)',
+      heading: 'Term 3 Tuition & Bus Receipt',
+      sub: 'Official School Accounts · INR (₹)',
+      badge: 'UPI QR Ready',
+      badgeTone: 'good',
+      rows: [
+        { label: 'Term 3 Tuition + Lab Fee', meta: 'Sibling concession ₹1,500 applied', status: '₹14,500', tone: 'info' },
+        { label: 'Instant UPI / NEFT / Cash', meta: 'Scan QR or enter bank UTR ref', status: 'Paid', tone: 'good' },
+        { label: 'Printable Fee Statement', meta: 'Available anytime on Parent phone', status: 'Ready', tone: 'info' }
+      ]
+    }
+  ];
+
+  const currentPreview = $derived(PREVIEW_TABS.find((p) => p.id === activePreview) || PREVIEW_TABS[0]);
 
   const ROLE_DETAILS: Record<
     Role,
@@ -169,8 +253,8 @@
     },
     {
       icon: Building2,
-      title: 'Built for Phones, Tablets & Office PCs',
-      desc: 'Clean, fast layout that works smoothly on parent smartphones and school office computers, with home-screen app install.'
+      title: 'Works on Any Screen Size',
+      desc: 'Smooth layout from compact Android phones to Chromebooks, tablets, office laptops, and 4K displays—with home-screen app install.'
     },
     {
       icon: GraduationCap,
@@ -209,8 +293,8 @@
           {#if theme === 'dark'}<Sun size={14} />{:else}<Moon size={14} />{/if}
         </button>
         {#if signedUser}
-          <a href={appHref(getLandingPage(signedUser))} class="btn btn-sm">
-            Go to My Portal
+          <a href={appHref(getLandingPage(signedUser))} class="btn btn-sm lp-hide-xs">
+            My Portal
           </a>
         {:else}
           <a href={appHref('/login')} class="btn btn-sm lp-hide-xs">Sign In</a>
@@ -218,22 +302,46 @@
         <a href={appHref('/login?demo=1')} class="btn btn-primary btn-sm">
           Try Demo <ArrowRight size={14} />
         </a>
+        <button
+          type="button"
+          class="btn btn-sm lp-mobile-toggle"
+          onclick={() => (mobileMenuOpen = !mobileMenuOpen)}
+          aria-label={mobileMenuOpen ? 'Close menu' : 'Open menu'}
+        >
+          {#if mobileMenuOpen}<X size={15} />{:else}<Menu size={15} />{/if}
+        </button>
       </div>
     </div>
+
+    {#if mobileMenuOpen}
+      <div class="lp-mobile-drawer" transition:fly={{ y: -8, duration: 180, easing: cubicOut }}>
+        <a href="#features" onclick={() => (mobileMenuOpen = false)}>What’s Included</a>
+        <a href="#roles" onclick={() => (mobileMenuOpen = false)}>6 School Logins</a>
+        <a href="#why" onclick={() => (mobileMenuOpen = false)}>Why Schools Use It</a>
+        <div class="lp-mobile-drawer-actions">
+          <a href={appHref(signedUser ? getLandingPage(signedUser) : '/login')} class="btn" onclick={() => (mobileMenuOpen = false)}>
+            {signedUser ? 'Open My Portal' : 'Sign In'}
+          </a>
+          <a href={appHref('/login?demo=1')} class="btn btn-primary" onclick={() => (mobileMenuOpen = false)}>
+            Try Live Demo <ArrowRight size={14} />
+          </a>
+        </div>
+      </div>
+    {/if}
   </header>
 
   <main>
     <section class="lp-hero">
-      <div class="lp-hero-copy">
-        <span class="badge info">Telangana State &amp; CBSE Syllabus · Classes 1–10</span>
-        <h1>Everything your school needs, in one simple portal.</h1>
+      <div class="lp-hero-copy" in:fly={{ y: 16, duration: 360, easing: cubicOut }}>
+        <span class="badge info lp-pill-pulse">Telangana State &amp; CBSE Syllabus · Classes 1–10</span>
+        <h1>Everything your school needs, in one calm portal.</h1>
         <p>
           Track daily attendance, FA/SA exam marks, homework, school fees (₹) with UPI QR receipts,
           bus routes, new admissions, staff salaries, and parent notices — simple enough for every parent and teacher.
         </p>
 
         <div class="lp-cta-row">
-          <a href={appHref('/login?demo=1')} class="btn btn-primary btn-lg">
+          <a href={appHref('/login?demo=1')} class="btn btn-primary btn-lg lp-cta-primary">
             Try Live Demo <ArrowRight size={16} />
           </a>
           <a href={appHref('/login')} class="btn btn-lg">
@@ -246,65 +354,64 @@
           {/if}
         </div>
 
-        <div class="lp-hero-note">
-          <span>Try with sample school data: <strong>620+ students</strong>, <strong>Classes 1–10</strong>, and <strong>6 ready logins</strong> (password: <code>password123</code>).</span>
+        <div class="lp-hero-metrics">
+          <div class="lp-metric-pill"><strong>620+</strong><span>Students</span></div>
+          <div class="lp-metric-pill"><strong>1–10</strong><span>Classes</span></div>
+          <div class="lp-metric-pill"><strong>6</strong><span>Logins</span></div>
+          <div class="lp-metric-pill"><code>password123</code><span>Demo Key</span></div>
         </div>
       </div>
 
-      <div class="lp-preview-card">
+      <div class="lp-preview-card" in:fly={{ y: 18, delay: 90, duration: 400, easing: cubicOut }}>
         <div class="lp-preview-head">
           <div>
-            <strong>Inside the Sample School</strong>
+            <strong>Interactive School Preview</strong>
             <small>Hanamkonda · Kazipet · Warangal Dataset</small>
           </div>
-          <span class="badge good">Ready to Explore</span>
+          <span class={`badge ${currentPreview.badgeTone}`}>{currentPreview.badge}</span>
         </div>
 
-        <div class="lp-stat-grid">
-          <div class="lp-stat">
-            <span class="kpi-value">620+</span>
-            <small>Students</small>
-          </div>
-          <div class="lp-stat">
-            <span class="kpi-value">1–10</span>
-            <small>Classes</small>
-          </div>
-          <div class="lp-stat">
-            <span class="kpi-value">6</span>
-            <small>Login Roles</small>
-          </div>
-          <div class="lp-stat">
-            <span class="kpi-value">₹</span>
-            <small>UPI Receipts</small>
-          </div>
+        <div class="lp-preview-switcher" role="tablist" aria-label="Sample portal screens">
+          {#each PREVIEW_TABS as p}
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activePreview === p.id}
+              class={`lp-switch-pill ${activePreview === p.id ? 'active' : ''}`}
+              onclick={() => (activePreview = p.id)}
+            >
+              {p.label}
+            </button>
+          {/each}
         </div>
 
-        <div class="lp-preview-list">
-          <div class="lp-preview-row">
-            <span><GraduationCap size={15} /> Marks &amp; Progress Cards</span>
-            <span class="badge info">FA-1 · SA-1 · SA-2</span>
+        {#key activePreview}
+          <div class="lp-preview-stage" in:fly={{ y: 8, duration: 220, easing: cubicOut }}>
+            <div class="lp-stage-title">
+              <strong>{currentPreview.heading}</strong>
+              <small>{currentPreview.sub}</small>
+            </div>
+            <div class="lp-preview-list">
+              {#each currentPreview.rows as row}
+                <div class="lp-preview-row">
+                  <div>
+                    <span class="lp-row-title">{row.label}</span>
+                    <small>{row.meta}</small>
+                  </div>
+                  <span class={`badge ${row.tone}`}>{row.status}</span>
+                </div>
+              {/each}
+            </div>
           </div>
-          <div class="lp-preview-row">
-            <span><IndianRupee size={15} /> School Fees &amp; UPI QR Pay</span>
-            <span class="badge good">Instant Receipts</span>
-          </div>
-          <div class="lp-preview-row">
-            <span><Bus size={15} /> Bus Routes &amp; Holiday Calendar</span>
-            <span class="badge info">Live Status</span>
-          </div>
-          <div class="lp-preview-row">
-            <span><Bell size={15} /> Absence, PTM &amp; Fee Alerts</span>
-            <span class="badge warn">Email · WA · SMS</span>
-          </div>
-        </div>
+        {/key}
 
         <a href={appHref('/login?demo=1')} class="btn btn-soft" style="width: 100%; justify-content: center;">
-          Try Demo with Sample Data <ArrowRight size={15} />
+          Open Full Demo with Dummy Data <ArrowRight size={15} />
         </a>
       </div>
     </section>
 
-    <section id="features" class="lp-section">
+    <section id="features" class="lp-section lp-reveal" use:reveal>
       <div class="lp-section-head">
         <span class="lp-eyebrow">What’s Included</span>
         <h2>Designed for everyday school work in Telangana</h2>
@@ -312,9 +419,9 @@
       </div>
 
       <div class="lp-feature-grid">
-        {#each FEATURES as f}
+        {#each FEATURES as f, idx}
           {@const Icon = f.icon}
-          <article class="lp-feature-card">
+          <article class="lp-feature-card lp-reveal" use:reveal={idx * 45}>
             <div class="lp-icon-box">
               <Icon size={18} />
             </div>
@@ -325,11 +432,11 @@
       </div>
     </section>
 
-    <section id="roles" class="lp-section">
+    <section id="roles" class="lp-section lp-reveal" use:reveal>
       <div class="lp-section-head">
         <span class="lp-eyebrow">6 School Logins</span>
         <h2>Separate, easy screens for everyone in the school</h2>
-        <p>Choose any role below to see what they can do and try the live demo as that user.</p>
+        <p>Choose any role below to preview what they can do and jump directly into the live demo as that user.</p>
       </div>
 
       <div class="lp-role-shell">
@@ -348,34 +455,36 @@
           {/each}
         </div>
 
-        <div class="lp-role-panel">
-          <div class="lp-role-panel-head">
-            <div>
-              <div class="chip-row" style="margin-bottom: 6px;">
-                <span class="badge info">{activeMeta.label}</span>
-                <code class="lp-code-pill">Login ID: {activeDetails.username}</code>
+        {#key selectedRole}
+          <div class="lp-role-panel" in:fly={{ y: 10, duration: 220, easing: cubicOut }}>
+            <div class="lp-role-panel-head">
+              <div>
+                <div class="chip-row" style="margin-bottom: 6px;">
+                  <span class="badge info">{activeMeta.label}</span>
+                  <code class="lp-code-pill">Login ID: {activeDetails.username}</code>
+                </div>
+                <h3>{activeMeta.tag}</h3>
+                <p>{activeMeta.desc}</p>
               </div>
-              <h3>{activeMeta.tag}</h3>
-              <p>{activeMeta.desc}</p>
+              <a href={appHref(`/login?demo=1&role=${selectedRole}`)} class="btn btn-primary">
+                Try as {activeMeta.label} <ArrowRight size={15} />
+              </a>
             </div>
-            <a href={appHref(`/login?demo=1&role=${selectedRole}`)} class="btn btn-primary">
-              Try as {activeMeta.label} <ArrowRight size={15} />
-            </a>
-          </div>
 
-          <div class="lp-check-grid">
-            {#each activeDetails.highlights as item}
-              <div class="lp-check-item">
-                <Check size={15} />
-                <span>{item}</span>
-              </div>
-            {/each}
+            <div class="lp-check-grid">
+              {#each activeDetails.highlights as item}
+                <div class="lp-check-item">
+                  <Check size={15} />
+                  <span>{item}</span>
+                </div>
+              {/each}
+            </div>
           </div>
-        </div>
+        {/key}
       </div>
     </section>
 
-    <section id="why" class="lp-section">
+    <section id="why" class="lp-section lp-reveal" use:reveal>
       <div class="lp-section-head">
         <span class="lp-eyebrow">Built for Parents, Teachers &amp; Management</span>
         <h2>Simple, private, and reliable for daily school life</h2>
@@ -383,9 +492,9 @@
       </div>
 
       <div class="lp-feature-grid">
-        {#each SCHOOL_BENEFITS as b}
+        {#each SCHOOL_BENEFITS as b, idx}
           {@const Icon = b.icon}
-          <article class="lp-feature-card">
+          <article class="lp-feature-card lp-reveal" use:reveal={idx * 55}>
             <div class="lp-icon-box">
               <Icon size={18} />
             </div>
@@ -396,13 +505,13 @@
       </div>
     </section>
 
-    <section class="lp-cta-banner">
+    <section class="lp-cta-banner lp-reveal" use:reveal>
       <div>
         <h2>Want to see how it works?</h2>
         <p>Open the sign-in page and pick any sample account to explore the full school portal.</p>
       </div>
       <div class="lp-cta-row" style="margin: 0;">
-        <a href={appHref('/login?demo=1')} class="btn btn-primary btn-lg">
+        <a href={appHref('/login?demo=1')} class="btn btn-primary btn-lg lp-cta-primary">
           Try Live Demo <ArrowRight size={16} />
         </a>
         <a href={appHref('/login')} class="btn btn-lg">Sign In</a>
@@ -413,7 +522,7 @@
   <footer class="lp-footer">
     <div class="lp-footer-inner">
       <span><strong>School OS Enterprise</strong> · Digital School Portal (Classes 1–10 · Telangana)</span>
-      <span>Attendance · Marks · Fees (₹) · Admissions · Payroll · Parent Alerts</span>
+      <span>Attendance · Marks · Fees (₹) · Admissions · Salaries · Parent Alerts</span>
     </div>
   </footer>
 </div>

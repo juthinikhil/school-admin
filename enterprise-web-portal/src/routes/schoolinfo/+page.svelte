@@ -30,6 +30,14 @@
 
   let bookOpen = $state(false);
   let bookForm = $state({ bookCode: '', title: '', author: '' });
+  let students = $state<any[]>([]);
+  let issueOpen = $state(false);
+  let issueForm = $state({ bookId: 0, bookTitle: '', studentId: '', dueDate: '' });
+
+  function defaultDueDate() {
+    const d = new Date(Date.now() + 14 * 86400 * 1000);
+    return d.toISOString().slice(0, 10);
+  }
 
   async function loadAll(u?: UserProfile) {
     if (u?.linkedStudentId && certForm.studentId === 'STU-901') {
@@ -37,16 +45,18 @@
       certForm.studentName = u.fullName || '';
     }
     try {
-      const [hRes, tRes, lRes, cRes] = await Promise.all([
+      const [hRes, tRes, lRes, cRes, sRes] = await Promise.all([
         apiFetch('/api/attendance/holidays'),
         apiFetch('/api/attendance/transport'),
         apiFetch('/api/comms/library').catch(() => ({ books: [] })),
-        apiFetch('/api/comms/certificates').catch(() => ({ certificates: [] }))
+        apiFetch('/api/comms/certificates').catch(() => ({ certificates: [] })),
+        apiFetch('/api/auth/users?role=Student').catch(() => ({ users: [] }))
       ]);
       holidays = hRes.holidays || [];
       routes = tRes.routes || [];
       books = lRes.books || [];
       certs = cRes.certificates || [];
+      students = sRes.users || [];
     } catch (err: any) {
       showToast(err.message, true);
     }
@@ -186,17 +196,10 @@
                           <button
                             class="btn btn-primary btn-sm"
                             type="button"
-                            onclick={async () => {
-                              try {
-                                await apiFetch(`/api/comms/library/${b.id}`, {
-                                  method: 'PATCH',
-                                  body: JSON.stringify({ status: 'Issued', issuedToStudentId: 'STU-901', issuedToName: 'Aarav Kumar', dueDate: '2026-12-20' })
-                                });
-                                showToast(`Issued "${b.title}"`);
-                                loadAll();
-                              } catch (err: any) {
-                                showToast(err.message, true);
-                              }
+                            onclick={() => {
+                              const firstSid = students[0]?.linkedStudentId || students[0]?.username || '';
+                              issueForm = { bookId: b.id, bookTitle: b.title, studentId: firstSid, dueDate: defaultDueDate() };
+                              issueOpen = true;
                             }}
                           >
                             Issue
@@ -275,6 +278,44 @@
         <label class="field">Book Title<input required bind:value={bookForm.title} /></label>
         <label class="field">Author<input required bind:value={bookForm.author} /></label>
         <button class="btn btn-primary" type="submit">Add to Catalog</button>
+      </form>
+    </Drawer>
+
+    <Drawer open={issueOpen} title={`Issue Book: ${issueForm.bookTitle}`} onClose={() => (issueOpen = false)}>
+      <form
+        class="list"
+        onsubmit={async (e) => {
+          e.preventDefault();
+          const stu = students.find((s) => (s.linkedStudentId || s.username) === issueForm.studentId);
+          try {
+            await apiFetch(`/api/comms/library/${issueForm.bookId}`, {
+              method: 'PATCH',
+              body: JSON.stringify({
+                status: 'Issued',
+                issuedToStudentId: issueForm.studentId,
+                issuedToName: stu?.fullName || issueForm.studentId,
+                dueDate: issueForm.dueDate
+              })
+            });
+            issueOpen = false;
+            showToast(`Issued "${issueForm.bookTitle}" to ${stu?.fullName || issueForm.studentId}`);
+            loadAll();
+          } catch (err: any) {
+            showToast(err.message, true);
+          }
+        }}
+      >
+        <label class="field">
+          Student
+          <select required bind:value={issueForm.studentId}>
+            {#each students as s}
+              {@const sid = s.linkedStudentId || s.username}
+              <option value={sid}>{s.fullName} ({sid}{s.grade ? ` · ${s.grade}` : ''})</option>
+            {/each}
+          </select>
+        </label>
+        <label class="field">Return Due Date<input required type="date" bind:value={issueForm.dueDate} /></label>
+        <button class="btn btn-primary" type="submit">Confirm Issue Book</button>
       </form>
     </Drawer>
 

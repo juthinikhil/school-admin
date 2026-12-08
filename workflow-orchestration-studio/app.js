@@ -364,28 +364,31 @@
     const box = document.getElementById('callmap-box');
     if (!box) return;
     const nodes = [
-      { id: 'ui', x: 40, y: 18, w: 205, h: 52, title: 'Enterprise Web Portal', sub: ':3300 · SvelteKit PWA', fill: '#1e3a5f', stroke: '#3b82f6' },
-      { id: 'wf', x: 315, y: 18, w: 215, h: 52, title: 'Workflow Orchestration', sub: ':8282 · Flow Studio', fill: '#1e3a5f', stroke: '#38bdf8' },
-      { id: 'sw', x: 590, y: 18, w: 195, h: 52, title: 'API Docs Gateway', sub: ':8181 · OpenAPI 3.0', fill: '#1e3a5f', stroke: '#60a5fa' },
+      { id: 'ui', x: 90, y: 18, w: 230, h: 52, title: 'Enterprise Web Portal', sub: ':3300 · SvelteKit PWA', fill: '#1e3a5f', stroke: '#3b82f6' },
+      { id: 'wf', x: 425, y: 18, w: 250, h: 52, title: 'Workflow Orchestration', sub: ':8282 · Flow Studio', fill: '#1e3a5f', stroke: '#38bdf8' },
+      { id: 'sw', x: 780, y: 18, w: 230, h: 52, title: 'API Docs Gateway', sub: ':8181 · OpenAPI 3.0', fill: '#1e3a5f', stroke: '#60a5fa' },
 
-      { id: 'gw', x: 180, y: 112, w: 470, h: 52, title: 'API Reverse-Proxy Gateway & Rate Limiter', sub: 'Routes /api/{auth,academic,attendance,billing,comms,hr,admissions,notify,ai}/*', fill: '#134e4a', stroke: '#14b8a6' },
+      { id: 'gw', x: 240, y: 112, w: 620, h: 52, title: 'Portal & Nginx Reverse-Proxy Gateway', sub: 'Routes /api/{auth,academic,attendance,billing,comms,hr,admissions,notify,ai}/*', fill: '#134e4a', stroke: '#14b8a6' },
 
-      { id: 'auth', x: 20, y: 215, w: 122, h: 56, title: 'identity-access', sub: ':4100 -> :4000', fill: '#272038', stroke: '#a855f7' },
-      { id: 'academic', x: 152, y: 215, w: 122, h: 56, title: 'academics-svc', sub: ':4101 -> :4001', fill: '#272038', stroke: '#a855f7' },
-      { id: 'attendance', x: 284, y: 215, w: 126, h: 56, title: 'attendance-svc', sub: ':4102 -> :4002', fill: '#272038', stroke: '#a855f7' },
-      { id: 'billing', x: 420, y: 215, w: 120, h: 56, title: 'finance-billing', sub: ':4103 -> :4003', fill: '#272038', stroke: '#a855f7' },
-      { id: 'comms', x: 550, y: 215, w: 120, h: 56, title: 'comms-portal', sub: ':4104 -> :4004', fill: '#272038', stroke: '#a855f7' },
-      { id: 'ai', x: 680, y: 215, w: 120, h: 56, title: 'ai-copilot-gw', sub: ':5102 -> :5002', fill: '#143326', stroke: '#22c55e' },
+      { id: 'auth', x: 16, y: 214, w: 112, h: 56, title: 'identity-access', sub: ':4100 -> :4000', fill: '#272038', stroke: '#a855f7' },
+      { id: 'academic', x: 136, y: 214, w: 112, h: 56, title: 'academics', sub: ':4101 -> :4001', fill: '#272038', stroke: '#a855f7' },
+      { id: 'attendance', x: 256, y: 214, w: 112, h: 56, title: 'attendance', sub: ':4102 -> :4002', fill: '#272038', stroke: '#a855f7' },
+      { id: 'billing', x: 376, y: 214, w: 112, h: 56, title: 'finance-billing', sub: ':4103 -> :4003', fill: '#272038', stroke: '#a855f7' },
+      { id: 'comms', x: 496, y: 214, w: 112, h: 56, title: 'comms-portal', sub: ':4104 -> :4004', fill: '#272038', stroke: '#a855f7' },
+      { id: 'hr', x: 616, y: 214, w: 112, h: 56, title: 'hr-payroll', sub: ':4105 -> :4005', fill: '#272038', stroke: '#a855f7' },
+      { id: 'admissions', x: 736, y: 214, w: 112, h: 56, title: 'admissions-crm', sub: ':4106 -> :4006', fill: '#272038', stroke: '#a855f7' },
+      { id: 'notify', x: 856, y: 214, w: 112, h: 56, title: 'alerts-notify', sub: ':4107 -> :4007', fill: '#272038', stroke: '#a855f7' },
+      { id: 'ai', x: 976, y: 214, w: 112, h: 56, title: 'ai-copilot-gw', sub: ':5102 -> :5002', fill: '#143326', stroke: '#22c55e' },
 
-      { id: 'pg', x: 40, y: 325, w: 430, h: 58, title: 'PostgreSQL 16 (postgres-database:5432)', sub: 'identity_db | academic_db | attendance_db | billing_db | comms_db | ai_db', fill: '#2e1d3d', stroke: '#c084fc' },
-      { id: 'redis', x: 495, y: 325, w: 145, h: 58, title: 'Redis Event Cache', sub: 'redis-event-cache:6379', fill: '#3f1d24', stroke: '#f87171' },
-      { id: 'ollama', x: 660, y: 325, w: 145, h: 58, title: 'Host Ollama', sub: ':11434 qwen3.5:4b', fill: '#163626', stroke: '#4ade80' }
+      { id: 'pg', x: 40, y: 325, w: 620, h: 58, title: 'PostgreSQL 16 (postgres-database:5432)', sub: 'identity_db | academic_db | attendance_db | billing_db | comms_db | hr_db | admissions_db | notify_db | ai_db', fill: '#2e1d3d', stroke: '#c084fc' },
+      { id: 'redis', x: 690, y: 325, w: 185, h: 58, title: 'Redis Event Cache', sub: 'redis-event-cache:6379', fill: '#3f1d24', stroke: '#f87171' },
+      { id: 'ollama', x: 900, y: 325, w: 180, h: 58, title: 'Host Ollama', sub: ':11434 qwen3.5:4b', fill: '#163626', stroke: '#4ade80' }
     ];
     const edges = [
       ['ui', 'gw'], ['wf', 'gw'], ['sw', 'gw'],
-      ['gw', 'auth'], ['gw', 'academic'], ['gw', 'attendance'], ['gw', 'billing'], ['gw', 'comms'], ['gw', 'ai'],
-      ['auth', 'pg'], ['academic', 'pg'], ['attendance', 'pg'], ['billing', 'pg'], ['comms', 'pg'], ['ai', 'pg'],
-      ['attendance', 'redis'], ['ai', 'ollama']
+      ['gw', 'auth'], ['gw', 'academic'], ['gw', 'attendance'], ['gw', 'billing'], ['gw', 'comms'], ['gw', 'hr'], ['gw', 'admissions'], ['gw', 'notify'], ['gw', 'ai'],
+      ['auth', 'pg'], ['academic', 'pg'], ['attendance', 'pg'], ['billing', 'pg'], ['comms', 'pg'], ['hr', 'pg'], ['admissions', 'pg'], ['notify', 'pg'], ['ai', 'pg'],
+      ['attendance', 'redis'], ['notify', 'redis'], ['ai', 'ollama']
     ];
     const byId = Object.fromEntries(nodes.map((n) => [n.id, n]));
     const edgeSvg = edges.map(([a, b]) => {
@@ -402,11 +405,11 @@
     const nodeSvg = nodes.map((n) => `
       <g class="cm-node ${selectedMapNode === n.id ? 'active' : ''}" data-cm-id="${n.id}">
         <rect x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}" rx="8" fill="${n.fill}" stroke="${n.stroke}" stroke-width="1.5"/>
-        <text x="${n.x + n.w / 2}" y="${n.y + 22}" text-anchor="middle" fill="#f8fafc" font-size="12" font-weight="700">${n.title}</text>
-        <text x="${n.x + n.w / 2}" y="${n.y + 39}" text-anchor="middle" fill="#cbd5e1" font-size="10">${n.sub}</text>
+        <text x="${n.x + n.w / 2}" y="${n.y + 22}" text-anchor="middle" fill="#f8fafc" font-size="11.5" font-weight="700">${n.title}</text>
+        <text x="${n.x + n.w / 2}" y="${n.y + 39}" text-anchor="middle" fill="#cbd5e1" font-size="9.5">${n.sub}</text>
       </g>
     `).join('');
-    box.innerHTML = `<svg class="callmap-svg" viewBox="0 0 825 400">
+    box.innerHTML = `<svg class="callmap-svg" viewBox="0 0 1104 400">
       <defs><marker id="cm-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#64748b"/></marker></defs>
       ${edgeSvg}${nodeSvg}
     </svg>`;

@@ -2,9 +2,11 @@
   import SchoolShell from '$lib/components/SchoolShell.svelte';
   import BarChart from '$lib/components/BarChart.svelte';
   import DonutChart from '$lib/components/DonutChart.svelte';
-  import { apiFetch, appHref, inr, type UserProfile } from '$lib/school.svelte';
+  import SkeletonList from '$lib/components/SkeletonList.svelte';
+  import { apiFetch, appHref, inr, showToast, type UserProfile } from '$lib/school.svelte';
 
   let tab = $state<'tasks' | 'notices' | 'alerts'>('tasks');
+  let loading = $state(true);
   let courses = $state<any[]>([]);
   let assignments = $state<any[]>([]);
   let exams = $state<any[]>([]);
@@ -16,6 +18,7 @@
 
   function loadOverview(u: UserProfile) {
     activeUser = u;
+    loading = true;
     Promise.all([
       apiFetch('/api/academic/courses'),
       apiFetch('/api/academic/assignments'),
@@ -46,7 +49,10 @@
           );
         risks = r;
       })
-      .catch(() => {});
+      .catch((err: any) => showToast(err?.message || 'Could not load school summary', true))
+      .finally(() => {
+        loading = false;
+      });
   }
 
   const pct = $derived(billSummary.totalAmount ? Math.round((billSummary.paidAmount / billSummary.totalAmount) * 100) : 100);
@@ -57,8 +63,11 @@
   });
 </script>
 
-<SchoolShell title="Overview" eyebrow="Class 1–10 · Daily Overview" onUser={loadOverview}>
+<SchoolShell title="School Summary" eyebrow="Classes 1–10 · Daily Overview" onUser={loadOverview}>
   {#snippet children(user)}
+    {#if loading}
+      <section class="card"><SkeletonList rows={5} /></section>
+    {/if}
     <section class="kpi-grid">
       <div class="kpi-card">
         <div class="kpi-label">Subjects &amp; Classes</div>
