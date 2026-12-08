@@ -3,11 +3,12 @@
   import Drawer from '$lib/components/Drawer.svelte';
   import { apiFetch, canAccess, inr, showToast, type UserProfile } from '$lib/school.svelte';
 
-  let tab = $state<'slips' | 'expenses' | 'structures'>('slips');
+  let tab = $state<'slips' | 'expenses' | 'structures' | 'audit'>('slips');
   let slips = $state<any[]>([]);
   let paySummary = $state({ totalNet: 0, paidTotal: 0, pendingTotal: 0 });
   let expenses = $state<any[]>([]);
   let structures = $state<any[]>([]);
+  let hrAudit = $state<any[]>([]);
   let staffUsers = $state<UserProfile[]>([]);
 
   let runOpen = $state(false);
@@ -29,8 +30,12 @@
       structures = sRes.structures || [];
 
       if (u && canAccess(u, 'Principal', 'Accountant')) {
-        const uRes = await apiFetch('/api/auth/users').catch(() => ({ users: [] }));
+        const [uRes, aRes] = await Promise.all([
+          apiFetch('/api/auth/users').catch(() => ({ users: [] })),
+          apiFetch('/api/hr/audit').catch(() => ({ logs: [] }))
+        ]);
         staffUsers = (uRes.users || []).filter((x: UserProfile) => ['Principal', 'Teacher', 'Accountant', 'Staff'].includes(x.role));
+        hrAudit = aRes.logs || [];
       }
     } catch (err: any) {
       showToast(err.message, true);
@@ -70,6 +75,9 @@
           <button type="button" class={`tab-btn ${tab === 'slips' ? 'active' : ''}`} onclick={() => (tab = 'slips')}>Monthly Payslips ({slips.length})</button>
           <button type="button" class={`tab-btn ${tab === 'expenses' ? 'active' : ''}`} onclick={() => (tab = 'expenses')}>School Expenses ({expenses.length})</button>
           <button type="button" class={`tab-btn ${tab === 'structures' ? 'active' : ''}`} onclick={() => (tab = 'structures')}>Pay Bands</button>
+          {#if isFinance}
+            <button type="button" class={`tab-btn ${tab === 'audit' ? 'active' : ''}`} onclick={() => (tab = 'audit')}>Activity Log ({hrAudit.length})</button>
+          {/if}
         </div>
         <div class="chip-row no-print">
           <button class="btn btn-sm" type="button" onclick={() => window.print()}>Print Statement</button>
@@ -139,7 +147,7 @@
             </tbody>
           </table>
         </div>
-      {:else}
+      {:else if tab === 'structures'}
         <div class="table-wrap">
           <table>
             <thead><tr><th>Role Band</th><th>Basic Pay (₹)</th><th>HRA (₹)</th><th>DA (₹)</th><th>PF Deduction (₹)</th><th>Net Monthly (₹)</th></tr></thead>
@@ -156,6 +164,19 @@
               {/each}
             </tbody>
           </table>
+        </div>
+      {:else}
+        <div class="list">
+          {#if hrAudit.length}
+            {#each hrAudit.slice(0, 25) as log}
+              <div class="list-item">
+                <div><strong>{log.action}</strong> · <code>{log.actor}</code><small>{log.details || log.createdAt || ''}</small></div>
+                <span class="badge info">{log.createdAt?.slice(0, 10) || 'HR'}</span>
+              </div>
+            {/each}
+          {:else}
+            <p><small>No salary or expense activity recorded yet.</small></p>
+          {/if}
         </div>
       {/if}
     </section>

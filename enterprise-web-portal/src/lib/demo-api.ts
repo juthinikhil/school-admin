@@ -645,6 +645,30 @@ export async function demoApiFetch<T = any>(path: string, options: RequestInit =
 
   if (p === '/api/auth/change-password' && method === 'POST') return { ok: true } as T;
   if (p === '/api/auth/audit') return { logs: st.authAudit.slice(0, 50) } as T;
+  if (p === '/api/auth/contacts') {
+    const sid = qp.get('studentId');
+    const role = qp.get('role');
+    const contacts = st.users.filter((u) => {
+      if (sid) {
+        const ids = Array.isArray(u.linkedStudentIds) ? u.linkedStudentIds : u.linkedStudentId ? [u.linkedStudentId] : [];
+        return ids.includes(sid) || u.linkedStudentId === sid;
+      }
+      if (role) return u.role === role;
+      return true;
+    });
+    return { contacts } as T;
+  }
+  if (p === '/api/auth/parent-links' && method === 'POST') {
+    const parent = st.users.find((u) => u.username === body.parentUsername || u.id === Number(body.parentId));
+    if (parent && body.studentId) {
+      const ids = Array.isArray(parent.linkedStudentIds) ? parent.linkedStudentIds : parent.linkedStudentId ? [parent.linkedStudentId] : [];
+      if (!ids.includes(body.studentId)) ids.push(body.studentId);
+      parent.linkedStudentIds = ids;
+      if (!parent.linkedStudentId) parent.linkedStudentId = body.studentId;
+      saveState(st);
+    }
+    return { linked: true } as T;
+  }
 
   // --- ACADEMIC ---
   if (p === '/api/academic/courses') {
@@ -1065,7 +1089,20 @@ export async function demoApiFetch<T = any>(path: string, options: RequestInit =
     saveState(st);
     return (st.expenses[idx] || {}) as T;
   }
-  if (p === '/api/hr/audit') return { logs: [] } as T;
+  if (p === '/api/hr/summary') {
+    const totalNet = st.payroll.reduce((a, s) => a + Number(s.netPay || 0), 0);
+    const paidTotal = st.payroll.filter((s) => s.status === 'Paid').reduce((a, s) => a + Number(s.netPay || 0), 0);
+    const totalExpenses = st.expenses.reduce((a, x) => a + Number(x.amount || 0), 0);
+    return { totalNet, paidTotal, pendingTotal: totalNet - paidTotal, totalExpenses } as T;
+  }
+  if (p === '/api/hr/audit') {
+    return {
+      logs: [
+        { id: 1, actor: 'meena.accounts', action: 'GENERATE_PAYROLL', details: 'Generated monthly payslips (INR)', createdAt: new Date().toISOString() },
+        { id: 2, actor: 'enterprise.principal', action: 'APPROVE_EXPENSE', details: 'Approved campus lab & facility expenses', createdAt: new Date().toISOString() }
+      ]
+    } as T;
+  }
 
   // --- ADMISSIONS ---
   if (p === '/api/admissions/enquiries') {
@@ -1125,6 +1162,14 @@ export async function demoApiFetch<T = any>(path: string, options: RequestInit =
       saveState(st);
       return item as T;
     }
+  }
+  if (p === '/api/admissions/audit') {
+    return {
+      logs: [
+        { id: 1, actor: 'suresh.clerk', action: 'CREATE_ENQUIRY', details: 'Recorded new admission enquiry', createdAt: new Date().toISOString() },
+        { id: 2, actor: 'enterprise.principal', action: 'ENROLL_STUDENT', details: 'Converted offered applicant to active Student & Term 1 fee', createdAt: new Date().toISOString() }
+      ]
+    } as T;
   }
 
   // --- NOTIFY ---

@@ -12,8 +12,9 @@
 
   let enquiries = $state<any[]>([]);
   let assessments = $state<any[]>([]);
+  let admAudit = $state<any[]>([]);
   let summary = $state({ total: 0, enquiry: 0, docCheck: 0, assessment: 0, offered: 0, enrolled: 0, waitlisted: 0 });
-  let tab = $state<'pipeline' | 'assessments'>('pipeline');
+  let tab = $state<'pipeline' | 'assessments' | 'audit'>('pipeline');
 
   let newOpen = $state(false);
   let newForm = $state({
@@ -35,13 +36,15 @@
       const qs = new URLSearchParams();
       if (stageFilter) qs.set('stage', stageFilter);
       if (q.trim()) qs.set('q', q.trim());
-      const [eRes, aRes] = await Promise.all([
+      const [eRes, aRes, logRes] = await Promise.all([
         apiFetch(`/api/admissions/enquiries?${qs.toString()}`),
-        apiFetch('/api/admissions/assessments').catch(() => ({ assessments: [] }))
+        apiFetch('/api/admissions/assessments').catch(() => ({ assessments: [] })),
+        apiFetch('/api/admissions/audit').catch(() => ({ logs: [] }))
       ]);
       enquiries = eRes.enquiries || [];
       summary = eRes.summary || summary;
       assessments = aRes.assessments || [];
+      admAudit = logRes.logs || [];
       pageNum = 1;
     } catch (err: any) {
       showToast(err.message, true);
@@ -84,6 +87,7 @@
         <div class="tabs" style="margin-bottom: 0; border-bottom: none; width: auto;">
           <button type="button" class={`tab-btn ${tab === 'pipeline' ? 'active' : ''}`} onclick={() => (tab = 'pipeline')}>Admissions Pipeline ({enquiries.length})</button>
           <button type="button" class={`tab-btn ${tab === 'assessments' ? 'active' : ''}`} onclick={() => (tab = 'assessments')}>Entrance Assessments ({assessments.length})</button>
+          <button type="button" class={`tab-btn ${tab === 'audit' ? 'active' : ''}`} onclick={() => (tab = 'audit')}>Activity Log ({admAudit.length})</button>
         </div>
         <div class="chip-row">
           <input type="search" placeholder="Search applicant..." value={q} oninput={(e) => { q = (e.target as HTMLInputElement).value; loadAll(); }} style="width: auto;" />
@@ -161,7 +165,7 @@
             <button class="btn btn-sm" type="button" disabled={pageNum >= totalPages} onclick={() => (pageNum += 1)}>Next →</button>
           </div>
         </div>
-      {:else}
+      {:else if tab === 'assessments'}
         <div class="list">
           {#each assessments as a}
             <div class="list-item">
@@ -172,6 +176,19 @@
               </div>
             </div>
           {/each}
+        </div>
+      {:else}
+        <div class="list">
+          {#if admAudit.length}
+            {#each admAudit.slice(0, 25) as log}
+              <div class="list-item">
+                <div><strong>{log.action}</strong> · <code>{log.actor}</code><small>{log.details || log.createdAt || ''}</small></div>
+                <span class="badge info">{log.createdAt?.slice(0, 10) || 'Admissions'}</span>
+              </div>
+            {/each}
+          {:else}
+            <p><small>No admissions activity recorded yet.</small></p>
+          {/if}
         </div>
       {/if}
     </section>

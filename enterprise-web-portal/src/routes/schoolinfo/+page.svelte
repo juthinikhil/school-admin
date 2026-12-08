@@ -57,6 +57,15 @@
       books = lRes.books || [];
       certs = cRes.certificates || [];
       students = sRes.users || [];
+      if (students.length && certForm.studentId === 'STU-901') {
+        const s0 = students[0];
+        certForm = {
+          ...certForm,
+          studentId: s0.linkedStudentId || s0.username,
+          studentName: s0.fullName || '',
+          classGrade: s0.grade || certForm.classGrade
+        };
+      }
     } catch (err: any) {
       showToast(err.message, true);
     }
@@ -321,6 +330,26 @@
 
     <Drawer open={certOpen} title="Issue Admission / Bonafide / TC" onClose={() => (certOpen = false)}>
       <form class="list" onsubmit={async (e) => { e.preventDefault(); try { await apiFetch('/api/comms/certificates', { method: 'POST', body: JSON.stringify(certForm) }); certOpen = false; showToast('Certificate issued'); loadAll(); } catch (err: any) { showToast(err.message, true); } }}>
+        {#if students.length}
+          <label class="field">
+            Select Student
+            <select
+              value={certForm.studentId}
+              onchange={(e) => {
+                const sid = (e.target as HTMLSelectElement).value;
+                const stu = students.find((s) => (s.linkedStudentId || s.username) === sid);
+                if (stu) {
+                  certForm = { ...certForm, studentId: sid, studentName: stu.fullName || sid, classGrade: stu.grade || certForm.classGrade };
+                }
+              }}
+            >
+              {#each students as s}
+                {@const sid = s.linkedStudentId || s.username}
+                <option value={sid}>{s.fullName} ({sid}{s.grade ? ` · ${s.grade}` : ''})</option>
+              {/each}
+            </select>
+          </label>
+        {/if}
         <div class="form-row">
           <label class="field">Student ID<input required bind:value={certForm.studentId} /></label>
           <label class="field">Class<input required bind:value={certForm.classGrade} /></label>

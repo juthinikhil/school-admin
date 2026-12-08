@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { page } from '$app/state';
   import SchoolShell from '$lib/components/SchoolShell.svelte';
   import Drawer from '$lib/components/Drawer.svelte';
   import { apiFetch, canAccess, getChildIds, showToast, type UserProfile } from '$lib/school.svelte';
@@ -46,8 +47,9 @@
       });
       bulkSel = { ...initSel, ...bulkSel };
 
-      const activeCid = classId || clsList[0]?.classId || 'cls9-math';
-      if (!classId && clsList[0]) classId = activeCid;
+      const qClass = page.url.searchParams.get('classId') || '';
+      const activeCid = classId || qClass || clsList[0]?.classId || 'cls9-math';
+      if (!classId && activeCid) classId = activeCid;
 
       const childIds = getChildIds(u);
       const scopedStu = isChildScoped && childIds.length ? stuList.filter((s) => childIds.includes(s.linkedStudentId || s.username)) : stuList;
@@ -107,7 +109,7 @@
               {#each classes as c}<option value={c.classId}>{c.title}</option>{/each}
             </select>
           {/if}
-          <span class="badge info">{cached ? 'Redis Cached' : 'Live DB'}</span>
+          <span class="badge info">{cached ? 'Fast Cache' : 'Live Register'}</span>
         </div>
         <div class="chip-row">
           {#if canQr}<button class="btn btn-soft btn-sm" type="button" onclick={() => (drawer = 'qr')}>QR Check-In</button>{/if}
