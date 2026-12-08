@@ -3,7 +3,7 @@
   import { cubicOut } from 'svelte/easing';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
-  import { ArrowLeft, ChevronDown, ChevronUp, Download, Eye, EyeOff, Lock, User } from 'lucide-svelte';
+  import { ArrowLeft, ChevronDown, ChevronUp, Download, Eye, EyeOff, Lock, User } from '@lucide/svelte';
   import {
     ALL_ROLES,
     IS_STATIC_DEMO,
@@ -21,7 +21,7 @@
     triggerPwaInstall,
     type Role,
     type UserProfile
-  } from '$lib/school.svelte';
+  } from '#lib/school.svelte';
 
   let { redirectIfSignedIn = false }: { redirectIfSignedIn?: boolean } = $props();
 

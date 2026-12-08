@@ -1,8 +1,9 @@
 <script lang="ts">
-  import SchoolShell from '$lib/components/SchoolShell.svelte';
-  import Drawer from '$lib/components/Drawer.svelte';
-  import QrSvg from '$lib/components/QrSvg.svelte';
-  import { apiFetch, canAccess, getChildIds, inr, showToast, type UserProfile } from '$lib/school.svelte';
+  import SchoolShell from '#lib/components/SchoolShell.svelte';
+  import Drawer from '#lib/components/Drawer.svelte';
+  import QrSvg from '#lib/components/QrSvg.svelte';
+  import { downloadPdfDocument } from '#lib/pdf-export';
+  import { apiFetch, canAccess, getChildIds, inr, showToast, type UserProfile } from '#lib/school.svelte';
 
   let tab = $state<'ledger' | 'struct'>('ledger');
   let statusFilter = $state('');
@@ -20,8 +21,98 @@
   let fsForm = $state({ classGrade: '', tuitionFee: 12500, transportFee: 2400, examFee: 800, labFee: 900 });
   let bulkOpen = $state(false);
   let bulkForm = $state({ term: 'Term 3 Tuition', gradeFilter: 'Class 9', discountPct: 0, lateFee: 0, concessionNote: '' });
+  let webhookOpen = $state(false);
+  let webhookForm = $state({ invoiceId: '', transactionRef: '', paymentMode: 'UPI Gateway', status: 'Paid' });
+  let fsCsvOpen = $state(false);
+  let fsCsvText = $state('classGrade,tuitionFee,transportFee,examFee,labFee\nClass 1-2 (Foundational),9500,2200,500,300\nClass 3-5 (Preparatory),11000,2400,700,500');
   let pageNum = $state(1);
   const perPage = 15;
+
+  function downloadReceiptPdf(inv: any) {
+    downloadPdfDocument({
+      filename: `Fee-Receipt-${inv.id}`,
+      title: 'Official School Fee Receipt',
+      subtitle: 'Accounts & Fee Collection Office • INR (Rs.)',
+      metaPairs: [
+        ['Receipt No', String(inv.id)],
+        ['Student Name', inv.studentName || inv.studentId],
+        ['Student ID', inv.studentId || '—'],
+        ['Fee Term', inv.term || 'Tuition'],
+        ['Status', inv.status || 'Pending'],
+        ['Payment Mode', inv.paymentMode || 'Pending'],
+        ['UTR / Reference', inv.paymentRef || '—'],
+        ['Total Amount', `INR ${Number(inv.amount || 0).toLocaleString('en-IN')}`]
+      ],
+      columns: [
+        { label: 'Receipt #', widthChars: 14 },
+        { label: 'Fee Description', widthChars: 28 },
+        { label: 'Mode / UTR', widthChars: 20 },
+        { label: 'Amount', widthChars: 14 }
+      ],
+      rows: [
+        [String(inv.id), String(inv.term || 'School Fee'), String(inv.paymentRef || inv.paymentMode || inv.status), `INR ${Number(inv.amount || 0).toLocaleString('en-IN')}`]
+      ],
+      footerNote: 'School OS Enterprise Finance • Electronically verified fee receipt'
+    });
+    showToast(`Downloaded Receipt ${inv.id} PDF`);
+  }
+
+  function downloadStatementPdf() {
+    downloadPdfDocument({
+      filename: 'School-Fee-Ledger-Statement',
+      title: 'Institutional Fee Ledger Statement',
+      subtitle: 'Classes 1-10 • Summary of Receipts & Pending Dues',
+      metaPairs: [
+        ['Total Billed', `INR ${summary.totalAmount.toLocaleString('en-IN')}`],
+        ['Total Collected', `INR ${summary.paidAmount.toLocaleString('en-IN')}`],
+        ['Pending Dues', `INR ${summary.pendingAmount.toLocaleString('en-IN')}`],
+        ['Receipts Listed', String(invoices.length)]
+      ],
+      columns: [
+        { label: 'Receipt', widthChars: 11 },
+        { label: 'Student', widthChars: 20 },
+        { label: 'Term', widthChars: 18 },
+        { label: 'Amount', widthChars: 13 },
+        { label: 'Status', widthChars: 10 }
+      ],
+      rows: invoices.slice(0, 24).map((inv) => [
+        String(inv.id),
+        String(inv.studentName || inv.studentId),
+        String(inv.term || ''),
+        `INR ${Number(inv.amount || 0).toLocaleString('en-IN')}`,
+        String(inv.status || '')
+      ])
+    });
+    showToast('Downloaded Fee Statement PDF');
+  }
+
+  async function importFeeStructuresCsv(e: Event) {
+    e.preventDefault();
+    const lines = fsCsvText
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter(Boolean);
+    const dataLines = /^classGrade\s*,/i.test(lines[0] || '') ? lines.slice(1) : lines;
+    let saved = 0;
+    for (const line of dataLines) {
+      const [classGrade, tuitionFee, transportFee = '0', examFee = '0', labFee = '0'] = line.split(',').map((c) => c.trim());
+      if (!classGrade || !tuitionFee) continue;
+      await apiFetch('/api/billing/fee-structures', {
+        method: 'POST',
+        body: JSON.stringify({
+          classGrade,
+          tuitionFee: Number(tuitionFee),
+          transportFee: Number(transportFee),
+          examFee: Number(examFee),
+          labFee: Number(labFee)
+        })
+      });
+      saved += 1;
+    }
+    fsCsvOpen = false;
+    showToast(`Imported ${saved} fee structure bands`);
+    await loadAll();
+  }
 
   async function loadAll() {
     try {
@@ -81,9 +172,27 @@
           <button type="button" class={`tab-btn ${tab === 'struct' ? 'active' : ''}`} onclick={() => (tab = 'struct')}>Class Fee Structure (₹)</button>
         </div>
         <div class="chip-row no-print">
-          <button class="btn btn-sm" onclick={() => window.print()} type="button">Print Receipts</button>
+          <button class="btn btn-sm" onclick={downloadStatementPdf} type="button">Statement PDF ↓</button>
+          <button class="btn btn-sm" onclick={() => window.print()} type="button">Print</button>
           {#if isFinanceAdmin}
+            <button
+              class="btn btn-soft btn-sm"
+              type="button"
+              onclick={() => {
+                const pending = invoices.find((i) => i.status !== 'Paid') || invoices[0];
+                webhookForm = {
+                  invoiceId: pending ? String(pending.id) : '',
+                  transactionRef: `UTR-${Date.now().toString().slice(-6)}`,
+                  paymentMode: 'UPI Gateway',
+                  status: 'Paid'
+                };
+                webhookOpen = true;
+              }}
+            >
+              ✓ Verify Gateway Ref
+            </button>
             <button class="btn btn-soft btn-sm" type="button" onclick={() => (bulkOpen = true)}>⚡ Bulk Generate Fees</button>
+            <button class="btn btn-soft btn-sm" type="button" onclick={() => (fsCsvOpen = true)}>↑ CSV Structures</button>
             <button class="btn btn-soft btn-sm" type="button" onclick={() => (fsOpen = true)}>+ Fee Structure</button>
             <button
               class="btn btn-primary btn-sm"
@@ -134,11 +243,12 @@
                         {isFinanceAdmin ? 'Record Payment' : 'Pay Fee'}
                       </button>
                     {/if}
+                    <button class="btn btn-soft btn-sm" type="button" onclick={() => downloadReceiptPdf(inv)}>PDF ↓</button>
                     {#if isFinanceAdmin}
                       <button class="btn btn-sm" type="button" onclick={() => { invForm = { ...inv, _editing: inv.id }; invOpen = true; }}>Edit</button>
                       <button class="btn btn-danger btn-sm" type="button" onclick={async () => { try { await apiFetch(`/api/billing/invoices/${encodeURIComponent(inv.id)}`, { method: 'DELETE' }); showToast('Deleted'); loadAll(); } catch (err: any) { showToast(err.message, true); } }}>Delete</button>
                     {:else}
-                      <button class="btn btn-sm" type="button" onclick={() => window.print()}>Receipt</button>
+                      <button class="btn btn-sm" type="button" onclick={() => window.print()}>Print</button>
                     {/if}
                   </td>
                 </tr>
@@ -249,6 +359,49 @@
         <label class="field">Exam (₹)<input type="number" bind:value={fsForm.examFee} /></label>
         <label class="field">Lab (₹)<input type="number" bind:value={fsForm.labFee} /></label>
         <div style="grid-column: 1 / -1;"><button class="btn btn-primary" type="submit" style="width: 100%; justify-content: center;">Save Structure</button></div>
+      </form>
+    </Drawer>
+
+    <Drawer open={webhookOpen} title="Payment Gateway Webhook Reconciliation" onClose={() => (webhookOpen = false)}>
+      <form
+        class="form-grid"
+        onsubmit={async (e) => {
+          e.preventDefault();
+          try {
+            const res = await apiFetch('/api/billing/webhooks/payment', {
+              method: 'POST',
+              body: JSON.stringify(webhookForm)
+            });
+            webhookOpen = false;
+            showToast(`Verified gateway ref for receipt #${res.invoice?.id || webhookForm.invoiceId}`);
+            loadAll();
+          } catch (err: any) {
+            showToast(err.message, true);
+          }
+        }}
+      >
+        <label class="field" style="grid-column: 1 / -1;">
+          Target Fee Receipt
+          <select required bind:value={webhookForm.invoiceId}>
+            {#each invoices as inv}
+              <option value={String(inv.id)}>#{inv.id} · {inv.studentName} · {inr(inv.amount)} ({inv.status})</option>
+            {/each}
+          </select>
+        </label>
+        <label class="field">Payment Mode<select bind:value={webhookForm.paymentMode}><option>UPI Gateway</option><option>Razorpay</option><option>NEFT / IMPS</option></select></label>
+        <label class="field">Transaction Ref<input required bind:value={webhookForm.transactionRef} /></label>
+        <div style="grid-column: 1 / -1;"><button class="btn btn-primary" type="submit" style="width: 100%; justify-content: center;">Verify &amp; Settle via Webhook</button></div>
+      </form>
+    </Drawer>
+
+    <Drawer open={fsCsvOpen} title="Import Fee Structures (CSV)" onClose={() => (fsCsvOpen = false)}>
+      <form class="list" onsubmit={importFeeStructuresCsv}>
+        <small>Columns: <code>classGrade,tuitionFee,transportFee,examFee,labFee</code></small>
+        <label class="field">
+          CSV Rows
+          <textarea rows={6} bind:value={fsCsvText}></textarea>
+        </label>
+        <button class="btn btn-primary" type="submit">Import Fee Bands</button>
       </form>
     </Drawer>
   {/snippet}

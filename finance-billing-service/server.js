@@ -1,25 +1,31 @@
+const fs = require('fs');
+const crypto = require('crypto');
 const express = require('express');
 const jwt = require('jsonwebtoken');
 const { Pool } = require('pg');
+const { applyCors, createRateLimiter, createAuthHelpers } = require(
+  fs.existsSync('./shared/express-base.js') ? './shared/express-base.js' : '../shared/express-base.js'
+);
 
 const app = express();
 const PORT = process.env.PORT || 4003;
 const JWT_SECRET = process.env.JWT_SECRET || 'school-os-enterprise-dev-jwt-secret';
 const DATABASE_URL = process.env.DATABASE_URL || 'postgresql://user:password@postgres-database:5432/billing_db';
 const NOTIFY_URL = process.env.NOTIFY_URL || 'http://alerts-notification-service:4007';
+const PAYMENT_WEBHOOK_SECRET = process.env.PAYMENT_WEBHOOK_SECRET || '';
 const VALID_STATUSES = ['Paid', 'Pending', 'Overdue'];
 
 const pool = new Pool({ connectionString: DATABASE_URL });
+const { requireRole, resolveStudentScope } = createAuthHelpers(jwt, JWT_SECRET);
 
-app.use((req, res, next) => {
-  res.header('Access-Control-Allow-Origin', '*');
-  res.header('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
-  res.header('Access-Control-Allow-Headers', 'Content-Type, Authorization');
-  if (req.method === 'OPTIONS') return res.sendStatus(204);
-  next();
-});
+applyCors(app);
+app.use(createRateLimiter({ windowMs: 60_000, max: Number(process.env.RATE_LIMIT_MAX || 400) }));
 
-app.use(express.json());
+app.use(express.json({
+  verify: (req, _res, buf) => {
+    req.rawBody = buf.toString('utf8');
+  }
+}));
 
 async function initDb(retries = 10) {
   while (retries > 0) {
@@ -63,43 +69,6 @@ async function initDb(retries = 10) {
     }
   }
   throw new Error('Failed to connect to billing_db');
-}
-
-function requireRole(allowedRoles) {
-  return (req, res, next) => {
-    const authHeader = req.headers['authorization'];
-    if (!authHeader) return res.status(401).json({ error: 'Authorization token required' });
-    const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : authHeader.trim();
-    jwt.verify(token, JWT_SECRET, (err, decoded) => {
-      if (err) return res.status(403).json({ error: 'Invalid or expired token' });
-      if (!allowedRoles.includes(decoded.role)) {
-        return res.status(403).json({ error: `Access denied. Required role: ${allowedRoles.join(' or ')}` });
-      }
-      req.user = decoded;
-      next();
-    });
-  };
-}
-
-function resolveStudentScope(req, res, requestedStudentId) {
-  const authHeader = req.headers['authorization'];
-  if (!authHeader) return { restricted: false, studentId: requestedStudentId || null };
-  const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : authHeader.trim();
-  try {
-    const decoded = jwt.verify(token, JWT_SECRET);
-    req.user = decoded;
-    if (decoded.role === 'Parent' || decoded.role === 'Student') {
-      const allowed = Array.isArray(decoded.linkedStudentIds) && decoded.linkedStudentIds.length
-        ? decoded.linkedStudentIds
-        : (decoded.linkedStudentId ? [decoded.linkedStudentId] : [decoded.username]);
-      if (requestedStudentId && !allowed.includes(requestedStudentId)) {
-        res.status(403).json({ error: 'Access denied: cannot view another student invoice' });
-        return null;
-      }
-      return { restricted: true, allowedIds: requestedStudentId ? [requestedStudentId] : allowed };
-    }
-  } catch {}
-  return { restricted: false, studentId: requestedStudentId || null };
 }
 
 function notifyFeeEvent(actorUsername, payload) {
@@ -376,20 +345,54 @@ app.post('/fee-structures', requireRole(['Principal', 'Accountant']), async (req
        RETURNING id, class_grade AS "classGrade", tuition_fee::float AS "tuitionFee", transport_fee::float AS "transportFee", exam_fee::float AS "examFee", lab_fee::float AS "labFee", total_fee::float AS "totalFee"`,
       [classGrade.trim(), t, tr, ex, lb, total]
     );
-    const createdInv = result.rows[0];
-    notifyFeeEvent(req.user.username, {
-      title: createdInv.status === 'Paid' ? `Fee Receipt Paid: ₹${createdInv.amount}` : `New Fee Due: ₹${createdInv.amount}`,
-      message: `${createdInv.studentName} (${createdInv.studentId}) — ${createdInv.term} [${createdInv.id}] is ${createdInv.status}.`,
-      category: 'Finance',
-      severity: createdInv.status === 'Paid' ? 'good' : 'warn',
-      targetRole: 'Parent',
-      studentId: createdInv.studentId,
-      linkHref: '/finance',
-      channels: ['in_app', 'email', 'whatsapp', 'sms']
-    });
-    res.status(201).json(createdInv);
+    res.status(201).json(result.rows[0]);
   } catch (err) {
     res.status(500).json({ error: 'Failed to save fee structure', details: err.message });
+  }
+});
+
+// Payment Gateway Webhook (Razorpay / UPI / PhonePe reconciliation)
+app.post('/webhooks/payment', async (req, res) => {
+  try {
+    if (PAYMENT_WEBHOOK_SECRET) {
+      const sig = String(req.headers['x-webhook-signature'] || '');
+      const expected = crypto.createHmac('sha256', PAYMENT_WEBHOOK_SECRET).update(req.rawBody || JSON.stringify(req.body || {})).digest('hex');
+      if (!sig || sig !== expected) {
+        return res.status(401).json({ error: 'Invalid webhook signature' });
+      }
+    }
+    const { invoiceId, transactionRef, paymentMode = 'UPI', status = 'Paid' } = req.body || {};
+    if (!invoiceId || !transactionRef) {
+      return res.status(400).json({ error: 'invoiceId and transactionRef are required' });
+    }
+    const nextStatus = status === 'Paid' ? 'Paid' : 'Pending';
+    const result = await pool.query(
+      `UPDATE invoices
+       SET status = $1,
+           payment_mode = $2,
+           payment_ref = $3,
+           paid_at = CASE WHEN $1 = 'Paid' THEN COALESCE(paid_at, NOW()) ELSE NULL END
+       WHERE id = $4
+       RETURNING id, student_id AS "studentId", student_name AS "studentName", term, amount::float AS amount, status, payment_mode AS "paymentMode", payment_ref AS "paymentRef", paid_at AS "paidAt"`,
+      [nextStatus, String(paymentMode).trim(), String(transactionRef).trim(), String(invoiceId).trim()]
+    );
+    if (result.rows.length === 0) return res.status(404).json({ error: 'Invoice not found' });
+    const inv = result.rows[0];
+    if (inv.status === 'Paid') {
+      notifyFeeEvent('payment-webhook', {
+        title: `UPI Fee Verified: ₹${inv.amount}`,
+        message: `${inv.studentName} (${inv.studentId}) — ${inv.term} [${inv.id}] settled via ${inv.paymentMode} (${inv.paymentRef}).`,
+        category: 'Finance',
+        severity: 'good',
+        targetRole: 'Parent',
+        studentId: inv.studentId,
+        linkHref: '/finance',
+        channels: ['in_app', 'email', 'whatsapp', 'sms']
+      });
+    }
+    res.json({ verified: true, invoice: inv });
+  } catch (err) {
+    res.status(500).json({ error: 'Webhook verification failed', details: err.message });
   }
 });
 

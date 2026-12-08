@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { avatarInitials } from '$lib/school.svelte';
+  import { avatarInitials } from '#lib/school.svelte';
 
   let { name = 'JS' }: { name?: string } = $props();
 </script>

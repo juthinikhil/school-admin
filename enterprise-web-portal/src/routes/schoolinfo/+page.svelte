@@ -1,7 +1,30 @@
 <script lang="ts">
-  import SchoolShell from '$lib/components/SchoolShell.svelte';
-  import Drawer from '$lib/components/Drawer.svelte';
-  import { IS_STATIC_DEMO, apiFetch, canAccess, showToast, type UserProfile } from '$lib/school.svelte';
+  import SchoolShell from '#lib/components/SchoolShell.svelte';
+  import Drawer from '#lib/components/Drawer.svelte';
+  import { downloadPdfDocument } from '#lib/pdf-export';
+  import { IS_STATIC_DEMO, apiFetch, canAccess, showToast, type UserProfile } from '#lib/school.svelte';
+
+  function exportCertificatePdf(c: any) {
+    downloadPdfDocument({
+      filename: `${(c.certType || 'Certificate').replace(/\s+/g, '-')}-${c.studentId || c.studentName || 'student'}`,
+      title: `${c.certType || 'Official'} Certificate`,
+      subtitle: 'Telangana State Recognised High School • Office of the Principal',
+      metaPairs: [
+        ['Student Name', c.studentName || '—'],
+        ['Student ID', c.studentId || '—'],
+        ['Class / Grade', c.classGrade || '—'],
+        ['Certificate Type', c.certType || 'Bonafide'],
+        ['Status', c.status || 'Issued'],
+        ['Issued By', c.issuedBy || 'Principal Office']
+      ],
+      bodyLines: [
+        `This is to certify that ${c.studentName || 'the student'} (ID: ${c.studentId || '—'}) of ${c.classGrade || 'our school'} is a bonafide student of this institution.`,
+        c.details ? `Details & Remarks: ${c.details}` : 'Issued for official academic and scholarship verification purposes.'
+      ],
+      footerNote: 'School OS Enterprise • Digitally Generated Official Certificate'
+    });
+    showToast(`Downloaded ${c.certType} Certificate PDF`);
+  }
 
   const SERVICES = [
     { key: 'auth', label: 'School Logins & Accounts', port: 4100, url: '/api/auth/health' },
@@ -248,7 +271,10 @@
             {#each certs as c}
               <div class="list-item">
                 <div><strong>{c.certType} Certificate</strong> — {c.studentName} ({c.classGrade})<small>{c.details || c.studentId} · Issued by {c.issuedBy || 'Office'}</small></div>
-                <span class={`badge ${c.status === 'Issued' ? 'good' : 'warn'}`}>{c.status}</span>
+                <div class="chip-row">
+                  <span class={`badge ${c.status === 'Issued' ? 'good' : 'warn'}`}>{c.status}</span>
+                  <button class="btn btn-soft btn-sm" type="button" onclick={() => exportCertificatePdf(c)}>PDF ↓</button>
+                </div>
               </div>
             {/each}
           {:else}

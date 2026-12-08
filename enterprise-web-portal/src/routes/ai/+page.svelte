@@ -1,6 +1,6 @@
 <script lang="ts">
-  import SchoolShell from '$lib/components/SchoolShell.svelte';
-  import { apiFetch, canAccess, showToast, type UserProfile } from '$lib/school.svelte';
+  import SchoolShell from '#lib/components/SchoolShell.svelte';
+  import { apiFetch, canAccess, showToast, type UserProfile } from '#lib/school.svelte';
 
   const PRESETS = [
     { label: 'SA-1 Question Paper (Class 8 Math)', prompt: 'Draft a balanced 40-mark CBSE SA-1 Mathematics question paper covering Linear Equations and Quadrilaterals with MCQs, short answers, and 2 case-study questions.' },

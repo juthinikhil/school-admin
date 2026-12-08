@@ -24,7 +24,7 @@
     UserPlus,
     Users,
     Wallet
-  } from 'lucide-svelte';
+  } from '@lucide/svelte';
   import {
     ALL_ROLES,
     IS_STATIC_DEMO,
@@ -45,7 +45,7 @@
     triggerPwaInstall,
     type Role,
     type UserProfile
-  } from '$lib/school.svelte';
+  } from '#lib/school.svelte';
 
   let {
     title,

@@ -1,8 +1,12 @@
 <script lang="ts">
-  import SchoolShell from '$lib/components/SchoolShell.svelte';
-  import Avatar from '$lib/components/Avatar.svelte';
-  import Drawer from '$lib/components/Drawer.svelte';
-  import { apiFetch, appHref, canAccess, getChildIds, showToast, type UserProfile } from '$lib/school.svelte';
+  import SchoolShell from '#lib/components/SchoolShell.svelte';
+  import Avatar from '#lib/components/Avatar.svelte';
+  import Drawer from '#lib/components/Drawer.svelte';
+  import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
+  import { apiFetch, appHref, canAccess, getChildIds, showToast, type UserProfile } from '#lib/school.svelte';
+
+  let deleteTarget = $state<UserProfile | null>(null);
+  let deleteBusy = $state(false);
 
   let parents = $state<UserProfile[]>([]);
   let students = $state<UserProfile[]>([]);
@@ -121,7 +125,7 @@
                     <td>
                       <div class="chip-row">
                         <button class="btn btn-sm" type="button" onclick={() => openEdit(p)}>Edit</button>
-                        <button class="btn btn-danger btn-sm" type="button" onclick={async () => { if (!window.confirm(`Delete ${p.fullName}?`)) return; await apiFetch(`/api/auth/users/${encodeURIComponent(p.id)}`, { method: 'DELETE' }); showToast('Parent removed'); loadAll(); }}>Remove</button>
+                        <button class="btn btn-danger btn-sm" type="button" onclick={() => (deleteTarget = p)}>Remove</button>
                       </div>
                     </td>
                   {/if}
@@ -162,5 +166,29 @@
         <button class="btn btn-primary" type="submit">{editingId ? 'Save Parent' : 'Create Parent'}</button>
       </form>
     </Drawer>
+
+    <ConfirmDialog
+      open={Boolean(deleteTarget)}
+      title="Remove Parent Account"
+      message={deleteTarget ? `Remove parent account for ${deleteTarget.fullName}?` : ''}
+      confirmLabel="Remove"
+      danger
+      busy={deleteBusy}
+      onConfirm={async () => {
+        if (!deleteTarget) return;
+        deleteBusy = true;
+        try {
+          await apiFetch(`/api/auth/users/${encodeURIComponent(deleteTarget.id)}`, { method: 'DELETE' });
+          showToast('Parent removed');
+          deleteTarget = null;
+          await loadAll();
+        } catch (err: any) {
+          showToast(err.message, true);
+        } finally {
+          deleteBusy = false;
+        }
+      }}
+      onCancel={() => (deleteTarget = null)}
+    />
   {/snippet}
 </SchoolShell>

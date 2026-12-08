@@ -1,9 +1,10 @@
 <script lang="ts">
   import { page } from '$app/state';
-  import SchoolShell from '$lib/components/SchoolShell.svelte';
-  import Avatar from '$lib/components/Avatar.svelte';
-  import QrSvg from '$lib/components/QrSvg.svelte';
-  import { apiFetch, appHref, canAccess, getChildIds, inr, showToast, type UserProfile } from '$lib/school.svelte';
+  import SchoolShell from '#lib/components/SchoolShell.svelte';
+  import Avatar from '#lib/components/Avatar.svelte';
+  import QrSvg from '#lib/components/QrSvg.svelte';
+  import { downloadPdfDocument } from '#lib/pdf-export';
+  import { apiFetch, appHref, canAccess, getChildIds, inr, showToast, type UserProfile } from '#lib/school.svelte';
 
   let currentUser = $state<UserProfile | null>(null);
   let tab = $state<'overview' | 'report' | 'admit' | 'attendance' | 'conduct'>('overview');
@@ -186,7 +187,41 @@
         <div>
             <div class="report-seal">
               <div><h2 style="margin: 0;">School OS Enterprise — Progress Report Card</h2><small>Institutional Campus · {student?.fullName || studentId} · {student?.grade || ''} {student?.section ? `Sec ${student.section}` : ''}</small></div>
-              <div style="text-align: right;">
+              <div style="text-align: right; display: flex; gap: 8px; align-items: center; justify-content: flex-end; flex-wrap: wrap;">
+                <button
+                  class="btn btn-soft btn-sm no-print"
+                  type="button"
+                  onclick={() => {
+                    downloadPdfDocument({
+                      filename: `Report-Card-${studentId}`,
+                      title: 'Cumulative Progress Report Card',
+                      subtitle: 'Telangana CBSE / SSC Continuous Assessment • 2026-27',
+                      metaPairs: [
+                        ['Student Name', student?.fullName || studentId],
+                        ['Admission #', student?.admissionNo || studentId],
+                        ['Class & Sec', `${student?.grade || '—'} ${student?.section || ''}`.trim()],
+                        ['Attendance Rate', `${attSummary.rate}%`],
+                        ['Overall %', `${transcript.overallPct || 0}%`],
+                        ['Cumulative CGPA', String(transcript.cgpa || 0)]
+                      ],
+                      columns: [
+                        { label: 'Subject / Course', widthChars: 24 },
+                        { label: 'Exam Term', widthChars: 14 },
+                        { label: 'Score', widthChars: 12 },
+                        { label: 'Grade', widthChars: 10 }
+                      ],
+                      rows: grades.map((g) => [
+                        String(g.courseId),
+                        String(g.examTerm || 'SA-1'),
+                        `${g.score}%`,
+                        String(g.gradeLetter || 'A')
+                      ])
+                    });
+                    showToast('Downloaded Report Card PDF');
+                  }}
+                >
+                  Report PDF ↓
+                </button>
                 {#if isPrincipal && grades.some((g) => !g.reportLocked)}
                   <button class="btn btn-primary btn-sm no-print" type="button" onclick={async () => { await apiFetch('/api/academic/grades/approve', { method: 'POST', body: JSON.stringify({ studentId, lock: true }) }); showToast('Report card approved and locked'); loadProfile(studentId, user); }}>
                     Approve &amp; Lock Report Card
@@ -288,7 +323,39 @@
               <h2 style="margin: 0;">SA-1 Examination Hall Ticket / Admit Card</h2>
               <small>Candidate: <strong>{student?.fullName || studentId}</strong> · Admission # <code>{student?.admissionNo || studentId}</code> · {student?.grade || ''}</small>
             </div>
-            <div style="display: flex; align-items: center; gap: 12px;">
+            <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
+              <button
+                class="btn btn-soft btn-sm no-print"
+                type="button"
+                onclick={() => {
+                  downloadPdfDocument({
+                    filename: `Hall-Ticket-${studentId}`,
+                    title: 'SA-1 Examination Hall Ticket',
+                    subtitle: 'Admit Card • Verification & Seating Allotment',
+                    metaPairs: [
+                      ['Candidate', student?.fullName || studentId],
+                      ['Admission #', student?.admissionNo || studentId],
+                      ['Class & Sec', `${student?.grade || '—'} ${student?.section || ''}`.trim()],
+                      ['Fee Clearance', pendingFee === 0 ? 'Cleared' : `Due INR ${pendingFee}`]
+                    ],
+                    columns: [
+                      { label: 'Exam / Subject', widthChars: 24 },
+                      { label: 'Course Code', widthChars: 14 },
+                      { label: 'Date', widthChars: 16 },
+                      { label: 'Room', widthChars: 14 }
+                    ],
+                    rows: exams.map((ex) => [
+                      String(ex.examTitle || ''),
+                      String(ex.courseId || ''),
+                      String(ex.examDate || ''),
+                      String(ex.room || 'Exam Hall A')
+                    ])
+                  });
+                  showToast('Downloaded Hall Ticket PDF');
+                }}
+              >
+                Hall Ticket PDF ↓
+              </button>
               <span class={`badge ${pendingFee === 0 ? 'good' : 'warn'}`}>{pendingFee === 0 ? 'Fee Cleared' : `Fee Due: ${inr(pendingFee)}`}</span>
               <QrSvg value={`HALL:${student?.admissionNo || studentId}:${student?.grade || ''}`} />
             </div>

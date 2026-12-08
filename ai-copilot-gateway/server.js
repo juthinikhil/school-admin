@@ -1,7 +1,11 @@
+const fs = require('fs');
 const express = require('express');
 const http = require('http');
 const jwt = require('jsonwebtoken');
 const { Pool } = require('pg');
+const { applyCors, createRateLimiter } = require(
+  fs.existsSync('./shared/express-base.js') ? './shared/express-base.js' : '../shared/express-base.js'
+);
 
 const app = express();
 const PORT = process.env.PORT || 5002;
@@ -13,13 +17,9 @@ const JWT_SECRET = process.env.JWT_SECRET || 'school-os-enterprise-dev-jwt-secre
 
 const pool = new Pool({ connectionString: DATABASE_URL });
 
-app.use((req, res, next) => {
-  res.header('Access-Control-Allow-Origin', '*');
-  res.header('Access-Control-Allow-Methods', 'GET,POST,OPTIONS');
-  res.header('Access-Control-Allow-Headers', 'Content-Type, Authorization');
-  if (req.method === 'OPTIONS') return res.sendStatus(204);
-  next();
-});
+applyCors(app);
+app.use(createRateLimiter({ windowMs: 60_000, max: Number(process.env.RATE_LIMIT_MAX || 300) }));
+const aiLimiter = createRateLimiter({ windowMs: 60_000, max: Number(process.env.RATE_LIMIT_AI_MAX || 60), message: 'AI rate limit reached. Please wait a minute.' });
 
 app.use(express.json());
 
@@ -139,7 +139,7 @@ app.get('/health', async (req, res) => {
   }
 });
 
-app.post('/generate', async (req, res) => {
+app.post('/generate', aiLimiter, async (req, res) => {
   try {
     const { role, prompt, context } = req.body || {};
     if (!prompt || typeof prompt !== 'string' || !prompt.trim()) {

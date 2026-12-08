@@ -1,7 +1,7 @@
 <script lang="ts">
   import { fly } from 'svelte/transition';
   import { cubicOut } from 'svelte/easing';
-  import { toastData } from '$lib/school.svelte';
+  import { toastData } from '#lib/school.svelte';
 </script>
 
 {#if toastData.value}

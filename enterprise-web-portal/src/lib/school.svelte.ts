@@ -29,6 +29,7 @@ export interface UserProfile {
   homeroomClass?: string;
   weeklyHours?: number;
   officeHours?: string;
+  campusId?: string;
 }
 
 export const ALL_ROLES: Role[] = ['Principal', 'Teacher', 'Parent', 'Student', 'Accountant', 'Staff'];

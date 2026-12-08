@@ -1,9 +1,9 @@
 <script lang="ts">
-  import SchoolShell from '$lib/components/SchoolShell.svelte';
-  import BarChart from '$lib/components/BarChart.svelte';
-  import DonutChart from '$lib/components/DonutChart.svelte';
-  import SkeletonList from '$lib/components/SkeletonList.svelte';
-  import { apiFetch, appHref, inr, showToast, type UserProfile } from '$lib/school.svelte';
+  import SchoolShell from '#lib/components/SchoolShell.svelte';
+  import BarChart from '#lib/components/BarChart.svelte';
+  import DonutChart from '#lib/components/DonutChart.svelte';
+  import SkeletonList from '#lib/components/SkeletonList.svelte';
+  import { apiFetch, appHref, inr, showToast, type UserProfile } from '#lib/school.svelte';
 
   let tab = $state<'tasks' | 'notices' | 'alerts'>('tasks');
   let loading = $state(true);

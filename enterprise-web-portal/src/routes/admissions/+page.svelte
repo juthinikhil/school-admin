@@ -1,7 +1,11 @@
 <script lang="ts">
-  import SchoolShell from '$lib/components/SchoolShell.svelte';
-  import Drawer from '$lib/components/Drawer.svelte';
-  import { apiFetch, appHref, canAccess, showToast } from '$lib/school.svelte';
+  import SchoolShell from '#lib/components/SchoolShell.svelte';
+  import Drawer from '#lib/components/Drawer.svelte';
+  import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
+  import { apiFetch, appHref, canAccess, showToast } from '#lib/school.svelte';
+
+  let enrollTarget = $state<any>(null);
+  let enrollBusy = $state(false);
 
   const STAGES = ['Enquiry', 'Document Check', 'Assessment', 'Offered', 'Enrolled', 'Waitlisted'];
 
@@ -54,14 +58,23 @@
   const totalPages = $derived(Math.max(1, Math.ceil(enquiries.length / perPage)));
   const pagedEnquiries = $derived(enquiries.slice((pageNum - 1) * perPage, pageNum * perPage));
 
-  async function enrollApplicant(enq: any) {
-    if (!window.confirm(`Convert ${enq.studentName} (${enq.targetGrade}) to an enrolled student with login + Term 1 fee receipt?`)) return;
+  function enrollApplicant(enq: any) {
+    enrollTarget = enq;
+  }
+
+  async function confirmEnroll() {
+    if (!enrollTarget) return;
+    enrollBusy = true;
+    const enq = enrollTarget;
     try {
       const res = await apiFetch(`/api/admissions/enquiries/${enq.id}/enroll`, { method: 'POST' });
       showToast(`Enrolled ${enq.studentName} as ${res.studentId}!`);
+      enrollTarget = null;
       await loadAll();
     } catch (err: any) {
       showToast(err.message, true);
+    } finally {
+      enrollBusy = false;
     }
   }
 </script>
@@ -227,5 +240,15 @@
         <button class="btn btn-primary" type="submit">Save Assessment</button>
       </form>
     </Drawer>
+
+    <ConfirmDialog
+      open={Boolean(enrollTarget)}
+      title="Confirm Student Enrollment"
+      message={enrollTarget ? `Convert ${enrollTarget.studentName} (${enrollTarget.targetGrade}) to an enrolled student with portal login and Term 1 fee receipt?` : ''}
+      confirmLabel="Enroll Student"
+      busy={enrollBusy}
+      onConfirm={confirmEnroll}
+      onCancel={() => (enrollTarget = null)}
+    />
   {/snippet}
 </SchoolShell>

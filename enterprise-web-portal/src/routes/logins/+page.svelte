@@ -1,9 +1,13 @@
 <script lang="ts">
   import { goto } from '$app/navigation';
-  import SchoolShell from '$lib/components/SchoolShell.svelte';
-  import Avatar from '$lib/components/Avatar.svelte';
-  import Drawer from '$lib/components/Drawer.svelte';
-  import { ALL_ROLES, apiFetch, appHref, getLandingPage, getToken, setSession, showToast, type Role, type UserProfile } from '$lib/school.svelte';
+  import SchoolShell from '#lib/components/SchoolShell.svelte';
+  import Avatar from '#lib/components/Avatar.svelte';
+  import Drawer from '#lib/components/Drawer.svelte';
+  import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
+  import { ALL_ROLES, apiFetch, appHref, getLandingPage, getToken, setSession, showToast, type Role, type UserProfile } from '#lib/school.svelte';
+
+  let deleteTarget = $state<UserProfile | null>(null);
+  let deleteBusy = $state(false);
 
   let roleFilter = $state('');
   let users = $state<UserProfile[]>([]);
@@ -118,7 +122,7 @@
                     <button class="btn btn-soft btn-sm" type="button" onclick={() => impersonate(u)}>View As</button>
                     <button class="btn btn-sm" type="button" onclick={() => openEdit(u)}>Edit</button>
                     {#if u.username !== user.username}
-                      <button class="btn btn-danger btn-sm" type="button" onclick={async () => { if (!window.confirm(`Delete account ${u.username}?`)) return; await apiFetch(`/api/auth/users/${encodeURIComponent(u.id)}`, { method: 'DELETE' }); showToast('Account removed'); loadAll(); }}>Delete</button>
+                      <button class="btn btn-danger btn-sm" type="button" onclick={() => (deleteTarget = u)}>Delete</button>
                     {/if}
                   </div>
                 </td>
@@ -172,5 +176,29 @@
         <button class="btn btn-primary" type="submit">{editingId ? 'Save Changes' : 'Create Account'}</button>
       </form>
     </Drawer>
+
+    <ConfirmDialog
+      open={Boolean(deleteTarget)}
+      title="Delete Account"
+      message={deleteTarget ? `Permanently delete account ${deleteTarget.username} (${deleteTarget.role})?` : ''}
+      confirmLabel="Delete Account"
+      danger
+      busy={deleteBusy}
+      onConfirm={async () => {
+        if (!deleteTarget) return;
+        deleteBusy = true;
+        try {
+          await apiFetch(`/api/auth/users/${encodeURIComponent(deleteTarget.id)}`, { method: 'DELETE' });
+          showToast('Account removed');
+          deleteTarget = null;
+          await loadAll();
+        } catch (err: any) {
+          showToast(err.message, true);
+        } finally {
+          deleteBusy = false;
+        }
+      }}
+      onCancel={() => (deleteTarget = null)}
+    />
   {/snippet}
 </SchoolShell>

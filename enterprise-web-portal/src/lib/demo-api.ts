@@ -83,16 +83,16 @@ interface DemoState {
 
 function buildInitialState(): DemoState {
   const coreUsers: (UserProfile & { password?: string })[] = [
-    { id: 1, username: 'enterprise.principal', fullName: 'Dr. Ananya Rao', role: 'Principal', email: 'principal@schoolos-enterprise.edu', grade: 'Administration', admissionNo: 'ADM-001', section: 'Office', bloodGroup: 'O+', guardianPhone: '+91-98400-10001', qualification: 'M.A., B.Ed., Ph.D.', homeroomClass: 'All Classes', weeklyHours: 40, officeHours: 'Mon–Sat 09:30–12:00' },
-    { id: 2, username: 'meena.accounts', fullName: 'Smt. Meena Deshmukh', role: 'Accountant', email: 'accounts@schoolos-enterprise.edu', grade: 'Accounts & Fees', admissionNo: 'FIN-001', section: 'Accounts Office', bloodGroup: 'B+', guardianPhone: '+91-98400-10005', qualification: 'M.Com., Tally ERP', homeroomClass: 'Fee Desk', weeklyHours: 40, officeHours: 'Mon–Sat 09:00–15:30' },
-    { id: 3, username: 'suresh.clerk', fullName: 'Sri Suresh Nair', role: 'Staff', email: 'office@schoolos-enterprise.edu', grade: 'School Office & Library', admissionNo: 'STF-001', section: 'Front Desk', bloodGroup: 'O+', guardianPhone: '+91-98400-10006', qualification: 'B.A., Office Admin', homeroomClass: 'Front Office', weeklyHours: 40, officeHours: 'Mon–Sat 08:30–16:00' },
-    { id: 4, username: 'ramesh.sharma', fullName: 'Sri Ramesh Sharma', role: 'Teacher', email: 'ramesh@schoolos-enterprise.edu', grade: 'Mathematics', admissionNo: 'FAC-101', section: 'High School', bloodGroup: 'A+', guardianPhone: '+91-98400-10011', qualification: 'M.Sc. Mathematics, B.Ed.', homeroomClass: 'cls9-math', weeklyHours: 22, officeHours: 'Tue/Thu 15:30–16:30' },
-    { id: 5, username: 'lakshmi.nair', fullName: 'Smt. Lakshmi Nair', role: 'Teacher', email: 'lakshmi@schoolos-enterprise.edu', grade: 'General Science', admissionNo: 'FAC-102', section: 'High School', bloodGroup: 'B+', guardianPhone: '+91-98400-10012', qualification: 'M.Sc. Physics, B.Ed.', homeroomClass: 'cls9-sci', weeklyHours: 20, officeHours: 'Mon/Wed 15:30–16:30' },
-    { id: 6, username: 'arjun.verma', fullName: 'Sri Arjun Verma', role: 'Teacher', email: 'arjun@schoolos-enterprise.edu', grade: 'Social Studies', admissionNo: 'FAC-103', section: 'High School', bloodGroup: 'O+', guardianPhone: '+91-98400-10013', qualification: 'M.A. History, B.Ed.', homeroomClass: 'cls10-soc', weeklyHours: 20, officeHours: 'Fri 14:30–16:00' },
-    { id: 7, username: 'ananya.iyer', fullName: 'Smt. Ananya Iyer', role: 'Teacher', email: 'ananya@schoolos-enterprise.edu', grade: 'English & Hindi', admissionNo: 'FAC-104', section: 'Middle School', bloodGroup: 'AB+', guardianPhone: '+91-98400-10014', qualification: 'M.A. English, B.Ed.', homeroomClass: 'cls8-eng', weeklyHours: 20, officeHours: 'Wed/Fri 15:30–16:30' },
-    { id: 8, username: 'priya.menon', fullName: 'Smt. Priya Menon', role: 'Teacher', email: 'priya@schoolos-enterprise.edu', grade: 'Primary & EVS', admissionNo: 'FAC-105', section: 'Primary Wing', bloodGroup: 'O+', guardianPhone: '+91-98400-10015', qualification: 'B.Sc., D.El.Ed.', homeroomClass: 'cls4-evs', weeklyHours: 24, officeHours: 'Tue/Fri 14:00–15:30' },
-    { id: 9, username: 'karthik.rao', fullName: 'Sri Karthik Rao', role: 'Teacher', email: 'karthik@schoolos-enterprise.edu', grade: 'Computer Science', admissionNo: 'FAC-106', section: 'High School', bloodGroup: 'B+', guardianPhone: '+91-98400-10016', qualification: 'B.Tech., B.Ed.', homeroomClass: 'cls6-comp', weeklyHours: 18, officeHours: 'Thu 15:00–16:30' },
-    { id: 10, username: 'rajesh.kumar', fullName: 'Sri Rajesh Kumar', role: 'Parent', email: 'rajesh.kumar@gmail.com', grade: 'Parent (Aarav & Ishaan)', linkedStudentId: 'STU-901', linkedStudentIds: ['STU-901', 'STU-404'], guardianPhone: '+91-98490-20001' },
+    { id: 1, username: 'enterprise.principal', fullName: 'Dr. Ananya Rao', role: 'Principal', email: 'principal@schoolos-enterprise.edu', grade: 'Administration', admissionNo: 'ADM-001', section: 'Office', bloodGroup: 'O+', guardianPhone: '+91-98400-10001', qualification: 'M.A., B.Ed., Ph.D.', homeroomClass: 'All Classes', weeklyHours: 40, officeHours: 'Mon–Sat 09:30–12:00', campusId: 'CAMPUS-MAIN' },
+    { id: 2, username: 'meena.accounts', fullName: 'Smt. Meena Deshmukh', role: 'Accountant', email: 'accounts@schoolos-enterprise.edu', grade: 'Accounts & Fees', admissionNo: 'FIN-001', section: 'Accounts Office', bloodGroup: 'B+', guardianPhone: '+91-98400-10005', qualification: 'M.Com., Tally ERP', homeroomClass: 'Fee Desk', weeklyHours: 40, officeHours: 'Mon–Sat 09:00–15:30', campusId: 'CAMPUS-MAIN' },
+    { id: 3, username: 'suresh.clerk', fullName: 'Sri Suresh Nair', role: 'Staff', email: 'office@schoolos-enterprise.edu', grade: 'School Office & Library', admissionNo: 'STF-001', section: 'Front Desk', bloodGroup: 'O+', guardianPhone: '+91-98400-10006', qualification: 'B.A., Office Admin', homeroomClass: 'Front Office', weeklyHours: 40, officeHours: 'Mon–Sat 08:30–16:00', campusId: 'CAMPUS-MAIN' },
+    { id: 4, username: 'ramesh.sharma', fullName: 'Sri Ramesh Sharma', role: 'Teacher', email: 'ramesh@schoolos-enterprise.edu', grade: 'Mathematics', admissionNo: 'FAC-101', section: 'High School', bloodGroup: 'A+', guardianPhone: '+91-98400-10011', qualification: 'M.Sc. Mathematics, B.Ed.', homeroomClass: 'cls9-math', weeklyHours: 22, officeHours: 'Tue/Thu 15:30–16:30', campusId: 'CAMPUS-MAIN' },
+    { id: 5, username: 'lakshmi.nair', fullName: 'Smt. Lakshmi Nair', role: 'Teacher', email: 'lakshmi@schoolos-enterprise.edu', grade: 'General Science', admissionNo: 'FAC-102', section: 'High School', bloodGroup: 'B+', guardianPhone: '+91-98400-10012', qualification: 'M.Sc. Physics, B.Ed.', homeroomClass: 'cls9-sci', weeklyHours: 20, officeHours: 'Mon/Wed 15:30–16:30', campusId: 'CAMPUS-MAIN' },
+    { id: 6, username: 'arjun.verma', fullName: 'Sri Arjun Verma', role: 'Teacher', email: 'arjun@schoolos-enterprise.edu', grade: 'Social Studies', admissionNo: 'FAC-103', section: 'High School', bloodGroup: 'O+', guardianPhone: '+91-98400-10013', qualification: 'M.A. History, B.Ed.', homeroomClass: 'cls10-soc', weeklyHours: 20, officeHours: 'Fri 14:30–16:00', campusId: 'CAMPUS-MAIN' },
+    { id: 7, username: 'ananya.iyer', fullName: 'Smt. Ananya Iyer', role: 'Teacher', email: 'ananya@schoolos-enterprise.edu', grade: 'English & Hindi', admissionNo: 'FAC-104', section: 'Middle School', bloodGroup: 'AB+', guardianPhone: '+91-98400-10014', qualification: 'M.A. English, B.Ed.', homeroomClass: 'cls8-eng', weeklyHours: 20, officeHours: 'Wed/Fri 15:30–16:30', campusId: 'CAMPUS-MAIN' },
+    { id: 8, username: 'priya.menon', fullName: 'Smt. Priya Menon', role: 'Teacher', email: 'priya@schoolos-enterprise.edu', grade: 'Primary & EVS', admissionNo: 'FAC-105', section: 'Primary Wing', bloodGroup: 'O+', guardianPhone: '+91-98400-10015', qualification: 'B.Sc., D.El.Ed.', homeroomClass: 'cls4-evs', weeklyHours: 24, officeHours: 'Tue/Fri 14:00–15:30', campusId: 'CAMPUS-MAIN' },
+    { id: 9, username: 'karthik.rao', fullName: 'Sri Karthik Rao', role: 'Teacher', email: 'karthik@schoolos-enterprise.edu', grade: 'Computer Science', admissionNo: 'FAC-106', section: 'High School', bloodGroup: 'B+', guardianPhone: '+91-98400-10016', qualification: 'B.Tech., B.Ed.', homeroomClass: 'cls6-comp', weeklyHours: 18, officeHours: 'Thu 15:00–16:30', campusId: 'CAMPUS-MAIN' },
+    { id: 10, username: 'rajesh.kumar', fullName: 'Sri Rajesh Kumar', role: 'Parent', email: 'rajesh.kumar@gmail.com', grade: 'Parent (Aarav & Ishaan)', linkedStudentId: 'STU-901', linkedStudentIds: ['STU-901', 'STU-404'], guardianPhone: '+91-98490-20001', campusId: 'CAMPUS-MAIN' },
     { id: 11, username: 'sunita.reddy', fullName: 'Smt. Sunita Reddy', role: 'Parent', email: 'sunita.reddy@gmail.com', grade: 'Parent (Diya & Kavya)', linkedStudentId: 'STU-802', linkedStudentIds: ['STU-802', 'STU-202'], guardianPhone: '+91-98490-20002' },
     { id: 12, username: 'aarav.kumar', fullName: 'Aarav Kumar', role: 'Student', email: 'aarav@schoolos-enterprise.edu', grade: 'Class 9', linkedStudentId: 'STU-901', admissionNo: 'ENT-2026-901', section: 'Section A', bloodGroup: 'O+', guardianPhone: '+91-98490-20001', medicalNotes: 'Locality: Subedari, Hanamkonda · No alerts', homeroomClass: 'cls9-math' },
     { id: 13, username: 'ishaan.kumar', fullName: 'Ishaan Kumar', role: 'Student', email: 'ishaan@schoolos-enterprise.edu', grade: 'Class 4', linkedStudentId: 'STU-404', admissionNo: 'ENT-2026-404', section: 'Section A', bloodGroup: 'O+', guardianPhone: '+91-98490-20001', medicalNotes: 'Locality: Subedari, Hanamkonda · No alerts', homeroomClass: 'cls4-evs' },
@@ -983,7 +983,34 @@ export async function demoApiFetch<T = any>(path: string, options: RequestInit =
       return { deleted: true } as T;
     }
   }
-  if (p === '/api/billing/fee-structures') return { structures: st.feeStructures } as T;
+  if (p === '/api/billing/fee-structures') {
+    if (method === 'GET') return { structures: st.feeStructures } as T;
+    if (method === 'POST') {
+      const tuitionFee = Number(body.tuitionFee || 0);
+      const transportFee = Number(body.transportFee || 0);
+      const examFee = Number(body.examFee || 0);
+      const labFee = Number(body.labFee || 0);
+      const item = { id: st.nextId++, classGrade: body.classGrade, tuitionFee, transportFee, examFee, labFee, totalFee: tuitionFee + transportFee + examFee + labFee };
+      const idx = st.feeStructures.findIndex((f) => f.classGrade === body.classGrade);
+      if (idx >= 0) st.feeStructures[idx] = { ...st.feeStructures[idx], ...item };
+      else st.feeStructures.push(item);
+      saveState(st);
+      return item as T;
+    }
+  }
+  if (p === '/api/billing/webhooks/payment' && method === 'POST') {
+    const idx = st.invoices.findIndex((i) => String(i.id) === String(body.invoiceId));
+    if (idx < 0) throw new Error('Invoice not found');
+    st.invoices[idx] = {
+      ...st.invoices[idx],
+      status: body.status || 'Paid',
+      paymentMode: body.paymentMode || 'UPI Gateway',
+      paymentRef: body.transactionRef || `UTR-${st.nextId}`,
+      paidAt: new Date().toISOString()
+    };
+    saveState(st);
+    return { verified: true, invoice: st.invoices[idx] } as T;
+  }
 
   // --- COMMS ---
   if (p === '/api/comms/notices') {
@@ -1226,6 +1253,37 @@ export async function demoApiFetch<T = any>(path: string, options: RequestInit =
         skipped: deliveries.filter((d: any) => d.status === 'skipped').length
       }
     } as T;
+  }
+  if (p.startsWith('/api/notify/automation/rules')) {
+    const defaultRules = (st as any).automationRules || [
+      { ruleKey: 'daily_absence_digest', label: 'Daily Absence Parent Digest', description: 'Send morning SMS/WhatsApp alert when a student is marked absent.', enabled: true, scheduleTime: '09:30', channels: ['in_app', 'whatsapp', 'sms'], lastRunAt: null, updatedBy: 'system' },
+      { ruleKey: 'fee_due_reminder', label: 'Weekly Fee Due Reminder', description: 'Remind parents 5 days before term tuition due date.', enabled: true, scheduleTime: '10:00', channels: ['in_app', 'email', 'whatsapp'], lastRunAt: null, updatedBy: 'system' },
+      { ruleKey: 'ptm_reminder', label: 'PTM Slot Reminder', description: 'Notify parents and homeroom teachers before scheduled PTM slots.', enabled: false, scheduleTime: '16:00', channels: ['in_app', 'email'], lastRunAt: null, updatedBy: 'system' }
+    ];
+    (st as any).automationRules = defaultRules;
+    if (p === '/api/notify/automation/rules' && method === 'GET') {
+      return { rules: defaultRules } as T;
+    }
+    const parts = p.split('/');
+    const ruleKey = decodeURIComponent(parts[5] || '');
+    const rule = defaultRules.find((r: any) => r.ruleKey === ruleKey);
+    if (!rule) throw new Error('Automation rule not found');
+    if (p.endsWith('/run') && method === 'POST') {
+      rule.lastRunAt = new Date().toISOString();
+      rule.updatedBy = actor.username;
+      const notif = { id: st.nextId++, targetRole: 'Parent', title: `[Auto] ${rule.label}`, message: rule.description, isRead: false, createdAt: rule.lastRunAt };
+      st.notifications.unshift(notif);
+      saveState(st);
+      return { rule, notification: notif, deliveries: [] } as T;
+    }
+    if (method === 'PUT') {
+      if (body.enabled !== undefined) rule.enabled = Boolean(body.enabled);
+      if (body.scheduleTime) rule.scheduleTime = body.scheduleTime;
+      if (Array.isArray(body.channels)) rule.channels = body.channels;
+      rule.updatedBy = actor.username;
+      saveState(st);
+      return { rule } as T;
+    }
   }
 
   // --- AI ---

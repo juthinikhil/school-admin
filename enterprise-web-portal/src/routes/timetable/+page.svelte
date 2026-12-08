@@ -1,7 +1,7 @@
 <script lang="ts">
-  import SchoolShell from '$lib/components/SchoolShell.svelte';
-  import Drawer from '$lib/components/Drawer.svelte';
-  import { apiFetch, appHref, canAccess, showToast } from '$lib/school.svelte';
+  import SchoolShell from '#lib/components/SchoolShell.svelte';
+  import Drawer from '#lib/components/Drawer.svelte';
+  import { apiFetch, appHref, canAccess, showToast } from '#lib/school.svelte';
 
   const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'];
 

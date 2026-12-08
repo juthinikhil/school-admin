@@ -168,6 +168,20 @@ assert_http "Comms Scoped Msg Read"     "http://localhost:4104/messages" "200" "
 assert_http "Leave Other Student Deny"  "http://localhost:4102/leaves" "403" "POST" '{"studentId":"STU-OTHER-999","classId":"cls9-math","reason":"Test"}' "$STUDENT_TOKEN"
 assert_http "Parent Pay Unowned Deny"   "http://localhost:4103/invoices/NONEXISTENT" "403" "PATCH" '{"status":"Pending"}' "$PARENT_TOKEN"
 assert_http "POST /billing/bulk-gen"    "http://localhost:4103/invoices/bulk-generate" "201" "POST" '{"term":"Lab Test Term","students":[{"studentId":"STU-901","studentName":"Aarav Kumar","grade":"Class 9"}],"discountPct":10}' "$ACCOUNTANT_TOKEN"
+assert_http "GET /notify/auto-rules"    "http://localhost:4107/automation/rules" "200" "GET" "" "$PRINCIPAL_TOKEN"
+assert_http "POST /notify/auto-run"     "http://localhost:4107/automation/rules/daily_absence_digest/run" "201" "POST" '{}' "$PRINCIPAL_TOKEN"
+WEBHOOK_INV_ID=$(curl -s "http://localhost:4103/invoices" -H "Authorization: Bearer $ACCOUNTANT_TOKEN" | node -e "const d=JSON.parse(require('fs').readFileSync(0,'utf8'));console.log((d.invoices||[])[0]?.id||'')" 2>/dev/null || true)
+if [ -n "$WEBHOOK_INV_ID" ]; then
+  assert_http "POST /webhooks/payment"  "http://localhost:4103/webhooks/payment" "200" "POST" "{\"invoiceId\":\"${WEBHOOK_INV_ID}\",\"transactionRef\":\"UTR-VERIFY-01\",\"paymentMode\":\"UPI Gateway\",\"status\":\"Paid\"}"
+fi
+RL_HEADER=$(curl -sI "http://localhost:4100/users?role=Student" | tr -d '\r' | awk -F': ' 'tolower($1)=="x-ratelimit-limit"{print $2}' | head -n 1)
+if [ -n "$RL_HEADER" ]; then
+  printf "  ✔ [%-32s] X-RateLimit-Limit: %s\n" "Shared Rate-Limit Header" "$RL_HEADER"
+  PASS=$((PASS + 1))
+else
+  printf "  ✖ [%-32s] Missing X-RateLimit-Limit header\n" "Shared Rate-Limit Header"
+  FAIL=$((FAIL + 1))
+fi
 
 echo ""
 echo "5. All 22 SvelteKit Frontend Pages, Proxy & Swagger:"

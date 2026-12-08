@@ -1,8 +1,12 @@
+const fs = require('fs');
 const express = require('express');
 const jwt = require('jsonwebtoken');
 const nodemailer = require('nodemailer');
 const { Pool } = require('pg');
 const { createClient } = require('redis');
+const { applyCors, createRateLimiter, createAuthHelpers } = require(
+  fs.existsSync('./shared/express-base.js') ? './shared/express-base.js' : '../shared/express-base.js'
+);
 
 const app = express();
 const PORT = process.env.PORT || 4007;
@@ -17,40 +21,12 @@ const pubClient = createClient({ url: REDIS_URL });
 const subClient = pubClient.duplicate();
 
 const sseClients = new Set();
+const { extractUser, requireRole } = createAuthHelpers(jwt, JWT_SECRET);
 
-app.use((req, res, next) => {
-  res.header('Access-Control-Allow-Origin', '*');
-  res.header('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
-  res.header('Access-Control-Allow-Headers', 'Content-Type, Authorization');
-  if (req.method === 'OPTIONS') return res.sendStatus(204);
-  next();
-});
+applyCors(app);
+app.use(createRateLimiter({ windowMs: 60_000, max: Number(process.env.RATE_LIMIT_MAX || 400) }));
 
 app.use(express.json());
-
-function extractUser(req) {
-  const header = req.headers['authorization'];
-  const qTok = req.query.token ? String(req.query.token) : '';
-  const raw = header ? (header.startsWith('Bearer ') ? header.slice(7).trim() : header.trim()) : qTok;
-  if (!raw) return null;
-  try {
-    return jwt.verify(raw, JWT_SECRET);
-  } catch {
-    return null;
-  }
-}
-
-function requireRole(allowedRoles) {
-  return (req, res, next) => {
-    const decoded = extractUser(req);
-    if (!decoded) return res.status(401).json({ error: 'Authorization token required' });
-    if (allowedRoles && !allowedRoles.includes(decoded.role)) {
-      return res.status(403).json({ error: `Access denied. Required role: ${allowedRoles.join(' or ')}` });
-    }
-    req.user = decoded;
-    next();
-  };
-}
 
 function fanoutEvent(payload) {
   const json = JSON.stringify(payload);
@@ -625,7 +601,33 @@ async function initConnections(retries = 10) {
           updated_by TEXT DEFAULT 'system',
           updated_at TIMESTAMPTZ DEFAULT NOW()
         );
+
+        CREATE TABLE IF NOT EXISTS alert_automation_rules (
+          rule_key TEXT PRIMARY KEY,
+          label TEXT NOT NULL,
+          description TEXT DEFAULT '',
+          enabled BOOLEAN DEFAULT TRUE,
+          schedule_time TEXT DEFAULT '09:45',
+          channels JSONB NOT NULL DEFAULT '["in_app","whatsapp","sms"]'::jsonb,
+          last_run_at TIMESTAMPTZ,
+          updated_by TEXT DEFAULT 'system',
+          updated_at TIMESTAMPTZ DEFAULT NOW()
+        );
       `);
+
+      const defaultRules = [
+        ['daily_absence_digest', 'Morning Absence Parent Alert', 'Notify parents when a student is marked absent during morning roll-call', true, '09:45', ['in_app', 'whatsapp', 'sms']],
+        ['fee_due_reminder', 'Term Fee Due Reminder', 'Send friendly UPI fee reminder for pending term receipts', true, '10:30', ['in_app', 'email', 'whatsapp']],
+        ['ptm_reminder', 'PTM Slot Reminder', 'Remind parents and class teachers 1 day before booked PTM slots', false, '16:00', ['in_app', 'email']]
+      ];
+      for (const [k, label, desc, enabled, sched, chs] of defaultRules) {
+        await pool.query(
+          `INSERT INTO alert_automation_rules (rule_key, label, description, enabled, schedule_time, channels)
+           VALUES ($1, $2, $3, $4, $5, $6::jsonb)
+           ON CONFLICT (rule_key) DO NOTHING`,
+          [k, label, desc, enabled, sched, JSON.stringify(chs)]
+        );
+      }
 
       const defaults = defaultChannelConfigs();
       for (const [ch, def] of Object.entries(defaults)) {
@@ -885,6 +887,71 @@ app.get('/events/stream', (req, res) => {
     clearInterval(timer);
     sseClients.delete(client);
   });
+});
+
+app.get('/automation/rules', requireRole(['Principal', 'Staff', 'Accountant']), async (_req, res) => {
+  try {
+    const r = await pool.query(
+      'SELECT rule_key AS "ruleKey", label, description, enabled, schedule_time AS "scheduleTime", channels, last_run_at AS "lastRunAt", updated_by AS "updatedBy" FROM alert_automation_rules ORDER BY rule_key ASC'
+    );
+    res.json({ rules: r.rows });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to load automation rules', details: err.message });
+  }
+});
+
+app.put('/automation/rules/:ruleKey', requireRole(['Principal', 'Staff']), async (req, res) => {
+  try {
+    const { ruleKey } = req.params;
+    const { enabled, scheduleTime, channels } = req.body || {};
+    const cur = await pool.query('SELECT * FROM alert_automation_rules WHERE rule_key = $1', [ruleKey]);
+    if (cur.rows.length === 0) return res.status(404).json({ error: 'Automation rule not found' });
+    const row = cur.rows[0];
+    const nextEnabled = typeof enabled === 'boolean' ? enabled : row.enabled;
+    const nextSched = scheduleTime ? String(scheduleTime).trim() : row.schedule_time;
+    const nextChannels = Array.isArray(channels) ? channels : row.channels;
+    const up = await pool.query(
+      `UPDATE alert_automation_rules
+       SET enabled = $1, schedule_time = $2, channels = $3::jsonb, updated_by = $4, updated_at = NOW()
+       WHERE rule_key = $5
+       RETURNING rule_key AS "ruleKey", label, description, enabled, schedule_time AS "scheduleTime", channels, last_run_at AS "lastRunAt"`,
+      [nextEnabled, nextSched, JSON.stringify(nextChannels), req.user.username, ruleKey]
+    );
+    res.json(up.rows[0]);
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to update automation rule', details: err.message });
+  }
+});
+
+app.post('/automation/rules/:ruleKey/run', requireRole(['Principal', 'Staff', 'Accountant']), async (req, res) => {
+  try {
+    const { ruleKey } = req.params;
+    const cur = await pool.query('SELECT * FROM alert_automation_rules WHERE rule_key = $1', [ruleKey]);
+    if (cur.rows.length === 0) return res.status(404).json({ error: 'Automation rule not found' });
+    const rule = cur.rows[0];
+    const up = await pool.query(
+      'UPDATE alert_automation_rules SET last_run_at = NOW(), updated_by = $1, updated_at = NOW() WHERE rule_key = $2 RETURNING rule_key AS "ruleKey", label, enabled, schedule_time AS "scheduleTime", channels, last_run_at AS "lastRunAt"',
+      [req.user.username, ruleKey]
+    );
+    const title = `Scheduled Alert: ${rule.label}`;
+    const message = `${rule.description} (triggered by ${req.user.username}).`;
+    const ins = await pool.query(
+      'INSERT INTO notifications (title, message, category, severity, target_role, link_href, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id, title, message, category, severity, target_role AS "targetRole", link_href AS "linkHref", is_read AS "isRead", created_by AS "createdBy", created_at AS "createdAt"',
+      [title, message, 'Automation', 'info', 'Parent', '/overview', req.user.username]
+    );
+    const item = ins.rows[0];
+    if (pubClient.isOpen) await pubClient.publish(CHANNEL, JSON.stringify(item));
+    const deliveries = await dispatchMultiChannel({
+      notificationId: item.id,
+      title,
+      message,
+      targetRole: 'Parent',
+      channels: Array.isArray(rule.channels) ? rule.channels : ['in_app']
+    });
+    res.status(201).json({ rule: up.rows[0], notification: item, deliveries });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to execute automation rule', details: err.message });
+  }
 });
 
 app.use((err, req, res, next) => {

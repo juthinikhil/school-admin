@@ -1,7 +1,11 @@
+const fs = require('fs');
 const express = require('express');
 const jwt = require('jsonwebtoken');
 const bcrypt = require('bcryptjs');
 const { Pool } = require('pg');
+const { applyCors, createRateLimiter } = require(
+  fs.existsSync('./shared/express-base.js') ? './shared/express-base.js' : '../shared/express-base.js'
+);
 
 const app = express();
 const PORT = process.env.PORT || 4000;
@@ -12,13 +16,9 @@ const VALID_ROLES = ['Principal', 'Teacher', 'Parent', 'Student', 'Accountant', 
 
 const pool = new Pool({ connectionString: DATABASE_URL });
 
-app.use((req, res, next) => {
-  res.header('Access-Control-Allow-Origin', '*');
-  res.header('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
-  res.header('Access-Control-Allow-Headers', 'Content-Type, Authorization');
-  if (req.method === 'OPTIONS') return res.sendStatus(204);
-  next();
-});
+applyCors(app);
+app.use(createRateLimiter({ windowMs: 60_000, max: Number(process.env.RATE_LIMIT_MAX || 400) }));
+const loginLimiter = createRateLimiter({ windowMs: 60_000, max: Number(process.env.RATE_LIMIT_LOGIN_MAX || 60), message: 'Too many login attempts. Please wait a minute.' });
 
 app.use(express.json());
 
@@ -27,7 +27,8 @@ const USER_SELECT = `
   linked_student_id AS "linkedStudentId", admission_no AS "admissionNo",
   section, blood_group AS "bloodGroup", guardian_phone AS "guardianPhone",
   medical_notes AS "medicalNotes", qualification, homeroom_class AS "homeroomClass",
-  weekly_hours AS "weeklyHours", office_hours AS "officeHours", created_at AS "createdAt"
+  weekly_hours AS "weeklyHours", office_hours AS "officeHours",
+  COALESCE(campus_id, 'main-campus') AS "campusId", created_at AS "createdAt"
 `;
 
 async function initDb(retries = 10) {
@@ -54,6 +55,7 @@ async function initDb(retries = 10) {
         ALTER TABLE users ADD COLUMN IF NOT EXISTS homeroom_class TEXT;
         ALTER TABLE users ADD COLUMN IF NOT EXISTS weekly_hours INT DEFAULT 18;
         ALTER TABLE users ADD COLUMN IF NOT EXISTS office_hours TEXT;
+        ALTER TABLE users ADD COLUMN IF NOT EXISTS campus_id TEXT DEFAULT 'main-campus';
 
         CREATE TABLE IF NOT EXISTS auth_audit_logs (
           id SERIAL PRIMARY KEY,
@@ -133,6 +135,7 @@ async function attachChildrenAndSignToken(profile) {
       username: enriched.username,
       fullName: enriched.fullName,
       role: enriched.role,
+      campusId: enriched.campusId || 'main-campus',
       linkedStudentId: enriched.linkedStudentId,
       linkedStudentIds: enriched.linkedStudentIds
     },
@@ -156,7 +159,7 @@ app.post('/register', async (req, res) => {
     const {
       username, password, role, fullName, email, grade, linkedStudentId,
       admissionNo, section, bloodGroup, guardianPhone, medicalNotes,
-      qualification, homeroomClass, weeklyHours, officeHours
+      qualification, homeroomClass, weeklyHours, officeHours, campusId
     } = req.body || {};
     if (!username || typeof username !== 'string' || username.trim().length < 2) {
       return res.status(400).json({ error: 'Valid username is required' });
@@ -173,13 +176,14 @@ app.post('/register', async (req, res) => {
     const displayName = (fullName && fullName.trim()) || cleanUsername;
 
     const result = await pool.query(
-      `INSERT INTO users (username, password_hash, full_name, role, email, grade, linked_student_id, admission_no, section, blood_group, guardian_phone, medical_notes, qualification, homeroom_class, weekly_hours, office_hours)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)
+      `INSERT INTO users (username, password_hash, full_name, role, email, grade, linked_student_id, admission_no, section, blood_group, guardian_phone, medical_notes, qualification, homeroom_class, weekly_hours, office_hours, campus_id)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)
        RETURNING ${USER_SELECT}`,
       [
         cleanUsername, passwordHash, displayName, role, email || null, grade || null, linkedStudentId || null,
         admissionNo || null, section || null, bloodGroup || null, guardianPhone || null, medicalNotes || null,
-        qualification || null, homeroomClass || null, weeklyHours ? Number(weeklyHours) : 18, officeHours || null
+        qualification || null, homeroomClass || null, weeklyHours ? Number(weeklyHours) : 18, officeHours || null,
+        (campusId && String(campusId).trim()) || 'main-campus'
       ]
     );
 
@@ -208,7 +212,7 @@ app.post('/register', async (req, res) => {
   }
 });
 
-app.post('/login', async (req, res) => {
+app.post('/login', loginLimiter, async (req, res) => {
   try {
     const { username, password } = req.body || {};
     if (!username || !password) return res.status(400).json({ error: 'Username and password are required' });
@@ -372,7 +376,7 @@ app.put('/users/:id', requirePrincipal, async (req, res) => {
     const {
       fullName, email, grade, linkedStudentId, role, password,
       admissionNo, section, bloodGroup, guardianPhone, medicalNotes,
-      qualification, homeroomClass, weeklyHours, officeHours
+      qualification, homeroomClass, weeklyHours, officeHours, campusId
     } = req.body || {};
     if (role && !VALID_ROLES.includes(role)) {
       return res.status(400).json({ error: `Role must be one of: ${VALID_ROLES.join(', ')}` });
@@ -397,13 +401,15 @@ app.put('/users/:id', requirePrincipal, async (req, res) => {
            qualification = COALESCE($12, qualification),
            homeroom_class = COALESCE($13, homeroom_class),
            weekly_hours = COALESCE($14, weekly_hours),
-           office_hours = COALESCE($15, office_hours)
-       WHERE id = $16
+           office_hours = COALESCE($15, office_hours),
+           campus_id = COALESCE($16, campus_id)
+       WHERE id = $17
        RETURNING ${USER_SELECT}`,
       [
         fullName || null, email || null, grade || null, linkedStudentId || null, role || null, passwordHash,
         admissionNo || null, section || null, bloodGroup || null, guardianPhone || null, medicalNotes || null,
         qualification || null, homeroomClass || null, weeklyHours !== undefined ? Number(weeklyHours) : null, officeHours || null,
+        campusId || null,
         req.params.id
       ]
     );

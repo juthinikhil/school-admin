@@ -1,8 +1,8 @@
 <script lang="ts">
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
-  import SchoolShell from '$lib/components/SchoolShell.svelte';
-  import { appHref } from '$lib/school.svelte';
+  import SchoolShell from '#lib/components/SchoolShell.svelte';
+  import { appHref } from '#lib/school.svelte';
 
   $effect(() => {
     const cid = page.url.searchParams.get('classId');

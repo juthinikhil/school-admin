@@ -1,6 +1,7 @@
 FROM node:18-alpine
 WORKDIR /app
-COPY package*.json ./
+COPY attendance-campus-service/package*.json ./
 RUN npm install --omit=dev
-COPY . .
+COPY shared ./shared
+COPY attendance-campus-service .
 CMD ["node", "server.js"]

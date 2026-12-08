@@ -15,9 +15,6 @@ export default defineConfig({
     tailwindcss(),
     sveltekit({
       preprocess: vitePreprocess(),
-      alias: {
-        $lib: 'src/lib'
-      },
       paths: {
         base: basePath
       },

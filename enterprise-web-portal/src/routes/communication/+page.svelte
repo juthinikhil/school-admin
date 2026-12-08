@@ -1,7 +1,7 @@
 <script lang="ts">
-  import SchoolShell from '$lib/components/SchoolShell.svelte';
-  import Drawer from '$lib/components/Drawer.svelte';
-  import { apiFetch, canAccess, showToast, type UserProfile } from '$lib/school.svelte';
+  import SchoolShell from '#lib/components/SchoolShell.svelte';
+  import Drawer from '#lib/components/Drawer.svelte';
+  import { apiFetch, canAccess, showToast, type UserProfile } from '#lib/school.svelte';
 
   let tab = $state<'notices' | 'messages' | 'alerts'>('notices');
   let notices = $state<any[]>([]);
@@ -10,6 +10,8 @@
   let deliveries = $state<any[]>([]);
   let deliverySum = $state({ sent: 0, sandbox: 0, failed: 0, skipped: 0 });
   let channels = $state<Record<string, any>>({});
+  let rules = $state<any[]>([]);
+  let runningRule = $state('');
 
   let noticeOpen = $state(false);
   let noticeForm = $state({ title: '', target: 'All', message: '' });
@@ -40,18 +42,20 @@
   async function loadAll(u?: UserProfile) {
     try {
       const canAlerts = u ? canAccess(u, 'Principal', 'Teacher', 'Staff', 'Accountant') : false;
-      const [nRes, mRes, uRes, dRes, cRes] = await Promise.all([
+      const [nRes, mRes, uRes, dRes, cRes, rRes] = await Promise.all([
         apiFetch('/api/comms/notices'),
         apiFetch('/api/comms/messages'),
         apiFetch('/api/auth/users').catch(() => ({ users: [] })),
         canAlerts ? apiFetch('/api/notify/deliveries').catch(() => ({ deliveries: [], summary: {} })) : Promise.resolve({ deliveries: [], summary: {} }),
-        canAlerts ? apiFetch('/api/notify/channels/config').catch(() => ({ channels: {} })) : Promise.resolve({ channels: {} })
+        canAlerts ? apiFetch('/api/notify/channels/config').catch(() => ({ channels: {} })) : Promise.resolve({ channels: {} }),
+        canAlerts ? apiFetch('/api/notify/automation/rules').catch(() => ({ rules: [] })) : Promise.resolve({ rules: [] })
       ]);
       notices = nRes.notices || [];
       messages = mRes.messages || [];
       deliveries = dRes.deliveries || [];
       deliverySum = dRes.summary || { sent: 0, sandbox: 0, failed: 0, skipped: 0 };
       channels = cRes.channels || {};
+      rules = rRes.rules || [];
       const uList = (uRes.users || []).filter((x: UserProfile) => x.username !== u?.username);
       users = uList;
       if (!msgForm.recipientUsername && uList[0]) {
@@ -204,6 +208,71 @@
             <div class="kpi-sub">{deliverySum.failed} failed · {deliverySum.skipped} skipped</div>
           </div>
         </div>
+
+        {#if rules.length}
+          <div style="margin-bottom: 16px;">
+            <div class="card-header" style="margin-bottom: 8px;">
+              <div>
+                <strong>Automated Daily Alert Rules</strong><br />
+                <small>Scheduled digests for absences, fee reminders, and PTM notifications</small>
+              </div>
+              <span class="badge info">{rules.filter((r) => r.enabled).length} Active</span>
+            </div>
+            <div class="list">
+              {#each rules as rule}
+                <div class="list-item">
+                  <div>
+                    <strong>{rule.label}</strong> · <code>{rule.scheduleTime}</code>
+                    <small>{rule.description} · Channels: {Array.isArray(rule.channels) ? rule.channels.join(', ') : 'in_app'}{rule.lastRunAt ? ` · Last run: ${String(rule.lastRunAt).slice(0, 16).replace('T', ' ')}` : ''}</small>
+                  </div>
+                  <div class="chip-row">
+                    {#if isPrincipal}
+                      <button
+                        class={`chip ${rule.enabled ? 'active' : ''}`}
+                        type="button"
+                        onclick={async () => {
+                          try {
+                            await apiFetch(`/api/notify/automation/rules/${encodeURIComponent(rule.ruleKey)}`, {
+                              method: 'PUT',
+                              body: JSON.stringify({ enabled: !rule.enabled })
+                            });
+                            showToast(`${rule.label} ${!rule.enabled ? 'enabled' : 'paused'}`);
+                            loadAll(user);
+                          } catch (err: any) {
+                            showToast(err.message, true);
+                          }
+                        }}
+                      >
+                        {rule.enabled ? 'Enabled' : 'Paused'}
+                      </button>
+                      <button
+                        class="btn btn-soft btn-sm"
+                        type="button"
+                        disabled={runningRule === rule.ruleKey}
+                        onclick={async () => {
+                          runningRule = rule.ruleKey;
+                          try {
+                            await apiFetch(`/api/notify/automation/rules/${encodeURIComponent(rule.ruleKey)}/run`, { method: 'POST' });
+                            showToast(`Triggered ${rule.label}`);
+                            await loadAll(user);
+                          } catch (err: any) {
+                            showToast(err.message, true);
+                          } finally {
+                            runningRule = '';
+                          }
+                        }}
+                      >
+                        {runningRule === rule.ruleKey ? 'Running...' : 'Run Now'}
+                      </button>
+                    {:else}
+                      <span class={`badge ${rule.enabled ? 'good' : 'warn'}`}>{rule.enabled ? 'Active' : 'Paused'}</span>
+                    {/if}
+                  </div>
+                </div>
+              {/each}
+            </div>
+          </div>
+        {/if}
 
         <div class="table-wrap">
           <table>

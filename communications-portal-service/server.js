@@ -1,6 +1,10 @@
+const fs = require('fs');
 const express = require('express');
 const jwt = require('jsonwebtoken');
 const { Pool } = require('pg');
+const { applyCors, createRateLimiter, createAuthHelpers } = require(
+  fs.existsSync('./shared/express-base.js') ? './shared/express-base.js' : '../shared/express-base.js'
+);
 
 const app = express();
 const PORT = process.env.PORT || 4004;
@@ -9,14 +13,10 @@ const DATABASE_URL = process.env.DATABASE_URL || 'postgresql://user:password@pos
 const VALID_TARGETS = ['All', 'Parents', 'Teachers', 'Students'];
 
 const pool = new Pool({ connectionString: DATABASE_URL });
+const { requireRole, resolveStudentScope } = createAuthHelpers(jwt, JWT_SECRET);
 
-app.use((req, res, next) => {
-  res.header('Access-Control-Allow-Origin', '*');
-  res.header('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
-  res.header('Access-Control-Allow-Headers', 'Content-Type, Authorization');
-  if (req.method === 'OPTIONS') return res.sendStatus(204);
-  next();
-});
+applyCors(app);
+app.use(createRateLimiter({ windowMs: 60_000, max: Number(process.env.RATE_LIMIT_MAX || 400) }));
 
 app.use(express.json());
 
@@ -90,43 +90,6 @@ async function initDb(retries = 10) {
     }
   }
   throw new Error('Failed to connect to comms_db');
-}
-
-function requireRole(allowedRoles) {
-  return (req, res, next) => {
-    const authHeader = req.headers['authorization'];
-    if (!authHeader) return res.status(401).json({ error: 'Authorization token required' });
-    const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : authHeader.trim();
-    jwt.verify(token, JWT_SECRET, (err, decoded) => {
-      if (err) return res.status(403).json({ error: 'Invalid or expired token' });
-      if (allowedRoles.length && !allowedRoles.includes(decoded.role)) {
-        return res.status(403).json({ error: `Access denied. Required role: ${allowedRoles.join(' or ')}` });
-      }
-      req.user = decoded;
-      next();
-    });
-  };
-}
-
-function resolveStudentScope(req, res, requestedStudentId) {
-  const authHeader = req.headers['authorization'];
-  if (!authHeader) return { restricted: false, studentId: requestedStudentId || null };
-  const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : authHeader.trim();
-  try {
-    const decoded = jwt.verify(token, JWT_SECRET);
-    req.user = decoded;
-    if (decoded.role === 'Parent' || decoded.role === 'Student') {
-      const allowed = Array.isArray(decoded.linkedStudentIds) && decoded.linkedStudentIds.length
-        ? decoded.linkedStudentIds
-        : (decoded.linkedStudentId ? [decoded.linkedStudentId] : [decoded.username]);
-      if (requestedStudentId && !allowed.includes(requestedStudentId)) {
-        res.status(403).json({ error: 'Access denied: cannot view another family escalation' });
-        return null;
-      }
-      return { restricted: true, allowedIds: requestedStudentId ? [requestedStudentId] : allowed };
-    }
-  } catch {}
-  return { restricted: false, studentId: requestedStudentId || null };
 }
 
 app.get('/health', async (req, res) => {

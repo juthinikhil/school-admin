@@ -1,8 +1,82 @@
 <script lang="ts">
-  import SchoolShell from '$lib/components/SchoolShell.svelte';
-  import Avatar from '$lib/components/Avatar.svelte';
-  import Drawer from '$lib/components/Drawer.svelte';
-  import { apiFetch, appHref, canAccess, showToast, type UserProfile } from '$lib/school.svelte';
+  import SchoolShell from '#lib/components/SchoolShell.svelte';
+  import Avatar from '#lib/components/Avatar.svelte';
+  import Drawer from '#lib/components/Drawer.svelte';
+  import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
+  import { apiFetch, appHref, canAccess, showToast, type UserProfile } from '#lib/school.svelte';
+
+  let deleteTarget = $state<UserProfile | null>(null);
+  let deleteBusy = $state(false);
+  let csvOpen = $state(false);
+  let csvText = $state('fullName,username,grade,section,admissionNo,guardianPhone,bloodGroup\nAnanya Rao,ananya8a,Class 8,A,ADM-8801,+91-9848011223,B+');
+  let csvBusy = $state(false);
+
+  function parseStudentCsv(raw: string) {
+    const lines = raw
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter(Boolean);
+    if (!lines.length) return [];
+    const hasHeader = /^fullName\s*,/i.test(lines[0]);
+    const dataLines = hasHeader ? lines.slice(1) : lines;
+    return dataLines
+      .map((line) => line.split(',').map((cell) => cell.trim()))
+      .filter((cols) => cols[0] && cols[1])
+      .map(([fullName, username, grade = 'Class 8', section = 'A', admissionNo = '', guardianPhone = '+91-9876543210', bloodGroup = 'O+']) => ({
+        fullName,
+        username,
+        grade,
+        section,
+        admissionNo,
+        guardianPhone,
+        bloodGroup
+      }));
+  }
+
+  function downloadSampleStudentCsv() {
+    const sample = 'fullName,username,grade,section,admissionNo,guardianPhone,bloodGroup\nAnanya Rao,ananya8a,Class 8,A,ADM-8801,+91-9848011223,B+\nKarthik Verma,karthik9b,Class 9,B,ADM-9902,+91-9848099887,O+\n';
+    const blob = new Blob([sample], { type: 'text/csv' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'students-import-template.csv';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  async function importStudentCsv(e: Event) {
+    e.preventDefault();
+    const rows = parseStudentCsv(csvText);
+    if (!rows.length) {
+      showToast('Paste valid CSV rows (fullName,username,...)', true);
+      return;
+    }
+    csvBusy = true;
+    let ok = 0;
+    let failed = 0;
+    for (const row of rows) {
+      try {
+        await apiFetch('/api/auth/register', {
+          method: 'POST',
+          body: JSON.stringify({
+            ...row,
+            password: 'password123',
+            role: 'Student',
+            linkedStudentId: row.username
+          })
+        });
+        ok += 1;
+      } catch {
+        failed += 1;
+      }
+    }
+    csvBusy = false;
+    csvOpen = false;
+    showToast(`CSV Import: ${ok} enrolled${failed ? `, ${failed} skipped/duplicate` : ''}`, ok === 0);
+    await loadStudents();
+  }
 
   const GRADES = ['Class 1', 'Class 2', 'Class 3', 'Class 4', 'Class 5', 'Class 6', 'Class 7', 'Class 8', 'Class 9', 'Class 10'];
 
@@ -151,6 +225,7 @@
             style="min-width: 200px; width: auto;"
           />
           {#if isPrincipal}
+            <button class="btn btn-soft btn-sm" type="button" onclick={() => (csvOpen = true)}>↑ CSV Import</button>
             <button class="btn btn-soft btn-sm" type="button" onclick={() => (promoteOpen = true)}>↑ Promote Batch</button>
           {/if}
           {#if canEdit}
@@ -193,7 +268,7 @@
                       <a class="btn btn-primary btn-sm" href={appHref(`/student-profile?id=${encodeURIComponent(sid)}`)}>360° Profile</a>
                       {#if isPrincipal}
                         <button class="btn btn-sm" type="button" onclick={() => openEdit(s)}>Edit</button>
-                        <button class="btn btn-danger btn-sm" type="button" onclick={async () => { if (!window.confirm(`Remove ${s.fullName}?`)) return; await apiFetch(`/api/auth/users/${encodeURIComponent(s.id)}`, { method: 'DELETE' }); showToast('Student removed'); loadStudents(); }}>Remove</button>
+                        <button class="btn btn-danger btn-sm" type="button" onclick={() => (deleteTarget = s)}>Remove</button>
                       {/if}
                     </div>
                   </td>
@@ -268,5 +343,57 @@
         <button class="btn btn-primary" type="submit">Confirm Promotion</button>
       </form>
     </Drawer>
+
+    <Drawer open={csvOpen} title="Bulk CSV Student Import" onClose={() => (csvOpen = false)}>
+      <form onsubmit={importStudentCsv} class="list">
+        <div class="chip-row" style="justify-content: space-between; align-items: center;">
+          <small>Columns: <code>fullName,username,grade,section,admissionNo,guardianPhone,bloodGroup</code></small>
+          <button class="btn btn-sm" type="button" onclick={downloadSampleStudentCsv}>Sample CSV ↓</button>
+        </div>
+        <label class="field">
+          Upload .csv File
+          <input
+            type="file"
+            accept=".csv,text/csv"
+            onchange={async (e) => {
+              const file = (e.target as HTMLInputElement).files?.[0];
+              if (file) csvText = await file.text();
+            }}
+          />
+        </label>
+        <label class="field">
+          CSV Data ({parseStudentCsv(csvText).length} valid rows detected)
+          <textarea rows={7} bind:value={csvText}></textarea>
+        </label>
+        <small>Default portal password for imported accounts is <code>password123</code>.</small>
+        <button class="btn btn-primary" type="submit" disabled={csvBusy}>
+          {csvBusy ? 'Importing Students...' : `Import ${parseStudentCsv(csvText).length} Students`}
+        </button>
+      </form>
+    </Drawer>
+
+    <ConfirmDialog
+      open={Boolean(deleteTarget)}
+      title="Remove Student Account"
+      message={deleteTarget ? `Remove ${deleteTarget.fullName} (${deleteTarget.grade || 'Student'}) from the directory?` : ''}
+      confirmLabel="Remove Student"
+      danger
+      busy={deleteBusy}
+      onConfirm={async () => {
+        if (!deleteTarget) return;
+        deleteBusy = true;
+        try {
+          await apiFetch(`/api/auth/users/${encodeURIComponent(deleteTarget.id)}`, { method: 'DELETE' });
+          showToast('Student removed');
+          deleteTarget = null;
+          await loadStudents();
+        } catch (err: any) {
+          showToast(err.message, true);
+        } finally {
+          deleteBusy = false;
+        }
+      }}
+      onCancel={() => (deleteTarget = null)}
+    />
   {/snippet}
 </SchoolShell>

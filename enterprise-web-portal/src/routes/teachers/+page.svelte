@@ -1,8 +1,12 @@
 <script lang="ts">
-  import SchoolShell from '$lib/components/SchoolShell.svelte';
-  import Avatar from '$lib/components/Avatar.svelte';
-  import Drawer from '$lib/components/Drawer.svelte';
-  import { apiFetch, canAccess, showToast, type UserProfile } from '$lib/school.svelte';
+  import SchoolShell from '#lib/components/SchoolShell.svelte';
+  import Avatar from '#lib/components/Avatar.svelte';
+  import Drawer from '#lib/components/Drawer.svelte';
+  import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
+  import { apiFetch, canAccess, showToast, type UserProfile } from '#lib/school.svelte';
+
+  let deleteTarget = $state<UserProfile | null>(null);
+  let deleteBusy = $state(false);
 
   let teachers = $state<UserProfile[]>([]);
   let courses = $state<any[]>([]);
@@ -130,7 +134,7 @@
                   <td>
                     <div class="chip-row">
                       <button class="btn btn-sm" type="button" onclick={() => openEdit(t)}>Edit</button>
-                      <button class="btn btn-danger btn-sm" type="button" onclick={async () => { if (!window.confirm(`Remove ${t.fullName}?`)) return; await apiFetch(`/api/auth/users/${encodeURIComponent(t.id)}`, { method: 'DELETE' }); showToast('Teacher removed'); loadAll(); }}>Remove</button>
+                      <button class="btn btn-danger btn-sm" type="button" onclick={() => (deleteTarget = t)}>Remove</button>
                     </div>
                   </td>
                 {/if}
@@ -218,5 +222,29 @@
         <button class="btn btn-primary" type="submit">Submit Leave Request</button>
       </form>
     </Drawer>
+
+    <ConfirmDialog
+      open={Boolean(deleteTarget)}
+      title="Remove Teacher Account"
+      message={deleteTarget ? `Remove faculty account for ${deleteTarget.fullName}?` : ''}
+      confirmLabel="Remove"
+      danger
+      busy={deleteBusy}
+      onConfirm={async () => {
+        if (!deleteTarget) return;
+        deleteBusy = true;
+        try {
+          await apiFetch(`/api/auth/users/${encodeURIComponent(deleteTarget.id)}`, { method: 'DELETE' });
+          showToast('Teacher removed');
+          deleteTarget = null;
+          await loadAll();
+        } catch (err: any) {
+          showToast(err.message, true);
+        } finally {
+          deleteBusy = false;
+        }
+      }}
+      onCancel={() => (deleteTarget = null)}
+    />
   {/snippet}
 </SchoolShell>

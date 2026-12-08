@@ -1,7 +1,7 @@
 <script lang="ts">
-  import SchoolShell from '$lib/components/SchoolShell.svelte';
-  import Drawer from '$lib/components/Drawer.svelte';
-  import { apiFetch, showToast } from '$lib/school.svelte';
+  import SchoolShell from '#lib/components/SchoolShell.svelte';
+  import Drawer from '#lib/components/Drawer.svelte';
+  import { apiFetch, showToast } from '#lib/school.svelte';
 
   let tab = $state<'reg' | 'abs' | 'hw' | 'subs' | 'tl' | 'esc' | 'audit'>('reg');
   let reg = $state<{ date: string; compliance: any[] }>({ date: '', compliance: [] });

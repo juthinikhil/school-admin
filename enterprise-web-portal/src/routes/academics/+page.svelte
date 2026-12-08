@@ -1,7 +1,7 @@
 <script lang="ts">
-  import SchoolShell from '$lib/components/SchoolShell.svelte';
-  import Drawer from '$lib/components/Drawer.svelte';
-  import { apiFetch, canAccess, showToast, type UserProfile } from '$lib/school.svelte';
+  import SchoolShell from '#lib/components/SchoolShell.svelte';
+  import Drawer from '#lib/components/Drawer.svelte';
+  import { apiFetch, canAccess, showToast, type UserProfile } from '#lib/school.svelte';
 
   let tab = $state<'courses' | 'asgn' | 'recaps' | 'subs' | 'grades' | 'quizzes' | 'syl' | 'cosch'>('courses');
   let courses = $state<any[]>([]);

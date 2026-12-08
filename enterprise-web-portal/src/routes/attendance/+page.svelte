@@ -1,8 +1,8 @@
 <script lang="ts">
   import { page } from '$app/state';
-  import SchoolShell from '$lib/components/SchoolShell.svelte';
-  import Drawer from '$lib/components/Drawer.svelte';
-  import { apiFetch, canAccess, getChildIds, showToast, type UserProfile } from '$lib/school.svelte';
+  import SchoolShell from '#lib/components/SchoolShell.svelte';
+  import Drawer from '#lib/components/Drawer.svelte';
+  import { apiFetch, canAccess, getChildIds, showToast, type UserProfile } from '#lib/school.svelte';
 
   let currentUser = $state<UserProfile | null>(null);
   let tab = $state<'bulk' | 'roll' | 'leaves'>('roll');

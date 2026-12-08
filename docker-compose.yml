@@ -49,7 +49,8 @@ services:
 
   identity-access-service:
     build:
-      context: ./identity-access-service
+      context: .
+      dockerfile: ./identity-access-service/Dockerfile
       network: host
     restart: unless-stopped
     ports:
@@ -59,13 +60,15 @@ services:
       - DATABASE_URL=postgresql://${POSTGRES_USER:-user}:${POSTGRES_PASSWORD:-password}@postgres-database:5432/identity_db
       - JWT_SECRET=${JWT_SECRET:-school-os-enterprise-dev-jwt-secret}
       - ENABLE_DEMO_MODE=${ENABLE_DEMO_MODE:-true}
+      - CORS_ORIGIN=${CORS_ORIGIN:-*}
     depends_on:
       postgres-database:
         condition: service_healthy
 
   academics-curriculum-service:
     build:
-      context: ./academics-curriculum-service
+      context: .
+      dockerfile: ./academics-curriculum-service/Dockerfile
       network: host
     restart: unless-stopped
     ports:
@@ -74,13 +77,15 @@ services:
       - PORT=4001
       - DATABASE_URL=postgresql://${POSTGRES_USER:-user}:${POSTGRES_PASSWORD:-password}@postgres-database:5432/academic_db
       - JWT_SECRET=${JWT_SECRET:-school-os-enterprise-dev-jwt-secret}
+      - CORS_ORIGIN=${CORS_ORIGIN:-*}
     depends_on:
       postgres-database:
         condition: service_healthy
 
   attendance-campus-service:
     build:
-      context: ./attendance-campus-service
+      context: .
+      dockerfile: ./attendance-campus-service/Dockerfile
       network: host
     restart: unless-stopped
     ports:
@@ -91,6 +96,7 @@ services:
       - REDIS_URL=redis://redis-event-cache:6379
       - NOTIFY_URL=http://alerts-notification-service:4007
       - JWT_SECRET=${JWT_SECRET:-school-os-enterprise-dev-jwt-secret}
+      - CORS_ORIGIN=${CORS_ORIGIN:-*}
     depends_on:
       postgres-database:
         condition: service_healthy
@@ -99,7 +105,8 @@ services:
 
   finance-billing-service:
     build:
-      context: ./finance-billing-service
+      context: .
+      dockerfile: ./finance-billing-service/Dockerfile
       network: host
     restart: unless-stopped
     ports:
@@ -109,13 +116,16 @@ services:
       - DATABASE_URL=postgresql://${POSTGRES_USER:-user}:${POSTGRES_PASSWORD:-password}@postgres-database:5432/billing_db
       - NOTIFY_URL=http://alerts-notification-service:4007
       - JWT_SECRET=${JWT_SECRET:-school-os-enterprise-dev-jwt-secret}
+      - PAYMENT_WEBHOOK_SECRET=${PAYMENT_WEBHOOK_SECRET:-}
+      - CORS_ORIGIN=${CORS_ORIGIN:-*}
     depends_on:
       postgres-database:
         condition: service_healthy
 
   communications-portal-service:
     build:
-      context: ./communications-portal-service
+      context: .
+      dockerfile: ./communications-portal-service/Dockerfile
       network: host
     restart: unless-stopped
     ports:
@@ -124,13 +134,15 @@ services:
       - PORT=4004
       - DATABASE_URL=postgresql://${POSTGRES_USER:-user}:${POSTGRES_PASSWORD:-password}@postgres-database:5432/comms_db
       - JWT_SECRET=${JWT_SECRET:-school-os-enterprise-dev-jwt-secret}
+      - CORS_ORIGIN=${CORS_ORIGIN:-*}
     depends_on:
       postgres-database:
         condition: service_healthy
 
   ai-copilot-gateway:
     build:
-      context: ./ai-copilot-gateway
+      context: .
+      dockerfile: ./ai-copilot-gateway/Dockerfile
       network: host
     restart: unless-stopped
     ports:
@@ -142,6 +154,7 @@ services:
       - OLLAMA_HOST=172.17.0.1
       - OLLAMA_PORT=11434
       - AI_MODEL=${AI_MODEL:-qwen3.5:4b}
+      - CORS_ORIGIN=${CORS_ORIGIN:-*}
     extra_hosts:
       - "host.docker.internal:host-gateway"
     depends_on:
@@ -150,7 +163,8 @@ services:
 
   hr-payroll-service:
     build:
-      context: ./hr-payroll-service
+      context: .
+      dockerfile: ./hr-payroll-service/Dockerfile
       network: host
     restart: unless-stopped
     ports:
@@ -159,13 +173,15 @@ services:
       - PORT=4005
       - DATABASE_URL=postgresql://${POSTGRES_USER:-user}:${POSTGRES_PASSWORD:-password}@postgres-database:5432/hr_db
       - JWT_SECRET=${JWT_SECRET:-school-os-enterprise-dev-jwt-secret}
+      - CORS_ORIGIN=${CORS_ORIGIN:-*}
     depends_on:
       postgres-database:
         condition: service_healthy
 
   admissions-crm-service:
     build:
-      context: ./admissions-crm-service
+      context: .
+      dockerfile: ./admissions-crm-service/Dockerfile
       network: host
     restart: unless-stopped
     ports:
@@ -177,13 +193,15 @@ services:
       - AUTH_URL=http://identity-access-service:4000
       - BILLING_URL=http://finance-billing-service:4003
       - NOTIFY_URL=http://alerts-notification-service:4007
+      - CORS_ORIGIN=${CORS_ORIGIN:-*}
     depends_on:
       postgres-database:
         condition: service_healthy
 
   alerts-notification-service:
     build:
-      context: ./alerts-notification-service
+      context: .
+      dockerfile: ./alerts-notification-service/Dockerfile
       network: host
     restart: unless-stopped
     ports:
@@ -194,6 +212,7 @@ services:
       - REDIS_URL=redis://redis-event-cache:6379
       - AUTH_URL=http://identity-access-service:4000
       - JWT_SECRET=${JWT_SECRET:-school-os-enterprise-dev-jwt-secret}
+      - CORS_ORIGIN=${CORS_ORIGIN:-*}
       - SMTP_HOST=${SMTP_HOST:-}
       - SMTP_PORT=${SMTP_PORT:-587}
       - SMTP_SECURE=${SMTP_SECURE:-false}

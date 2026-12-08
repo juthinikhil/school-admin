@@ -1,7 +1,7 @@
 <script lang="ts">
-  import SchoolShell from '$lib/components/SchoolShell.svelte';
-  import Avatar from '$lib/components/Avatar.svelte';
-  import { apiFetch, appHref, applyTheme, canAccess, getChildIds, getTheme, showToast } from '$lib/school.svelte';
+  import SchoolShell from '#lib/components/SchoolShell.svelte';
+  import Avatar from '#lib/components/Avatar.svelte';
+  import { apiFetch, appHref, applyTheme, canAccess, getChildIds, getTheme, showToast } from '#lib/school.svelte';
 
   let theme = $state<'light' | 'dark'>(getTheme());
   let currentPassword = $state('');
@@ -53,6 +53,7 @@
         </div>
 
         <div class="list" style="margin-bottom: 16px;">
+          <div class="list-item"><span>Campus Branch</span><span class="badge info">{user.campusId || 'CAMPUS-MAIN'}</span></div>
           {#if user.grade}<div class="list-item"><span>Class</span><strong>{user.grade} {user.section || ''}</strong></div>{/if}
           {#if user.homeroomClass}<div class="list-item"><span>Homeroom</span><strong>{user.homeroomClass}</strong></div>{/if}
           {#if childIds.length > 0}

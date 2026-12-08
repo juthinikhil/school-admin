@@ -21,7 +21,7 @@
     Users,
     Wallet,
     X
-  } from 'lucide-svelte';
+  } from '@lucide/svelte';
   import {
     ALL_ROLES,
     ROLE_META,
@@ -35,7 +35,7 @@
     triggerPwaInstall,
     type Role,
     type UserProfile
-  } from '$lib/school.svelte';
+  } from '#lib/school.svelte';
 
   let theme = $state<'light' | 'dark'>('light');
   let signedUser = $state<UserProfile | null>(null);

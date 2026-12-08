@@ -1,8 +1,8 @@
 <script lang="ts">
-  import SchoolShell from '$lib/components/SchoolShell.svelte';
-  import DonutChart from '$lib/components/DonutChart.svelte';
-  import BarChart from '$lib/components/BarChart.svelte';
-  import { apiFetch, appHref, inr, showToast } from '$lib/school.svelte';
+  import SchoolShell from '#lib/components/SchoolShell.svelte';
+  import DonutChart from '#lib/components/DonutChart.svelte';
+  import BarChart from '#lib/components/BarChart.svelte';
+  import { apiFetch, appHref, inr, showToast } from '#lib/school.svelte';
 
   let grades = $state<any[]>([]);
   let attSummary = $state({ rate: 100, present: 0, total: 0 });
