@@ -4,8 +4,8 @@ const { Pool } = require('pg');
 
 const app = express();
 const PORT = process.env.PORT || 4005;
-const JWT_SECRET = process.env.JWT_SECRET || 'school-admin-secret-key';
-const DATABASE_URL = process.env.DATABASE_URL || 'postgresql://user:password@postgres:5432/hr_db';
+const JWT_SECRET = process.env.JWT_SECRET || 'school-os-enterprise-dev-jwt-secret';
+const DATABASE_URL = process.env.DATABASE_URL || 'postgresql://user:password@postgres-database:5432/hr_db';
 const VALID_EXP_STATUS = ['Pending', 'Approved', 'Paid', 'Rejected'];
 
 const pool = new Pool({ connectionString: DATABASE_URL });

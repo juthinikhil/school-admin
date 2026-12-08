@@ -1,0 +1,407 @@
+const express = require('express');
+const jwt = require('jsonwebtoken');
+const { Pool } = require('pg');
+
+const app = express();
+const PORT = process.env.PORT || 4003;
+const JWT_SECRET = process.env.JWT_SECRET || 'school-os-enterprise-dev-jwt-secret';
+const DATABASE_URL = process.env.DATABASE_URL || 'postgresql://user:password@postgres-database:5432/billing_db';
+const NOTIFY_URL = process.env.NOTIFY_URL || 'http://alerts-notification-service:4007';
+const VALID_STATUSES = ['Paid', 'Pending', 'Overdue'];
+
+const pool = new Pool({ connectionString: DATABASE_URL });
+
+app.use((req, res, next) => {
+  res.header('Access-Control-Allow-Origin', '*');
+  res.header('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
+  res.header('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+  if (req.method === 'OPTIONS') return res.sendStatus(204);
+  next();
+});
+
+app.use(express.json());
+
+async function initDb(retries = 10) {
+  while (retries > 0) {
+    try {
+      await pool.query(`
+        CREATE TABLE IF NOT EXISTS invoices (
+          id TEXT PRIMARY KEY,
+          student_id TEXT NOT NULL,
+          student_name TEXT NOT NULL,
+          term TEXT NOT NULL,
+          amount NUMERIC(10,2) NOT NULL,
+          status TEXT NOT NULL CHECK (status IN ('Paid', 'Pending', 'Overdue')),
+          paid_at TIMESTAMPTZ,
+          created_at TIMESTAMPTZ DEFAULT NOW()
+        );
+      `);
+      await pool.query('ALTER TABLE invoices ADD COLUMN IF NOT EXISTS paid_at TIMESTAMPTZ');
+      await pool.query("ALTER TABLE invoices ADD COLUMN IF NOT EXISTS payment_mode TEXT DEFAULT ''");
+      await pool.query("ALTER TABLE invoices ADD COLUMN IF NOT EXISTS payment_ref TEXT DEFAULT ''");
+      await pool.query('ALTER TABLE invoices ADD COLUMN IF NOT EXISTS discount_amount NUMERIC(10,2) DEFAULT 0');
+      await pool.query('ALTER TABLE invoices ADD COLUMN IF NOT EXISTS late_fee NUMERIC(10,2) DEFAULT 0');
+      await pool.query("ALTER TABLE invoices ADD COLUMN IF NOT EXISTS concession_note TEXT DEFAULT ''");
+      await pool.query(`
+        CREATE TABLE IF NOT EXISTS fee_structures (
+          id SERIAL PRIMARY KEY,
+          class_grade TEXT UNIQUE NOT NULL,
+          tuition_fee NUMERIC(10,2) NOT NULL,
+          transport_fee NUMERIC(10,2) DEFAULT 0,
+          exam_fee NUMERIC(10,2) DEFAULT 0,
+          lab_fee NUMERIC(10,2) DEFAULT 0,
+          total_fee NUMERIC(10,2) NOT NULL
+        );
+      `);
+      await pool.query('CREATE INDEX IF NOT EXISTS idx_invoices_student ON invoices(student_id)');
+      console.log('Billing DB schema ready');
+      return;
+    } catch (err) {
+      retries -= 1;
+      console.error(`Billing DB init retry (${retries} left):`, err.message);
+      await new Promise((r) => setTimeout(r, 2000));
+    }
+  }
+  throw new Error('Failed to connect to billing_db');
+}
+
+function requireRole(allowedRoles) {
+  return (req, res, next) => {
+    const authHeader = req.headers['authorization'];
+    if (!authHeader) return res.status(401).json({ error: 'Authorization token required' });
+    const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : authHeader.trim();
+    jwt.verify(token, JWT_SECRET, (err, decoded) => {
+      if (err) return res.status(403).json({ error: 'Invalid or expired token' });
+      if (!allowedRoles.includes(decoded.role)) {
+        return res.status(403).json({ error: `Access denied. Required role: ${allowedRoles.join(' or ')}` });
+      }
+      req.user = decoded;
+      next();
+    });
+  };
+}
+
+function resolveStudentScope(req, res, requestedStudentId) {
+  const authHeader = req.headers['authorization'];
+  if (!authHeader) return { restricted: false, studentId: requestedStudentId || null };
+  const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : authHeader.trim();
+  try {
+    const decoded = jwt.verify(token, JWT_SECRET);
+    req.user = decoded;
+    if (decoded.role === 'Parent' || decoded.role === 'Student') {
+      const allowed = Array.isArray(decoded.linkedStudentIds) && decoded.linkedStudentIds.length
+        ? decoded.linkedStudentIds
+        : (decoded.linkedStudentId ? [decoded.linkedStudentId] : [decoded.username]);
+      if (requestedStudentId && !allowed.includes(requestedStudentId)) {
+        res.status(403).json({ error: 'Access denied: cannot view another student invoice' });
+        return null;
+      }
+      return { restricted: true, allowedIds: requestedStudentId ? [requestedStudentId] : allowed };
+    }
+  } catch {}
+  return { restricted: false, studentId: requestedStudentId || null };
+}
+
+function notifyFeeEvent(actorUsername, payload) {
+  const internalJwt = jwt.sign({ username: actorUsername || 'finance-billing-service', role: 'Accountant' }, JWT_SECRET, { expiresIn: '5m' });
+  fetch(`${NOTIFY_URL}/notifications/publish`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${internalJwt}` },
+    body: JSON.stringify(payload)
+  }).catch(() => {});
+}
+
+app.get('/health', async (req, res) => {
+  try {
+    await pool.query('SELECT 1');
+    res.json({ status: 'ok', service: 'finance-billing-service', db: 'connected' });
+  } catch (err) {
+    res.status(500).json({ status: 'error', service: 'finance-billing-service', error: err.message });
+  }
+});
+
+app.get('/invoices', async (req, res) => {
+  try {
+    const { studentId, status } = req.query;
+    const scope = resolveStudentScope(req, res, studentId);
+    if (!scope) return;
+    const clauses = [];
+    const params = [];
+    if (scope.restricted) {
+      params.push(scope.allowedIds);
+      clauses.push(`student_id = ANY($${params.length}::text[])`);
+    } else if (scope.studentId) {
+      params.push(scope.studentId);
+      clauses.push(`student_id = $${params.length}`);
+    }
+    if (status && VALID_STATUSES.includes(status)) {
+      params.push(status);
+      clauses.push(`status = $${params.length}`);
+    }
+    const where = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
+    const result = await pool.query(
+      `SELECT id, student_id AS "studentId", student_name AS "studentName", term, amount::float AS amount, status,
+              COALESCE(payment_mode, '') AS "paymentMode", COALESCE(payment_ref, '') AS "paymentRef",
+              COALESCE(discount_amount, 0)::float AS "discountAmount", COALESCE(late_fee, 0)::float AS "lateFee",
+              COALESCE(concession_note, '') AS "concessionNote", paid_at AS "paidAt", created_at AS "createdAt"
+       FROM invoices ${where} ORDER BY created_at DESC`,
+      params
+    );
+
+    const summary = result.rows.reduce(
+      (acc, inv) => {
+        acc.totalAmount += inv.amount;
+        if (inv.status === 'Paid') acc.paidAmount += inv.amount;
+        else acc.pendingAmount += inv.amount;
+        return acc;
+      },
+      { totalAmount: 0, paidAmount: 0, pendingAmount: 0 }
+    );
+
+    res.json({ invoices: result.rows, summary });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to fetch invoices', details: err.message });
+  }
+});
+
+app.post('/invoices', requireRole(['Principal', 'Accountant']), async (req, res) => {
+  try {
+    const { studentId, studentName, term, amount, status, paymentMode, paymentRef, discountAmount = 0, lateFee = 0, concessionNote = '' } = req.body || {};
+    if (!studentName || amount === undefined) {
+      return res.status(400).json({ error: 'studentName and amount are required' });
+    }
+    const numericAmount = Number(amount);
+    if (Number.isNaN(numericAmount) || numericAmount <= 0) {
+      return res.status(400).json({ error: 'amount must be a positive number' });
+    }
+    const cleanStatus = VALID_STATUSES.includes(status) ? status : 'Pending';
+    const id = `RCPT-${Date.now().toString().slice(-6)}${Math.floor(10 + Math.random() * 90)}`;
+    const sId = (studentId && studentId.trim()) || `STU-${Date.now().toString().slice(-3)}`;
+
+    const result = await pool.query(
+      `INSERT INTO invoices (id, student_id, student_name, term, amount, status, payment_mode, payment_ref, discount_amount, late_fee, concession_note, paid_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, CASE WHEN $6 = 'Paid' THEN NOW() ELSE NULL END)
+       RETURNING id, student_id AS "studentId", student_name AS "studentName", term, amount::float AS amount, status,
+                 payment_mode AS "paymentMode", payment_ref AS "paymentRef", discount_amount::float AS "discountAmount",
+                 late_fee::float AS "lateFee", concession_note AS "concessionNote", paid_at AS "paidAt", created_at AS "createdAt"`,
+      [id, sId, studentName.trim(), (term && term.trim()) || 'Term 3 Tuition', numericAmount, cleanStatus, paymentMode || '', paymentRef || '', Number(discountAmount) || 0, Number(lateFee) || 0, concessionNote || '']
+    );
+    const createdInv = result.rows[0];
+    notifyFeeEvent(req.user.username, {
+      title: createdInv.status === 'Paid' ? `Fee Receipt Paid: ₹${createdInv.amount}` : `New Fee Due: ₹${createdInv.amount}`,
+      message: `${createdInv.studentName} (${createdInv.studentId}) — ${createdInv.term} [${createdInv.id}] is ${createdInv.status}.`,
+      category: 'Finance',
+      severity: createdInv.status === 'Paid' ? 'good' : 'warn',
+      targetRole: 'Parent',
+      studentId: createdInv.studentId,
+      linkHref: '/finance',
+      channels: ['in_app', 'email', 'whatsapp', 'sms']
+    });
+    res.status(201).json(createdInv);
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to create invoice', details: err.message });
+  }
+});
+
+app.post('/invoices/bulk-generate', requireRole(['Principal', 'Accountant']), async (req, res) => {
+  try {
+    const { term = 'Term 3 Tuition', students, discountPct = 0, lateFee = 0, concessionNote = '' } = req.body || {};
+    if (!Array.isArray(students) || students.length === 0) {
+      return res.status(400).json({ error: 'students array is required' });
+    }
+    const fsRes = await pool.query('SELECT class_grade AS "classGrade", total_fee::float AS "totalFee" FROM fee_structures');
+    const structures = fsRes.rows;
+    const pickFee = (grade) => {
+      const numMatch = String(grade || '').match(/\d+/);
+      const num = numMatch ? Number(numMatch[0]) : 5;
+      const found = structures.find((s) => {
+        const nums = String(s.classGrade).match(/\d+/g)?.map(Number) || [];
+        return nums.length >= 2 ? num >= nums[0] && num <= nums[1] : nums.includes(num);
+      });
+      return found ? found.totalFee : num <= 5 ? 15000 : num <= 8 ? 16800 : 18500;
+    };
+
+    const created = [];
+    for (let i = 0; i < students.length; i++) {
+      const s = students[i];
+      if (!s.studentId || !s.studentName) continue;
+      const base = pickFee(s.grade);
+      const disc = Math.round(base * (Number(discountPct) || 0) / 100);
+      const finalAmt = Math.max(500, base - disc + (Number(lateFee) || 0));
+      const id = `RCPT-B${Date.now().toString().slice(-4)}${i}`;
+      const ins = await pool.query(
+        `INSERT INTO invoices (id, student_id, student_name, term, amount, status, discount_amount, late_fee, concession_note)
+         VALUES ($1, $2, $3, $4, $5, 'Pending', $6, $7, $8)
+         RETURNING id, student_id AS "studentId", student_name AS "studentName", term, amount::float AS amount, status`,
+        [id, s.studentId.trim(), s.studentName.trim(), term.trim(), finalAmt, disc, Number(lateFee) || 0, concessionNote]
+      );
+      created.push(ins.rows[0]);
+    }
+    res.status(201).json({ count: created.length, invoices: created });
+  } catch (err) {
+    res.status(500).json({ error: 'Bulk generation failed', details: err.message });
+  }
+});
+
+app.put('/invoices/:id', requireRole(['Principal', 'Accountant']), async (req, res) => {
+  try {
+    const { studentId, studentName, term, amount, status, paymentMode, paymentRef } = req.body || {};
+    if (status && !VALID_STATUSES.includes(status)) {
+      return res.status(400).json({ error: `status must be one of: ${VALID_STATUSES.join(', ')}` });
+    }
+    const numericAmount = amount !== undefined ? Number(amount) : null;
+    if (numericAmount !== null && (Number.isNaN(numericAmount) || numericAmount <= 0)) {
+      return res.status(400).json({ error: 'amount must be positive' });
+    }
+    const result = await pool.query(
+      `UPDATE invoices
+       SET student_id = COALESCE($1, student_id),
+           student_name = COALESCE($2, student_name),
+           term = COALESCE($3, term),
+           amount = COALESCE($4, amount),
+           status = COALESCE($5, status),
+           payment_mode = COALESCE($6, payment_mode),
+           payment_ref = COALESCE($7, payment_ref),
+           paid_at = CASE WHEN COALESCE($5, status) = 'Paid' THEN COALESCE(paid_at, NOW()) ELSE NULL END
+       WHERE id = $8
+       RETURNING id, student_id AS "studentId", student_name AS "studentName", term, amount::float AS amount, status, payment_mode AS "paymentMode", payment_ref AS "paymentRef", paid_at AS "paidAt", created_at AS "createdAt"`,
+      [studentId || null, studentName || null, term || null, numericAmount, status || null, paymentMode || null, paymentRef || null, req.params.id]
+    );
+    if (result.rows.length === 0) return res.status(404).json({ error: 'Invoice not found' });
+    const paidInv = result.rows[0];
+    if (paidInv.status === 'Paid') {
+      notifyFeeEvent(req.user.username, {
+        title: `Fee Payment Confirmed: ₹${paidInv.amount}`,
+        message: `Receipt ${paidInv.id} for ${paidInv.studentName} (${paidInv.term}) paid via ${paidInv.paymentMode || 'UPI'}${paidInv.paymentRef ? ` (Ref: ${paidInv.paymentRef})` : ''}.`,
+        category: 'Finance',
+        severity: 'good',
+        targetRole: 'Parent',
+        studentId: paidInv.studentId,
+        linkHref: '/finance',
+        channels: ['in_app', 'email', 'whatsapp', 'sms']
+      });
+    }
+    res.json(paidInv);
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to update invoice', details: err.message });
+  }
+});
+
+app.patch('/invoices/:id', requireRole(['Principal', 'Accountant', 'Parent']), async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { status, paymentMode, paymentRef } = req.body || {};
+    if (!VALID_STATUSES.includes(status)) {
+      return res.status(400).json({ error: `status must be one of: ${VALID_STATUSES.join(', ')}` });
+    }
+    if (req.user.role === 'Parent') {
+      if (status !== 'Paid') {
+        return res.status(403).json({ error: 'Parents can only record fee payment (Paid)' });
+      }
+      const allowed = Array.isArray(req.user.linkedStudentIds) && req.user.linkedStudentIds.length
+        ? req.user.linkedStudentIds
+        : (req.user.linkedStudentId ? [req.user.linkedStudentId] : [req.user.username]);
+      const checkRes = await pool.query('SELECT student_id AS "studentId" FROM invoices WHERE id = $1', [id]);
+      if (checkRes.rows.length === 0) return res.status(404).json({ error: 'Invoice not found' });
+      if (!allowed.includes(checkRes.rows[0].studentId)) {
+        return res.status(403).json({ error: 'Access denied: cannot pay another student invoice' });
+      }
+    }
+    const result = await pool.query(
+      `UPDATE invoices
+       SET status = $1,
+           payment_mode = COALESCE($2, payment_mode),
+           payment_ref = COALESCE($3, payment_ref),
+           paid_at = CASE WHEN $1 = 'Paid' THEN NOW() ELSE NULL END
+       WHERE id = $4
+       RETURNING id, student_id AS "studentId", student_name AS "studentName", term, amount::float AS amount, status, payment_mode AS "paymentMode", payment_ref AS "paymentRef", paid_at AS "paidAt", created_at AS "createdAt"`,
+      [status, paymentMode || (status === 'Paid' ? 'UPI' : null), paymentRef || null, id]
+    );
+    if (result.rows.length === 0) return res.status(404).json({ error: 'Invoice not found' });
+    const paidInv = result.rows[0];
+    if (paidInv.status === 'Paid') {
+      notifyFeeEvent(req.user.username, {
+        title: `Fee Payment Confirmed: ₹${paidInv.amount}`,
+        message: `Receipt ${paidInv.id} for ${paidInv.studentName} (${paidInv.term}) paid via ${paidInv.paymentMode || 'UPI'}${paidInv.paymentRef ? ` (Ref: ${paidInv.paymentRef})` : ''}.`,
+        category: 'Finance',
+        severity: 'good',
+        targetRole: 'Parent',
+        studentId: paidInv.studentId,
+        linkHref: '/finance',
+        channels: ['in_app', 'email', 'whatsapp', 'sms']
+      });
+    }
+    res.json(paidInv);
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to update invoice', details: err.message });
+  }
+});
+
+app.delete('/invoices/:id', requireRole(['Principal', 'Accountant']), async (req, res) => {
+  try {
+    const result = await pool.query('DELETE FROM invoices WHERE id = $1 RETURNING id', [req.params.id]);
+    if (result.rows.length === 0) return res.status(404).json({ error: 'Invoice not found' });
+    res.json({ deleted: true, id: req.params.id });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to delete invoice', details: err.message });
+  }
+});
+
+// Class-wise Fee Structures (INR)
+app.get('/fee-structures', async (req, res) => {
+  try {
+    const result = await pool.query(
+      'SELECT id, class_grade AS "classGrade", tuition_fee::float AS "tuitionFee", transport_fee::float AS "transportFee", exam_fee::float AS "examFee", lab_fee::float AS "labFee", total_fee::float AS "totalFee" FROM fee_structures ORDER BY id ASC'
+    );
+    res.json({ structures: result.rows });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to load fee structures', details: err.message });
+  }
+});
+
+app.post('/fee-structures', requireRole(['Principal', 'Accountant']), async (req, res) => {
+  try {
+    const { classGrade, tuitionFee, transportFee, examFee, labFee } = req.body || {};
+    if (!classGrade || tuitionFee === undefined) return res.status(400).json({ error: 'classGrade and tuitionFee required' });
+    const t = Number(tuitionFee) || 0;
+    const tr = Number(transportFee) || 0;
+    const ex = Number(examFee) || 0;
+    const lb = Number(labFee) || 0;
+    const total = t + tr + ex + lb;
+    const result = await pool.query(
+      `INSERT INTO fee_structures (class_grade, tuition_fee, transport_fee, exam_fee, lab_fee, total_fee)
+       VALUES ($1, $2, $3, $4, $5, $6)
+       ON CONFLICT (class_grade) DO UPDATE
+       SET tuition_fee = EXCLUDED.tuition_fee, transport_fee = EXCLUDED.transport_fee, exam_fee = EXCLUDED.exam_fee, lab_fee = EXCLUDED.lab_fee, total_fee = EXCLUDED.total_fee
+       RETURNING id, class_grade AS "classGrade", tuition_fee::float AS "tuitionFee", transport_fee::float AS "transportFee", exam_fee::float AS "examFee", lab_fee::float AS "labFee", total_fee::float AS "totalFee"`,
+      [classGrade.trim(), t, tr, ex, lb, total]
+    );
+    const createdInv = result.rows[0];
+    notifyFeeEvent(req.user.username, {
+      title: createdInv.status === 'Paid' ? `Fee Receipt Paid: ₹${createdInv.amount}` : `New Fee Due: ₹${createdInv.amount}`,
+      message: `${createdInv.studentName} (${createdInv.studentId}) — ${createdInv.term} [${createdInv.id}] is ${createdInv.status}.`,
+      category: 'Finance',
+      severity: createdInv.status === 'Paid' ? 'good' : 'warn',
+      targetRole: 'Parent',
+      studentId: createdInv.studentId,
+      linkHref: '/finance',
+      channels: ['in_app', 'email', 'whatsapp', 'sms']
+    });
+    res.status(201).json(createdInv);
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to save fee structure', details: err.message });
+  }
+});
+
+app.use((err, req, res, next) => {
+  res.status(500).json({ error: 'Internal server error', details: err.message });
+});
+
+initDb()
+  .then(() => {
+    app.listen(PORT, '0.0.0.0', () => console.log(`Billing Service on 0.0.0.0:${PORT}`));
+  })
+  .catch((err) => {
+    console.error(err);
+    process.exit(1);
+  });

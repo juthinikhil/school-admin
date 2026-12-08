@@ -1,6 +1,6 @@
 {
   "system_design": {
-    "project_name": "School Administration & Learning Platform",
+    "project_name": "School OS Enterprise Edition",
     "version": "1.0.0",
     "client_layer": {
       "frontends": ["Web (Next.js)", "Mobile (Flutter / Mobile App)"],

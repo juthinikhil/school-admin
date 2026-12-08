@@ -1,0 +1,6 @@
+{
+  "name": "identity-access-service",
+  "version": "1.0.0",
+  "main": "server.js",
+  "dependencies": { "express": "^4.19.2", "jsonwebtoken": "^9.0.2", "bcryptjs": "^2.4.3", "pg": "^8.11.5" }
+}
