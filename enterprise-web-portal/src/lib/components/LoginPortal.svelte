@@ -1,6 +1,7 @@
 <script lang="ts">
   import { goto } from '$app/navigation';
-  import { ChevronDown, ChevronUp, Download, Eye, EyeOff, Lock, User } from 'lucide-svelte';
+  import { page } from '$app/state';
+  import { ArrowLeft, ChevronDown, ChevronUp, Download, Eye, EyeOff, Lock, User } from 'lucide-svelte';
   import {
     ALL_ROLES,
     IS_STATIC_DEMO,
@@ -44,6 +45,13 @@
 
   $effect(() => {
     applyTheme(getTheme());
+    const demoParam = page.url.searchParams.get('demo');
+    const roleParam = page.url.searchParams.get('role') as Role | null;
+    if (demoParam === '1' || demoParam === 'true') demoOpen = true;
+    if (roleParam && ALL_ROLES.includes(roleParam)) {
+      activeRole = roleParam;
+      demoOpen = true;
+    }
     if (typeof window !== 'undefined') {
       const saved = localStorage.getItem(SAVED_USER_KEY);
       if (saved) username = saved;
@@ -129,6 +137,9 @@
 <div class="auth-body">
   <main class="auth-shell">
     <section class="auth-intro">
+      <a href={appHref('/')} class="btn btn-sm" style="width: fit-content;">
+        <ArrowLeft size={14} /> Back to Homepage
+      </a>
       <div class="school-brand">
         <img src={appHref('/school-icon.svg')} alt="School OS Enterprise Crest" width="42" height="42" style="border-radius: 10px; flex-shrink: 0;" />
         <div>
