@@ -139,6 +139,8 @@
         <button type="button" class={`tab-btn ${tab === 'esc' ? 'active' : ''}`} onclick={() => (tab = 'esc')}>Principal Escalations</button>
       </div>
 
+      {#key tab}
+        <div class="tab-stage">
       {#if tab === 'recaps'}
         <div class="list-stack">
           {#each recaps as r}
@@ -247,6 +249,8 @@
           {/each}
         </div>
       {/if}
+        </div>
+      {/key}
     </section>
 
     <Drawer open={escOpen} title="Raise Ticket to Principal" onClose={() => (escOpen = false)}>

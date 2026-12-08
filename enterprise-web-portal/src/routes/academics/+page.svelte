@@ -101,6 +101,8 @@
         </div>
       </div>
 
+      {#key tab}
+        <div class="tab-stage">
       {#if tab === 'courses'}
         <div class="table-wrap">
           <table>
@@ -314,6 +316,8 @@
           {/each}
         </div>
       {/if}
+        </div>
+      {/key}
     </section>
 
     <Drawer open={drawer === 'recap'} title="Post Daily Class Recap" onClose={() => (drawer = null)}>

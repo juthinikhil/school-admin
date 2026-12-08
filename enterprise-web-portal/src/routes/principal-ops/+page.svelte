@@ -162,6 +162,8 @@
         </div>
       </div>
 
+      {#key tab}
+        <div class="tab-stage">
       {#if tab === 'reg'}
         <div class="table-wrap">
           <table>
@@ -323,6 +325,8 @@
           </table>
         </div>
       {/if}
+        </div>
+      {/key}
     </section>
 
     <Drawer open={subDrawer} title="Assign Substitute Teacher" onClose={() => (subDrawer = false)}>

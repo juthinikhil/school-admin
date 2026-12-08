@@ -97,6 +97,8 @@
         </div>
       </div>
 
+      {#key tab}
+        <div class="tab-stage">
       {#if tab === 'pipeline'}
         <div class="chip-row" style="margin-bottom: 12px;">
           <button type="button" class={`chip ${!stageFilter ? 'active' : ''}`} onclick={() => { stageFilter = ''; loadAll(); }}>All Stages</button>
@@ -191,6 +193,8 @@
           {/if}
         </div>
       {/if}
+        </div>
+      {/key}
     </section>
 
     <Drawer open={newOpen} title="New Admission Enquiry" onClose={() => (newOpen = false)}>

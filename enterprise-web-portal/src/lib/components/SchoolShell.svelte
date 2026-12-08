@@ -1,5 +1,7 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
+  import { fade, fly } from 'svelte/transition';
+  import { cubicOut } from 'svelte/easing';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
   import {
@@ -344,7 +346,7 @@
           />
           <span class="search-kbd mono">⌘K</span>
           {#if searchOpen && searchQ.trim()}
-            <div class="spotlight-results">
+            <div class="spotlight-results" transition:fly={{ y: -6, duration: 150, easing: cubicOut }}>
               {#if matches.length}
                 {#each matches as m}
                   <a
@@ -385,13 +387,13 @@
               {/if}
             </button>
             {#if notifOpen}
-              <div class="notif-backdrop" role="presentation" onclick={() => (notifOpen = false)}></div>
-              <div class="notif-popover" role="dialog" aria-label="Live Alerts">
+              <div class="notif-backdrop" role="presentation" transition:fade={{ duration: 150 }} onclick={() => (notifOpen = false)}></div>
+              <div class="notif-popover" role="dialog" aria-label="Live Alerts" transition:fly={{ y: -8, duration: 180, easing: cubicOut }}>
                 <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px;">
                   <strong style="font-size: 0.84rem; color: var(--text-strong);">
                     Live Alerts
                     <span class={`badge ${sseConnected ? 'good' : 'warn'}`} style="margin-left: 4px; padding: 1px 6px; font-size: 0.65rem;">
-                      {sseConnected ? 'SSE Live' : 'Sync'}
+                      {sseConnected ? 'Live' : 'Ready'}
                     </span>
                   </strong>
                   <div class="chip-row">
@@ -461,7 +463,7 @@
       </div>
 
       {#if mobileSearchOpen}
-        <div class="mobile-search-sheet">
+        <div class="mobile-search-sheet" transition:fly={{ y: -8, duration: 180, easing: cubicOut }}>
           <div style="display: flex; align-items: center; gap: 8px;">
             <div style="position: relative; flex: 1;">
               <span class="search-ico"><Search size={14} /></span>
@@ -509,7 +511,7 @@
     </nav>
 
     {#if mobileMenu}
-      <div class="submenu-backdrop open" role="presentation" onclick={() => (mobileMenu = false)}></div>
+      <div class="submenu-backdrop open" role="presentation" transition:fade={{ duration: 180 }} onclick={() => (mobileMenu = false)}></div>
     {/if}
 
     <div class="app-body">
@@ -602,13 +604,17 @@
       </aside>
 
       <main class="main-content">
-        <div class="page-header">
-          <div>
-            <h1>{title}</h1>
-            <p>{eyebrow}</p>
+        {#key pathname}
+          <div class="route-stage" in:fly={{ y: 8, duration: 220, easing: cubicOut }}>
+            <div class="page-header">
+              <div>
+                <h1>{title}</h1>
+                <p>{eyebrow}</p>
+              </div>
+            </div>
+            {@render children(user)}
           </div>
-        </div>
-        {@render children(user)}
+        {/key}
       </main>
     </div>
 

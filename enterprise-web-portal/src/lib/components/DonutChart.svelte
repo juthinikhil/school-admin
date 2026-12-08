@@ -19,6 +19,7 @@
     stroke-linecap="round"
     stroke-dasharray={`${dash.toFixed(1)} ${c.toFixed(1)}`}
     transform="rotate(-90 32 32)"
+    style="transition: stroke-dasharray 0.6s cubic-bezier(0.22, 1, 0.36, 1);"
   />
   <text x="32" y="36" text-anchor="middle" font-size="12" font-weight="800" fill="var(--text-strong)">
     {p}%

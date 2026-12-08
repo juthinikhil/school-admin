@@ -139,6 +139,8 @@
         </div>
       </div>
 
+      {#key tab}
+        <div class="tab-stage">
       {#if tab === 'notices'}
         <div class="list">
           {#if notices.length}
@@ -224,6 +226,8 @@
           </table>
         </div>
       {/if}
+        </div>
+      {/key}
     </section>
 
     <Drawer open={noticeOpen} title="Publish School Notice" onClose={() => (noticeOpen = false)}>

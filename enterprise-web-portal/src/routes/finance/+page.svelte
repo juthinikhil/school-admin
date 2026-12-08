@@ -99,6 +99,8 @@
         </div>
       </div>
 
+      {#key tab}
+        <div class="tab-stage">
       {#if tab === 'ledger'}
         <div class="chip-row" style="margin-bottom: 12px;">
           {#each ['', 'Paid', 'Pending', 'Overdue'] as st}
@@ -171,6 +173,8 @@
           </table>
         </div>
       {/if}
+        </div>
+      {/key}
     </section>
 
     <Drawer open={invOpen} title={invForm._editing ? `Edit ${invForm._editing}` : 'New Fee Receipt'} onClose={() => (invOpen = false)}>

@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { fly, slide } from 'svelte/transition';
+  import { cubicOut } from 'svelte/easing';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
   import { ArrowLeft, ChevronDown, ChevronUp, Download, Eye, EyeOff, Lock, User } from 'lucide-svelte';
@@ -196,15 +198,17 @@
         </div>
       {/if}
 
-      {#if tab === 'login'}
-        <form
-          onsubmit={(e) => {
-            e.preventDefault();
-            submitLogin(username, password);
-          }}
-          class="list-stack"
-          style="gap: 14px;"
-        >
+      {#key tab}
+        <div in:fly={{ y: 8, duration: 200, easing: cubicOut }}>
+          {#if tab === 'login'}
+            <form
+              onsubmit={(e) => {
+                e.preventDefault();
+                submitLogin(username, password);
+              }}
+              class="list-stack"
+              style="gap: 14px;"
+            >
           <label class="field">
             Username or Login ID
             <div style="position: relative;">
@@ -273,7 +277,7 @@
           </button>
 
           {#if demoOpen}
-            <div class="list-stack" style="gap: 10px; margin-top: 12px;">
+            <div class="list-stack" style="gap: 10px; margin-top: 12px;" transition:slide={{ duration: 220, easing: cubicOut }}>
               <div class="role-grid">
                 {#each ALL_ROLES as r}
                   <button
@@ -287,23 +291,27 @@
                 {/each}
               </div>
 
-              <div class="role-info-banner">
-                <strong>{meta.label} · {meta.tag}</strong>
-                <small>{meta.desc}</small>
-              </div>
+              {#key activeRole}
+                <div class="list-stack" style="gap: 10px;" in:fly={{ y: 6, duration: 180, easing: cubicOut }}>
+                  <div class="role-info-banner">
+                    <strong>{meta.label} · {meta.tag}</strong>
+                    <small>{meta.desc}</small>
+                  </div>
 
-              <div class="quick-grid">
-                {#if matching.length}
-                  {#each matching as u}
-                    <button type="button" class="quick-btn" onclick={() => submitLogin(u.username, 'password123')}>
-                      <strong>{u.fullName}</strong>
-                      <small>@{u.username}{u.grade ? ` · ${u.grade}` : ''}</small>
-                    </button>
-                  {/each}
-                {:else}
-                  <small style="color: var(--muted);">Loading accounts...</small>
-                {/if}
-              </div>
+                  <div class="quick-grid">
+                    {#if matching.length}
+                      {#each matching as u}
+                        <button type="button" class="quick-btn" onclick={() => submitLogin(u.username, 'password123')}>
+                          <strong>{u.fullName}</strong>
+                          <small>@{u.username}{u.grade ? ` · ${u.grade}` : ''}</small>
+                        </button>
+                      {/each}
+                    {:else}
+                      <small style="color: var(--muted);">Loading accounts...</small>
+                    {/if}
+                  </div>
+                </div>
+              {/key}
             </div>
           {/if}
         </div>
@@ -345,6 +353,8 @@
           </button>
         </form>
       {/if}
+        </div>
+      {/key}
     </section>
   </main>
 </div>

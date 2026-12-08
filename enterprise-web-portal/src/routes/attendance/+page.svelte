@@ -139,6 +139,8 @@
         <button type="button" class={`tab-btn ${tab === 'leaves' ? 'active' : ''}`} onclick={() => (tab = 'leaves')}>Leave Requests</button>
       </div>
 
+      {#key tab}
+        <div class="tab-stage">
       {#if tab === 'bulk' && canWrite}
         <div class="list-stack">
           <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;">
@@ -251,6 +253,8 @@
           </table>
         </div>
       {/if}
+        </div>
+      {/key}
     </section>
 
     <Drawer open={drawer === 'mark'} title={markForm.id ? `Edit Log #${markForm.id}` : 'Mark Single Student'} onClose={() => (drawer = null)}>

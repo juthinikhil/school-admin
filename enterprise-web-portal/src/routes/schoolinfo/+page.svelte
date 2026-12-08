@@ -117,6 +117,8 @@
         </div>
       </div>
 
+      {#key tab}
+        <div class="tab-stage">
       {#if tab === 'holidays'}
         <div class="list">
           {#if holidays.length}
@@ -270,6 +272,8 @@
           </div>
         </div>
       {/if}
+        </div>
+      {/key}
     </section>
 
     <Drawer open={holOpen} title="Add School Holiday" onClose={() => (holOpen = false)}>

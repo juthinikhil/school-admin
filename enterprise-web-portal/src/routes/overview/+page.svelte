@@ -156,6 +156,8 @@
         </button>
       </div>
 
+      {#key tab}
+        <div class="tab-stage">
       {#if tab === 'tasks'}
         <div class="table-wrap">
           <table>
@@ -208,6 +210,8 @@
           {/if}
         </div>
       {/if}
+        </div>
+      {/key}
     </section>
   {/snippet}
 </SchoolShell>

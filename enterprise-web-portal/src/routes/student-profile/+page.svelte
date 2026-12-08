@@ -141,6 +141,8 @@
         <button type="button" class={`tab-btn ${tab === 'conduct' ? 'active' : ''}`} onclick={() => (tab = 'conduct')}>Conduct &amp; PTM ({conduct.length})</button>
       </div>
 
+      {#key tab}
+        <div class="tab-stage">
       {#if tab === 'overview'}
         <div class="two-col">
           <div class="card" style="margin: 0;">
@@ -377,6 +379,8 @@
           </div>
         </div>
       {/if}
+        </div>
+      {/key}
     </section>
   {/snippet}
 </SchoolShell>

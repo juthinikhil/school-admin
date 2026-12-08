@@ -88,6 +88,8 @@
         </div>
       </div>
 
+      {#key tab}
+        <div class="tab-stage">
       {#if tab === 'slips'}
         <div class="table-wrap">
           <table>
@@ -179,6 +181,8 @@
           {/if}
         </div>
       {/if}
+        </div>
+      {/key}
     </section>
 
     <Drawer open={runOpen} title="Generate Monthly Payroll Run" onClose={() => (runOpen = false)}>

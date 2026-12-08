@@ -1,5 +1,7 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
+  import { fade, fly } from 'svelte/transition';
+  import { cubicOut } from 'svelte/easing';
 
   let {
     open,
@@ -25,11 +27,18 @@
   <div
     class="drawer-backdrop"
     role="presentation"
+    transition:fade={{ duration: 180 }}
     onclick={(e) => {
       if (e.target === e.currentTarget) onClose();
     }}
   >
-    <div class="drawer-panel" role="dialog" aria-modal="true" aria-label={title}>
+    <div
+      class="drawer-panel"
+      role="dialog"
+      aria-modal="true"
+      aria-label={title}
+      transition:fly={{ x: 280, duration: 240, easing: cubicOut }}
+    >
       <div class="card-header">
         <h3>{title}</h3>
         <button class="btn btn-sm" type="button" onclick={onClose} aria-label="Close">✕</button>
