@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { fly, fade } from 'svelte/transition';
+  import { fly } from 'svelte/transition';
   import { cubicOut } from 'svelte/easing';
   import {
     ArrowRight,
@@ -43,6 +43,42 @@
   let activePreview = $state<'parent' | 'teacher' | 'fees'>('parent');
   let mobileMenuOpen = $state(false);
 
+  // Interactive hero demo state
+  let activeChild = $state<'aarav' | 'ishaan'>('aarav');
+  let ptmBooked = $state(false);
+  let rollCall = $state<{ id: string; name: string; status: 'Present' | 'Absent' }[]>([
+    { id: 'STU-901', name: 'Aarav Kumar', status: 'Present' },
+    { id: 'STU-902', name: 'Diya Reddy', status: 'Present' },
+    { id: 'STU-905', name: 'Vivaan Joshi', status: 'Absent' }
+  ]);
+  let siblingDiscount = $state(true);
+  let feePaid = $state(false);
+
+  const CHILD_SNAPSHOT = {
+    aarav: {
+      name: 'Aarav Kumar · Class 9 (Sec A)',
+      sub: 'Roll #901 · Bus Route 1 (Kazipet)',
+      att: '96.4% Attendance',
+      marks: 'Maths 94 · Science 89 · Eng 91',
+      hw: 'Linear Equations · Ex 3.1'
+    },
+    ishaan: {
+      name: 'Ishaan Kumar · Class 4 (Sec A)',
+      sub: 'Roll #404 · Bus Route 1 (Kazipet)',
+      att: '98.2% Attendance',
+      marks: 'EVS 96 · Maths 92 · Telugu 94',
+      hw: 'Water Cycle Diagram · Ch 5'
+    }
+  };
+
+  const childData = $derived(CHILD_SNAPSHOT[activeChild]);
+  const absentCount = $derived(rollCall.filter((r) => r.status === 'Absent').length);
+  const presentTotal = $derived(35 - absentCount);
+  const feeAmount = $derived(siblingDiscount ? 14500 : 16000);
+  const previewTargetRole = $derived<Role>(
+    activePreview === 'teacher' ? 'Teacher' : activePreview === 'fees' ? 'Accountant' : 'Parent'
+  );
+
   $effect(() => {
     theme = getTheme();
     applyTheme(theme);
@@ -82,57 +118,11 @@
     };
   }
 
-  const PREVIEW_TABS: {
-    id: 'parent' | 'teacher' | 'fees';
-    label: string;
-    heading: string;
-    sub: string;
-    badge: string;
-    badgeTone: 'good' | 'info' | 'warn';
-    rows: { label: string; meta: string; status: string; tone: 'good' | 'info' | 'warn' }[];
-  }[] = [
-    {
-      id: 'parent',
-      label: 'Parent View',
-      heading: 'Aarav Kumar · Class 9 (Sec A)',
-      sub: 'Telangana SSC / CBSE · Roll #901',
-      badge: '96.4% Attendance',
-      badgeTone: 'good',
-      rows: [
-        { label: 'Morning Gate Check-In', meta: '08:42 AM · Route 1 (Kazipet)', status: 'Present', tone: 'good' },
-        { label: 'SA-1 Progress Report', meta: 'Maths 94 · Science 89 · Eng 91', status: 'Verified', tone: 'info' },
-        { label: 'Today’s Homework', meta: 'Linear Equations · Ex 3.1', status: 'Due Fri', tone: 'warn' }
-      ]
-    },
-    {
-      id: 'teacher',
-      label: 'Teacher Roll-Call',
-      heading: 'Class 9 Mathematics · Period 1',
-      sub: 'Sri Ramesh Sharma · 09:00 AM',
-      badge: '34 / 35 Present',
-      badgeTone: 'info',
-      rows: [
-        { label: '1-Click Mark All Present', meta: 'Saved instantly for Principal view', status: 'Synced', tone: 'good' },
-        { label: '1 Student Marked Absent', meta: 'Auto-alert ready for parent phone', status: 'Notify', tone: 'warn' },
-        { label: 'FA-1 Marks Sheet', meta: 'Bulk class marks + syllabus tracker', status: 'Updated', tone: 'info' }
-      ]
-    },
-    {
-      id: 'fees',
-      label: 'Fees & UPI (₹)',
-      heading: 'Term 3 Tuition & Bus Receipt',
-      sub: 'Official School Accounts · INR (₹)',
-      badge: 'UPI QR Ready',
-      badgeTone: 'good',
-      rows: [
-        { label: 'Term 3 Tuition + Lab Fee', meta: 'Sibling concession ₹1,500 applied', status: '₹14,500', tone: 'info' },
-        { label: 'Instant UPI / NEFT / Cash', meta: 'Scan QR or enter bank UTR ref', status: 'Paid', tone: 'good' },
-        { label: 'Printable Fee Statement', meta: 'Available anytime on Parent phone', status: 'Ready', tone: 'info' }
-      ]
-    }
+  const PREVIEW_TABS: { id: 'parent' | 'teacher' | 'fees'; label: string }[] = [
+    { id: 'parent', label: 'Parent View' },
+    { id: 'teacher', label: 'Teacher Roll-Call' },
+    { id: 'fees', label: 'Fees & UPI (₹)' }
   ];
-
-  const currentPreview = $derived(PREVIEW_TABS.find((p) => p.id === activePreview) || PREVIEW_TABS[0]);
 
   const ROLE_DETAILS: Record<
     Role,
@@ -365,10 +355,16 @@
       <div class="lp-preview-card" in:fly={{ y: 18, delay: 90, duration: 400, easing: cubicOut }}>
         <div class="lp-preview-head">
           <div>
-            <strong>Interactive School Preview</strong>
-            <small>Hanamkonda · Kazipet · Warangal Dataset</small>
+            <strong>Interactive Mini Sandbox</strong>
+            <small>Try clicking buttons below — no login needed</small>
           </div>
-          <span class={`badge ${currentPreview.badgeTone}`}>{currentPreview.badge}</span>
+          {#if activePreview === 'parent'}
+            <span class="badge good">{childData.att}</span>
+          {:else if activePreview === 'teacher'}
+            <span class={`badge ${absentCount === 0 ? 'good' : 'warn'}`}>{presentTotal} / 35 Present</span>
+          {:else}
+            <span class={`badge ${feePaid ? 'good' : 'warn'}`}>{feePaid ? 'Paid · UTR-849201' : `Due ₹${feeAmount.toLocaleString('en-IN')}`}</span>
+          {/if}
         </div>
 
         <div class="lp-preview-switcher" role="tablist" aria-label="Sample portal screens">
@@ -387,26 +383,102 @@
 
         {#key activePreview}
           <div class="lp-preview-stage" in:fly={{ y: 8, duration: 220, easing: cubicOut }}>
-            <div class="lp-stage-title">
-              <strong>{currentPreview.heading}</strong>
-              <small>{currentPreview.sub}</small>
-            </div>
-            <div class="lp-preview-list">
-              {#each currentPreview.rows as row}
-                <div class="lp-preview-row">
-                  <div>
-                    <span class="lp-row-title">{row.label}</span>
-                    <small>{row.meta}</small>
-                  </div>
-                  <span class={`badge ${row.tone}`}>{row.status}</span>
+            {#if activePreview === 'parent'}
+              <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap;">
+                <div class="lp-stage-title">
+                  <strong>{childData.name}</strong>
+                  <small>{childData.sub}</small>
                 </div>
-              {/each}
-            </div>
+                <div class="chip-row">
+                  <button type="button" class={`chip ${activeChild === 'aarav' ? 'active' : ''}`} onclick={() => (activeChild = 'aarav')}>Aarav (Cl 9)</button>
+                  <button type="button" class={`chip ${activeChild === 'ishaan' ? 'active' : ''}`} onclick={() => (activeChild = 'ishaan')}>Ishaan (Cl 4)</button>
+                </div>
+              </div>
+              <div class="lp-preview-list">
+                <div class="lp-preview-row">
+                  <div><span class="lp-row-title">SA-1 Progress Report</span><small>{childData.marks}</small></div>
+                  <span class="badge info">Verified</span>
+                </div>
+                <div class="lp-preview-row">
+                  <div><span class="lp-row-title">Today’s Homework</span><small>{childData.hw}</small></div>
+                  <span class="badge warn">Due Fri</span>
+                </div>
+                <div class="lp-preview-row">
+                  <div><span class="lp-row-title">Saturday PTM · 10:30 AM</span><small>{ptmBooked ? 'Slot confirmed with class teacher' : 'Tap to reserve your 10-min slot'}</small></div>
+                  <button type="button" class={`btn btn-sm ${ptmBooked ? 'btn-soft' : 'btn-primary'}`} onclick={() => (ptmBooked = !ptmBooked)}>
+                    {ptmBooked ? 'Booked ✔' : 'Book PTM'}
+                  </button>
+                </div>
+              </div>
+            {:else if activePreview === 'teacher'}
+              <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap;">
+                <div class="lp-stage-title">
+                  <strong>Class 9 Maths · Period 1</strong>
+                  <small>{absentCount ? `${absentCount} absent · parent alert queued` : 'All 35 students marked present'}</small>
+                </div>
+                <button
+                  type="button"
+                  class="btn btn-soft btn-sm"
+                  onclick={() => (rollCall = rollCall.map((r) => ({ ...r, status: 'Present' })))}
+                >
+                  Mark All Present
+                </button>
+              </div>
+              <div class="lp-preview-list">
+                {#each rollCall as stu, i}
+                  <div class="lp-preview-row">
+                    <div><span class="lp-row-title">{stu.name}</span><small>{stu.id} · Tap status to toggle</small></div>
+                    <button
+                      type="button"
+                      class={`btn btn-sm ${stu.status === 'Present' ? 'btn-soft' : 'btn-danger'}`}
+                      onclick={() => {
+                        rollCall = rollCall.map((r, idx) =>
+                          idx === i ? { ...r, status: r.status === 'Present' ? 'Absent' : 'Present' } : r
+                        );
+                      }}
+                    >
+                      {stu.status}
+                    </button>
+                  </div>
+                {/each}
+              </div>
+            {:else}
+              <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap;">
+                <div class="lp-stage-title">
+                  <strong>Term 3 Tuition &amp; Bus Fee</strong>
+                  <small>Base ₹16,000 {siblingDiscount ? '− ₹1,500 sibling concession' : '(standard rate)'}</small>
+                </div>
+                <button
+                  type="button"
+                  class={`chip ${siblingDiscount ? 'active' : ''}`}
+                  disabled={feePaid}
+                  onclick={() => (siblingDiscount = !siblingDiscount)}
+                >
+                  {siblingDiscount ? 'Sibling −₹1,500 ✔' : '+ Sibling −₹1,500'}
+                </button>
+              </div>
+              <div class="lp-preview-list">
+                <div class="lp-preview-row">
+                  <div><span class="lp-row-title">Net Payable (INR)</span><small>{feePaid ? 'Paid via UPI · Ref UTR-849201' : 'UPI QR / Bank Transfer / Cash'}</small></div>
+                  <strong>₹{feeAmount.toLocaleString('en-IN')}</strong>
+                </div>
+                <div class="lp-preview-row">
+                  <div><span class="lp-row-title">Instant Receipt Action</span><small>{feePaid ? 'Receipt ready for parent download' : 'Click to simulate instant UPI payment'}</small></div>
+                  {#if feePaid}
+                    <button type="button" class="btn btn-sm" onclick={() => (feePaid = false)}>Reset Demo</button>
+                  {:else}
+                    <button type="button" class="btn btn-primary btn-sm" onclick={() => (feePaid = true)}>
+                      Pay ₹{feeAmount.toLocaleString('en-IN')} via UPI
+                    </button>
+                  {/if}
+                </div>
+              </div>
+            {/if}
           </div>
         {/key}
 
-        <a href={appHref('/login?demo=1')} class="btn btn-soft" style="width: 100%; justify-content: center;">
-          Open Full Demo with Dummy Data <ArrowRight size={15} />
+        <a href={appHref(`/login?demo=1&role=${previewTargetRole}`)} class="btn btn-soft" style="width: 100%; justify-content: center;">
+          Open Full {previewTargetRole === 'Accountant' ? 'Accounts' : previewTargetRole} Portal <ArrowRight size={15} />
         </a>
       </div>
     </section>
