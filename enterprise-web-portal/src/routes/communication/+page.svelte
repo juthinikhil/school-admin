@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { page } from '$app/state';
   import SchoolShell from '#lib/components/SchoolShell.svelte';
   import Drawer from '#lib/components/Drawer.svelte';
   import { apiFetch, canAccess, showToast, type UserProfile } from '#lib/school.svelte';
@@ -12,6 +13,11 @@
   let channels = $state<Record<string, any>>({});
   let rules = $state<any[]>([]);
   let runningRule = $state('');
+
+  $effect(() => {
+    const t = page.url.searchParams.get('tab');
+    if (t === 'notices' || t === 'messages' || t === 'alerts') tab = t;
+  });
 
   let noticeOpen = $state(false);
   let noticeForm = $state({ title: '', target: 'All', message: '' });

@@ -27,8 +27,10 @@
   } from '@lucide/svelte';
   import {
     ALL_ROLES,
+    INTENT_ACTIONS,
     IS_STATIC_DEMO,
     MODULES,
+    NAV_GROUP_LABELS,
     SUBMENUS,
     apiFetch,
     appHref,
@@ -39,13 +41,19 @@
     getToken,
     inferModuleKey,
     inr,
+    moduleLabel,
     pwaState,
+    refreshTenantBranding,
     setSession,
     showToast,
+    tenantState,
     triggerPwaInstall,
+    type NavGroup,
     type Role,
     type UserProfile
   } from '#lib/school.svelte';
+
+  const GROUP_ORDER: NavGroup[] = ['daily', 'campus', 'office'];
 
   let {
     title,
@@ -68,7 +76,7 @@
   let mobileSearchOpen = $state(false);
   let searchQ = $state('');
   let searchOpen = $state(false);
-  let searchItems = $state<{ title: string; subtitle: string; href: string }[]>([]);
+  let searchItems = $state<{ title: string; subtitle: string; href: string; keywords?: string }[]>([]);
   let notifs = $state<{ id?: number; title: string; sub: string; href: string; isRead?: boolean }[]>([]);
   let unreadCount = $state(0);
   let sseConnected = $state(false);
@@ -90,7 +98,8 @@
     }
 
     let cancelled = false;
-    apiFetch<{ profile: UserProfile }>('/api/auth/me')
+    const ac = new AbortController();
+    apiFetch<{ profile: UserProfile }>('/api/auth/me', { signal: ac.signal })
       .then((me) => {
         if (cancelled) return;
         setSession(tok, me.profile);
@@ -101,8 +110,9 @@
         }
         user = me.profile;
         onUser?.(me.profile);
+        refreshTenantBranding();
         if (me.profile.role === 'Principal') {
-          apiFetch<{ users: UserProfile[] }>('/api/auth/users')
+          apiFetch<{ users: UserProfile[] }>('/api/auth/users', { signal: ac.signal })
             .then((r) => {
               if (!cancelled) dirUsers = r.users || [];
             })
@@ -110,10 +120,12 @@
         }
         loadSpotlightAndAlerts(me.profile);
       })
-      .catch(() => {
-        if (cancelled) return;
-        clearSession();
-        goto(appHref('/login'), { replaceState: true });
+      .catch((err: any) => {
+        if (cancelled || err?.name === 'AbortError') return;
+        if (err?.status === 401 || err?.status === 403 || err?.status === 404) {
+          clearSession();
+          goto(appHref('/login'), { replaceState: true });
+        }
       });
 
     let es: EventSource | null = null;
@@ -141,32 +153,42 @@
 
     return () => {
       cancelled = true;
+      ac.abort();
       es?.close();
     };
   });
 
   async function loadSpotlightAndAlerts(profile: UserProfile) {
-    const mods = MODULES.filter((m) => m.roles.includes(profile.role)).map((m) => ({
-      title: m.label,
-      subtitle: 'Module',
-      href: m.href
+    const intents = INTENT_ACTIONS.filter((a) => a.roles.includes(profile.role)).map((a) => ({
+      title: a.title,
+      subtitle: a.subtitle,
+      href: a.href,
+      keywords: a.keywords
     }));
+    const mods = MODULES.filter((m) => m.roles.includes(profile.role)).map((m) => ({
+      title: moduleLabel(m, profile.role),
+      subtitle: `${NAV_GROUP_LABELS[m.group]} Module`,
+      href: m.href,
+      keywords: moduleLabel(m, profile.role).toLowerCase()
+    }));
+    const itemsList = [...intents, ...mods];
     try {
       const cRes = await apiFetch<{ courses: any[] }>('/api/academic/courses');
-      (cRes.courses || []).forEach((c) => mods.push({ title: c.title, subtitle: c.teacher, href: '/academics' }));
+      (cRes.courses || []).forEach((c) => itemsList.push({ title: c.title, subtitle: c.teacher, href: '/academics', keywords: `${c.id} ${c.title}` }));
       if (['Principal', 'Teacher', 'Staff'].includes(profile.role)) {
         const uRes = await apiFetch<{ users: UserProfile[] }>('/api/auth/users?role=Student');
         (uRes.users || []).forEach((u) => {
           const sid = u.linkedStudentId || u.username;
-          mods.push({
+          itemsList.push({
             title: `${u.fullName} (${sid})`,
-            subtitle: u.grade || 'Student',
-            href: `/student-profile?id=${encodeURIComponent(sid)}`
+            subtitle: u.grade || 'Student Profile',
+            href: `/student-profile?id=${encodeURIComponent(sid)}`,
+            keywords: `${u.fullName} ${sid} ${u.admissionNo || ''}`
           });
         });
       }
     } catch {}
-    searchItems = mods;
+    searchItems = itemsList;
 
     const items: { id?: number; title: string; sub: string; href: string; isRead?: boolean }[] = [];
     try {
@@ -287,11 +309,14 @@
   const matches = $derived(
     searchQ.trim()
       ? searchItems
-          .filter(
-            (i) =>
-              i.title.toLowerCase().includes(searchQ.toLowerCase()) ||
-              i.subtitle.toLowerCase().includes(searchQ.toLowerCase())
-          )
+          .filter((i) => {
+            const q = searchQ.toLowerCase();
+            return (
+              i.title.toLowerCase().includes(q) ||
+              i.subtitle.toLowerCase().includes(q) ||
+              (i.keywords || '').toLowerCase().includes(q)
+            );
+          })
           .slice(0, 8)
       : []
   );
@@ -325,8 +350,8 @@
           <a class="school-brand" href={appHref(getLandingPage(user))}>
             <img src={appHref('/school-icon.svg')} alt="School OS Enterprise Crest" width="34" height="34" style="border-radius: 9px; flex-shrink: 0;" />
             <div>
-              <strong>School OS Enterprise</strong>
-              <small>Telangana Campus · Classes 1–10</small>
+              <strong>{tenantState.value.schoolName || 'School OS Enterprise'}</strong>
+              <small>{tenantState.value.city || 'Hanamkonda'} · {tenantState.value.board || 'Classes 1–10'} · {tenantState.value.academicYear || '2026-27'}</small>
             </div>
           </a>
         </div>
@@ -342,7 +367,7 @@
             }}
             onfocus={() => (searchOpen = true)}
             onblur={() => setTimeout(() => (searchOpen = false), 180)}
-            placeholder="Search class, module, or student..."
+            placeholder="What do you want to do? e.g. 'bonafide', 'UPI', 'absent'..."
           />
           <span class="search-kbd mono">⌘K</span>
           {#if searchOpen && searchQ.trim()}
@@ -504,7 +529,7 @@
       <div class="bar-modules-inner">
         {#each allowedModules as m}
           <a href={resolveHref(m.href)} class={`mod-link ${m.id === modKey ? 'active' : ''}`}>
-            {m.label}
+            {moduleLabel(m, user.role)}
           </a>
         {/each}
       </div>
@@ -525,22 +550,47 @@
         </div>
 
         <div class="mobile-only-section">
-          <div class="sub-group-title">All Workspaces</div>
-          <nav class="sub-nav">
-            {#each allowedModules as m}
-              <a
-                href={resolveHref(m.href)}
-                class={`sub-link ${m.id === modKey ? 'active' : ''}`}
-                onclick={() => (mobileMenu = false)}
-              >
-                {m.label}
-              </a>
-            {/each}
-          </nav>
+          {#each GROUP_ORDER as grp}
+            {@const grpItems = allowedModules.filter((m) => m.group === grp)}
+            {#if grpItems.length}
+              <div class="sub-group-title" style="margin-top: 8px;">{NAV_GROUP_LABELS[grp]}</div>
+              <nav class="sub-nav">
+                {#each grpItems as m}
+                  <a
+                    href={resolveHref(m.href)}
+                    class={`sub-link ${m.id === modKey ? 'active' : ''}`}
+                    onclick={() => (mobileMenu = false)}
+                  >
+                    {moduleLabel(m, user.role)}
+                  </a>
+                {/each}
+              </nav>
+            {/if}
+          {/each}
         </div>
 
+        {#each GROUP_ORDER as grp}
+          {@const grpItems = allowedModules.filter((m) => m.group === grp)}
+          {#if grpItems.length}
+            <div class="desktop-only-ctrl">
+              <div class="sub-group-title">{NAV_GROUP_LABELS[grp]}</div>
+              <nav class="sub-nav">
+                {#each grpItems as m}
+                  <a
+                    href={resolveHref(m.href)}
+                    class={`sub-link ${m.id === modKey ? 'active' : ''}`}
+                    onclick={() => (mobileMenu = false)}
+                  >
+                    {moduleLabel(m, user.role)}
+                  </a>
+                {/each}
+              </nav>
+            </div>
+          {/if}
+        {/each}
+
         <div>
-          <div class="sub-group-title">{eyebrow}</div>
+          <div class="sub-group-title">Inside {eyebrow}</div>
           <nav class="sub-nav">
             {#each subLinks as l}
               <a
@@ -637,7 +687,7 @@
           {:else if m.id === 'comms'}<Bell size={16} />
           {:else}<Sparkles size={16} />
           {/if}
-          <span>{m.label}</span>
+          <span>{moduleLabel(m, user.role)}</span>
         </a>
       {/each}
     </nav>

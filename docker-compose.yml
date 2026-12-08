@@ -260,6 +260,18 @@ services:
       timeout: 3s
       retries: 5
 
+  edge-gateway:
+    image: nginx:alpine
+    restart: unless-stopped
+    ports:
+      - "8088:80"
+    volumes:
+      - ./gateway/nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      - enterprise-web-portal
+      - api-docs-gateway
+      - workflow-orchestration-studio
+
   cloudflare-edge-tunnel:
     image: cloudflare/cloudflared:latest
     profiles: ["named-tunnel"]

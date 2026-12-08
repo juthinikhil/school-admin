@@ -1,8 +1,9 @@
 <script lang="ts">
+  import { page } from '$app/state';
   import SchoolShell from '#lib/components/SchoolShell.svelte';
   import Drawer from '#lib/components/Drawer.svelte';
   import { downloadPdfDocument } from '#lib/pdf-export';
-  import { IS_STATIC_DEMO, apiFetch, canAccess, showToast, type UserProfile } from '#lib/school.svelte';
+  import { IS_STATIC_DEMO, apiFetch, appHref, canAccess, showToast, type UserProfile } from '#lib/school.svelte';
 
   function exportCertificatePdf(c: any) {
     downloadPdfDocument({
@@ -38,12 +39,23 @@
     { key: 'ai', label: 'Study & Teaching Helper', port: 5102, url: '/api/ai/health' }
   ];
 
-  let tab = $state<'holidays' | 'transport' | 'library' | 'certs' | 'health'>('holidays');
+  let tab = $state<'holidays' | 'transport' | 'library' | 'certs' | 'docs' | 'health'>('holidays');
   let holidays = $state<any[]>([]);
   let routes = $state<any[]>([]);
   let books = $state<any[]>([]);
   let certs = $state<any[]>([]);
+  let documents = $state<any[]>([]);
   let health = $state<Record<string, string>>({});
+
+  let docOpen = $state(false);
+  let docForm = $state({ title: '', category: 'Admission Doc', studentId: '', fileName: 'sample-note.txt', mimeType: 'text/plain', contentBase64: '' });
+
+  $effect(() => {
+    const t = page.url.searchParams.get('tab');
+    if (t && ['holidays', 'transport', 'library', 'certs', 'docs', 'health'].includes(t)) {
+      tab = t as any;
+    }
+  });
 
   let holOpen = $state(false);
   let holForm = $state({ holidayDate: '', title: '', category: 'Festival' });
@@ -68,18 +80,20 @@
       certForm.studentName = u.fullName || '';
     }
     try {
-      const [hRes, tRes, lRes, cRes, sRes] = await Promise.all([
+      const [hRes, tRes, lRes, cRes, sRes, dRes] = await Promise.all([
         apiFetch('/api/attendance/holidays'),
         apiFetch('/api/attendance/transport'),
         apiFetch('/api/comms/library').catch(() => ({ books: [] })),
         apiFetch('/api/comms/certificates').catch(() => ({ certificates: [] })),
-        apiFetch('/api/auth/users?role=Student').catch(() => ({ users: [] }))
+        apiFetch('/api/auth/users?role=Student').catch(() => ({ users: [] })),
+        apiFetch('/api/comms/documents').catch(() => ({ documents: [] }))
       ]);
       holidays = hRes.holidays || [];
       routes = tRes.routes || [];
       books = lRes.books || [];
       certs = cRes.certificates || [];
       students = sRes.users || [];
+      documents = dRes.documents || [];
       if (students.length && certForm.studentId === 'STU-901') {
         const s0 = students[0];
         certForm = {
@@ -130,12 +144,14 @@
           <button type="button" class={`tab-btn ${tab === 'transport' ? 'active' : ''}`} onclick={() => (tab = 'transport')}>Bus Routes ({routes.length})</button>
           <button type="button" class={`tab-btn ${tab === 'library' ? 'active' : ''}`} onclick={() => (tab = 'library')}>Library ({books.length})</button>
           <button type="button" class={`tab-btn ${tab === 'certs' ? 'active' : ''}`} onclick={() => (tab = 'certs')}>Certificates ({certs.length})</button>
+          <button type="button" class={`tab-btn ${tab === 'docs' ? 'active' : ''}`} onclick={() => (tab = 'docs')}>Document Vault ({documents.length})</button>
           <button type="button" class={`tab-btn ${tab === 'health' ? 'active' : ''}`} onclick={() => (tab = 'health')}>System Status</button>
         </div>
         <div class="chip-row">
           {#if tab === 'holidays' && isAdmin}<button class="btn btn-primary btn-sm" type="button" onclick={() => (holOpen = true)}>+ Add Holiday</button>{/if}
           {#if tab === 'library' && isAdmin}<button class="btn btn-primary btn-sm" type="button" onclick={() => (bookOpen = true)}>+ Add Book</button>{/if}
           {#if tab === 'certs' && isAdmin}<button class="btn btn-primary btn-sm" type="button" onclick={() => (certOpen = true)}>+ Issue Certificate</button>{/if}
+          {#if tab === 'docs'}<button class="btn btn-primary btn-sm" type="button" onclick={() => (docOpen = true)}>+ Upload Document</button>{/if}
           {#if tab === 'health'}<button class="btn btn-soft btn-sm" type="button" onclick={checkMatrix}>↻ Check Status</button>{/if}
         </div>
       </div>
@@ -281,6 +297,48 @@
             <p><small>No Bonafide or Transfer Certificates issued.</small></p>
           {/if}
         </div>
+      {:else if tab === 'docs'}
+        <div class="list">
+          {#if documents.length}
+            {#each documents as doc}
+              <div class="list-item">
+                <div>
+                  <strong>{doc.title}</strong> · <span class="badge info">{doc.category}</span>
+                  <small>{doc.fileName} · {Math.max(1, Math.round((doc.sizeBytes || 0) / 1024))} KB {doc.studentId ? `· Student ${doc.studentId}` : ''} · By {doc.uploadedBy || 'Office'}</small>
+                </div>
+                <div class="chip-row">
+                  <a
+                    class="btn btn-soft btn-sm"
+                    href={IS_STATIC_DEMO ? '#' : appHref(`/api/comms/documents/${doc.id}/download`)}
+                    onclick={(e) => {
+                      if (IS_STATIC_DEMO) {
+                        e.preventDefault();
+                        showToast(`Demo preview: ${doc.fileName}`);
+                      }
+                    }}
+                  >
+                    Download ↓
+                  </a>
+                  {#if isAdmin}
+                    <button
+                      class="btn btn-danger btn-sm"
+                      type="button"
+                      onclick={async () => {
+                        await apiFetch(`/api/comms/documents/${doc.id}`, { method: 'DELETE' });
+                        showToast('Document deleted');
+                        loadAll(user);
+                      }}
+                    >
+                      ✕
+                    </button>
+                  {/if}
+                </div>
+              </div>
+            {/each}
+          {:else}
+            <p><small>No files in the campus document vault yet. Upload admission docs, circulars, or homework PDFs (&lt; 2 MB).</small></p>
+          {/if}
+        </div>
       {:else}
         <div>
           <div class="chip-row" style="margin-bottom: 14px;">
@@ -388,6 +446,57 @@
         <label class="field">Certificate Type<select bind:value={certForm.certType}><option value="Bonafide">Bonafide Certificate</option><option value="Admission">Admission Certificate</option><option value="TC">Transfer Certificate (TC)</option></select></label>
         <label class="field">Details / Purpose<input required bind:value={certForm.details} /></label>
         <button class="btn btn-primary" type="submit">Issue Official Certificate</button>
+      </form>
+    </Drawer>
+
+    <Drawer open={docOpen} title="Upload to Document Vault" onClose={() => (docOpen = false)}>
+      <form
+        class="list"
+        onsubmit={async (e) => {
+          e.preventDefault();
+          try {
+            const payload = docForm.contentBase64
+              ? docForm
+              : { ...docForm, contentBase64: btoa(`School OS Document: ${docForm.title}\nGenerated on ${new Date().toISOString()}`) };
+            await apiFetch('/api/comms/documents', { method: 'POST', body: JSON.stringify(payload) });
+            docOpen = false;
+            docForm = { title: '', category: 'Admission Doc', studentId: '', fileName: 'sample-note.txt', mimeType: 'text/plain', contentBase64: '' };
+            showToast('Document uploaded to vault');
+            loadAll(user);
+          } catch (err: any) {
+            showToast(err.message, true);
+          }
+        }}
+      >
+        <label class="field">Document Title<input required bind:value={docForm.title} placeholder="e.g. Aarav Birth Certificate / Term 3 Circular" /></label>
+        <div class="form-row">
+          <label class="field">
+            Category
+            <select bind:value={docForm.category}>
+              <option>Admission Doc</option>
+              <option>Circular / Notice</option>
+              <option>Homework PDF</option>
+              <option>Transfer Certificate Scan</option>
+            </select>
+          </label>
+          <label class="field">Student ID (optional)<input bind:value={docForm.studentId} placeholder="STU-901" /></label>
+        </div>
+        <label class="field">
+          Choose File (&lt; 2 MB)
+          <input
+            type="file"
+            onchange={(e) => {
+              const f = (e.target as HTMLInputElement).files?.[0];
+              if (!f) return;
+              const reader = new FileReader();
+              reader.onload = () => {
+                docForm = { ...docForm, fileName: f.name, mimeType: f.type || 'application/octet-stream', contentBase64: String(reader.result || '') };
+              };
+              reader.readAsDataURL(f);
+            }}
+          />
+        </label>
+        <button class="btn btn-primary" type="submit">Upload Document</button>
       </form>
     </Drawer>
   {/snippet}

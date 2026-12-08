@@ -28,7 +28,9 @@ const USER_SELECT = `
   section, blood_group AS "bloodGroup", guardian_phone AS "guardianPhone",
   medical_notes AS "medicalNotes", qualification, homeroom_class AS "homeroomClass",
   weekly_hours AS "weeklyHours", office_hours AS "officeHours",
-  COALESCE(campus_id, 'main-campus') AS "campusId", created_at AS "createdAt"
+  COALESCE(campus_id, 'main-campus') AS "campusId",
+  COALESCE(tenant_id, 'TS-WARANGAL-01') AS "tenantId",
+  created_at AS "createdAt"
 `;
 
 async function initDb(retries = 10) {
@@ -56,6 +58,39 @@ async function initDb(retries = 10) {
         ALTER TABLE users ADD COLUMN IF NOT EXISTS weekly_hours INT DEFAULT 18;
         ALTER TABLE users ADD COLUMN IF NOT EXISTS office_hours TEXT;
         ALTER TABLE users ADD COLUMN IF NOT EXISTS campus_id TEXT DEFAULT 'main-campus';
+        ALTER TABLE users ADD COLUMN IF NOT EXISTS tenant_id TEXT DEFAULT 'TS-WARANGAL-01';
+
+        CREATE TABLE IF NOT EXISTS tenants (
+          id TEXT PRIMARY KEY,
+          school_name TEXT NOT NULL,
+          board TEXT DEFAULT 'Telangana SSC / CBSE',
+          udise_code TEXT DEFAULT '36090100101',
+          city TEXT DEFAULT 'Hanamkonda',
+          state TEXT DEFAULT 'Telangana',
+          phone TEXT DEFAULT '+91-870-2450100',
+          fee_prefix TEXT DEFAULT 'RCPT',
+          academic_year TEXT DEFAULT '2026-27',
+          accent_color TEXT DEFAULT '#1e3a8a',
+          setup_completed BOOLEAN DEFAULT FALSE,
+          active BOOLEAN DEFAULT TRUE,
+          created_at TIMESTAMPTZ DEFAULT NOW()
+        );
+
+        INSERT INTO tenants (id, school_name, board, udise_code, city, state, phone, fee_prefix, academic_year, accent_color, setup_completed)
+        VALUES
+          ('TS-WARANGAL-01', 'Telangana State Model High School', 'Telangana SSC / CBSE', '36090100101', 'Hanamkonda', 'Telangana', '+91-870-2450100', 'RCPT', '2026-27', '#1e3a8a', TRUE),
+          ('TS-HYD-02', 'Deccan Valley High School', 'CBSE (Classes 1-10)', '36220400219', 'Madhapur, Hyderabad', 'Telangana', '+91-40-23114400', 'DVHS', '2026-27', '#0f766e', FALSE)
+        ON CONFLICT (id) DO NOTHING;
+
+        CREATE TABLE IF NOT EXISTS otp_challenges (
+          id SERIAL PRIMARY KEY,
+          username TEXT NOT NULL,
+          phone TEXT NOT NULL,
+          code TEXT NOT NULL,
+          verified BOOLEAN DEFAULT FALSE,
+          expires_at TIMESTAMPTZ NOT NULL,
+          created_at TIMESTAMPTZ DEFAULT NOW()
+        );
 
         CREATE TABLE IF NOT EXISTS auth_audit_logs (
           id SERIAL PRIMARY KEY,
@@ -136,6 +171,7 @@ async function attachChildrenAndSignToken(profile) {
       fullName: enriched.fullName,
       role: enriched.role,
       campusId: enriched.campusId || 'main-campus',
+      tenantId: enriched.tenantId || 'TS-WARANGAL-01',
       linkedStudentId: enriched.linkedStudentId,
       linkedStudentIds: enriched.linkedStudentIds
     },
@@ -159,7 +195,7 @@ app.post('/register', async (req, res) => {
     const {
       username, password, role, fullName, email, grade, linkedStudentId,
       admissionNo, section, bloodGroup, guardianPhone, medicalNotes,
-      qualification, homeroomClass, weeklyHours, officeHours, campusId
+      qualification, homeroomClass, weeklyHours, officeHours, campusId, tenantId
     } = req.body || {};
     if (!username || typeof username !== 'string' || username.trim().length < 2) {
       return res.status(400).json({ error: 'Valid username is required' });
@@ -176,14 +212,15 @@ app.post('/register', async (req, res) => {
     const displayName = (fullName && fullName.trim()) || cleanUsername;
 
     const result = await pool.query(
-      `INSERT INTO users (username, password_hash, full_name, role, email, grade, linked_student_id, admission_no, section, blood_group, guardian_phone, medical_notes, qualification, homeroom_class, weekly_hours, office_hours, campus_id)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)
+      `INSERT INTO users (username, password_hash, full_name, role, email, grade, linked_student_id, admission_no, section, blood_group, guardian_phone, medical_notes, qualification, homeroom_class, weekly_hours, office_hours, campus_id, tenant_id)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)
        RETURNING ${USER_SELECT}`,
       [
         cleanUsername, passwordHash, displayName, role, email || null, grade || null, linkedStudentId || null,
         admissionNo || null, section || null, bloodGroup || null, guardianPhone || null, medicalNotes || null,
         qualification || null, homeroomClass || null, weeklyHours ? Number(weeklyHours) : 18, officeHours || null,
-        (campusId && String(campusId).trim()) || 'main-campus'
+        (campusId && String(campusId).trim()) || 'main-campus',
+        (tenantId && String(tenantId).trim()) || String(req.headers['x-tenant-id'] || 'TS-WARANGAL-01').trim()
       ]
     );
 
@@ -282,9 +319,14 @@ app.post('/parent-links', requirePrincipal, async (req, res) => {
 
 app.get('/users', async (req, res) => {
   try {
-    const { role, q, studentId } = req.query;
+    const { role, q, studentId, tenantId } = req.query;
     const clauses = [];
     const params = [];
+    const activeTenant = tenantId || req.headers['x-tenant-id'];
+    if (activeTenant && String(activeTenant).trim()) {
+      params.push(String(activeTenant).trim());
+      clauses.push(`COALESCE(tenant_id, 'TS-WARANGAL-01') = $${params.length}`);
+    }
     if (role && VALID_ROLES.includes(role)) {
       params.push(role);
       clauses.push(`role = $${params.length}`);
@@ -505,6 +547,172 @@ app.get('/audit', requirePrincipal, async (req, res) => {
     res.json({ logs: result.rows });
   } catch (err) {
     res.status(500).json({ error: 'Failed to fetch auth audit logs', details: err.message });
+  }
+});
+
+// Multi-Tenant School Management & Onboarding Configuration
+const TENANT_SELECT = `id, school_name AS "schoolName", board, udise_code AS "udiseCode", city, state, phone, fee_prefix AS "feePrefix", academic_year AS "academicYear", accent_color AS "accentColor", setup_completed AS "setupCompleted", active, created_at AS "createdAt"`;
+
+app.get('/tenants/current', async (req, res) => {
+  try {
+    const headerTenant = req.headers['x-tenant-id'];
+    let tid = headerTenant ? String(headerTenant).trim() : 'TS-WARANGAL-01';
+    const token = extractToken(req);
+    if (!headerTenant && token) {
+      try {
+        const dec = jwt.verify(token, JWT_SECRET);
+        if (dec.tenantId) tid = dec.tenantId;
+      } catch {}
+    }
+    const r = await pool.query(`SELECT ${TENANT_SELECT} FROM tenants WHERE id = $1`, [tid]);
+    if (r.rows.length === 0) {
+      const fallback = await pool.query(`SELECT ${TENANT_SELECT} FROM tenants ORDER BY created_at ASC LIMIT 1`);
+      return res.json({ tenant: fallback.rows[0] || null });
+    }
+    res.json({ tenant: r.rows[0] });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to load active school configuration', details: err.message });
+  }
+});
+
+app.get('/tenants', requirePrincipal, async (req, res) => {
+  try {
+    const r = await pool.query(`SELECT ${TENANT_SELECT} FROM tenants ORDER BY created_at ASC`);
+    res.json({ tenants: r.rows, activeTenantId: req.user.tenantId || 'TS-WARANGAL-01' });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to load tenants', details: err.message });
+  }
+});
+
+app.put('/tenants/current', requirePrincipal, async (req, res) => {
+  try {
+    const tid = String(req.headers['x-tenant-id'] || req.user.tenantId || 'TS-WARANGAL-01').trim();
+    const { schoolName, board, udiseCode, city, state, phone, feePrefix, academicYear, accentColor, setupCompleted } = req.body || {};
+    const r = await pool.query(
+      `UPDATE tenants
+       SET school_name = COALESCE($1, school_name),
+           board = COALESCE($2, board),
+           udise_code = COALESCE($3, udise_code),
+           city = COALESCE($4, city),
+           state = COALESCE($5, state),
+           phone = COALESCE($6, phone),
+           fee_prefix = COALESCE($7, fee_prefix),
+           academic_year = COALESCE($8, academic_year),
+           accent_color = COALESCE($9, accent_color),
+           setup_completed = COALESCE($10, setup_completed)
+       WHERE id = $11
+       RETURNING ${TENANT_SELECT}`,
+      [
+        schoolName || null, board || null, udiseCode || null, city || null,
+        state || null, phone || null, feePrefix || null, academicYear || null,
+        accentColor || null, typeof setupCompleted === 'boolean' ? setupCompleted : null,
+        tid
+      ]
+    );
+    if (r.rows.length === 0) return res.status(404).json({ error: 'Tenant school not found' });
+    await pool.query('INSERT INTO auth_audit_logs (username, role, action) VALUES ($1, $2, $3)', [req.user.username, req.user.role, `UPDATE_TENANT_${tid}`]);
+    res.json({ tenant: r.rows[0] });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to update school configuration', details: err.message });
+  }
+});
+
+app.post('/tenants', requirePrincipal, async (req, res) => {
+  try {
+    const { id, schoolName, board, udiseCode, city, academicYear, feePrefix } = req.body || {};
+    if (!id || !schoolName) return res.status(400).json({ error: 'Tenant id and schoolName are required' });
+    const cleanId = String(id).trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '-');
+    const r = await pool.query(
+      `INSERT INTO tenants (id, school_name, board, udise_code, city, academic_year, fee_prefix, setup_completed)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, FALSE)
+       RETURNING ${TENANT_SELECT}`,
+      [cleanId, schoolName.trim(), board || 'Telangana SSC / CBSE', udiseCode || '36090100999', city || 'Hyderabad', academicYear || '2026-27', feePrefix || 'RCPT']
+    );
+    const defaultPass = await bcrypt.hash('password123', 10);
+    const adminUsername = `principal.${cleanId.toLowerCase().replace(/[^a-z0-9]/g, '')}`;
+    await pool.query(
+      `INSERT INTO users (username, password_hash, full_name, role, email, grade, guardian_phone, campus_id, tenant_id)
+       VALUES ($1, $2, $3, 'Principal', $4, 'Administration', '+91-98400-00001', 'main-campus', $5)
+       ON CONFLICT (username) DO NOTHING`,
+      [adminUsername, defaultPass, `Principal (${schoolName.trim()})`, `principal@${cleanId.toLowerCase()}.edu`, cleanId]
+    );
+    res.status(201).json({ tenant: r.rows[0], seededPrincipalUsername: adminUsername });
+  } catch (err) {
+    if (err.code === '23505') return res.status(409).json({ error: 'Tenant ID already exists' });
+    res.status(500).json({ error: 'Failed to create school tenant', details: err.message });
+  }
+});
+
+app.post('/tenants/preset-setup', requirePrincipal, async (req, res) => {
+  try {
+    const tid = String(req.headers['x-tenant-id'] || req.user.tenantId || 'TS-WARANGAL-01').trim();
+    const { board = 'Telangana SSC / CBSE', academicYear = '2026-27' } = req.body || {};
+    const r = await pool.query(
+      `UPDATE tenants SET board = $1, academic_year = $2, setup_completed = TRUE WHERE id = $3 RETURNING ${TENANT_SELECT}`,
+      [board, academicYear, tid]
+    );
+    await pool.query('INSERT INTO auth_audit_logs (username, role, action) VALUES ($1, $2, $3)', [req.user.username, req.user.role, `ONBOARD_PRESET_${tid}`]);
+    res.json({ tenant: r.rows[0], gradesConfigured: ['Class 1', 'Class 2', 'Class 3', 'Class 4', 'Class 5', 'Class 6', 'Class 7', 'Class 8', 'Class 9', 'Class 10'] });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to apply preset setup', details: err.message });
+  }
+});
+
+// Mobile Phone + OTP Login (Parent & Staff zero-username login)
+function normalizePhoneTail(raw) {
+  const digits = String(raw || '').replace(/\D/g, '');
+  return digits.length >= 10 ? digits.slice(-10) : digits;
+}
+
+app.post('/otp/request', loginLimiter, async (req, res) => {
+  try {
+    const tail = normalizePhoneTail(req.body?.phone);
+    if (tail.length < 8) return res.status(400).json({ error: 'Enter a valid mobile phone number' });
+    const uRes = await pool.query(
+      `SELECT ${USER_SELECT} FROM users WHERE RIGHT(REGEXP_REPLACE(COALESCE(guardian_phone, ''), '[^0-9]', '', 'g'), 10) = $1 ORDER BY CASE WHEN role = 'Parent' THEN 0 ELSE 1 END, id ASC LIMIT 1`,
+      [tail]
+    );
+    if (uRes.rows.length === 0) return res.status(404).json({ error: 'No school account linked to this mobile number' });
+    const user = uRes.rows[0];
+    const code = String(Math.floor(100000 + Math.random() * 900000));
+    await pool.query(
+      `INSERT INTO otp_challenges (username, phone, code, expires_at) VALUES ($1, $2, $3, NOW() + INTERVAL '5 minutes')`,
+      [user.username, tail, code]
+    );
+    res.json({
+      sent: true,
+      maskedPhone: `******${tail.slice(-4)}`,
+      accountName: user.fullName,
+      role: user.role,
+      expiresInSec: 300,
+      ...(ENABLE_DEMO_MODE ? { demoOtp: code } : {})
+    });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to request OTP', details: err.message });
+  }
+});
+
+app.post('/otp/verify', loginLimiter, async (req, res) => {
+  try {
+    const tail = normalizePhoneTail(req.body?.phone);
+    const code = String(req.body?.code || '').trim();
+    if (!tail || !code) return res.status(400).json({ error: 'Phone number and 6-digit OTP code required' });
+    const cRes = await pool.query(
+      `SELECT id, username FROM otp_challenges
+       WHERE phone = $1 AND code = $2 AND verified = FALSE AND expires_at > NOW()
+       ORDER BY id DESC LIMIT 1`,
+      [tail, code]
+    );
+    if (cRes.rows.length === 0) return res.status(401).json({ error: 'Invalid or expired OTP code' });
+    await pool.query('UPDATE otp_challenges SET verified = TRUE WHERE id = $1', [cRes.rows[0].id]);
+    const uRes = await pool.query(`SELECT ${USER_SELECT} FROM users WHERE username = $1`, [cRes.rows[0].username]);
+    if (uRes.rows.length === 0) return res.status(404).json({ error: 'User not found' });
+    const prof = uRes.rows[0];
+    await pool.query('INSERT INTO auth_audit_logs (username, role, action) VALUES ($1, $2, $3)', [prof.username, prof.role, 'OTP_LOGIN']);
+    const signed = await attachChildrenAndSignToken(prof);
+    res.json({ token: signed.token, user: prof.username, role: prof.role, profile: signed.profile });
+  } catch (err) {
+    res.status(500).json({ error: 'OTP verification failed', details: err.message });
   }
 });
 

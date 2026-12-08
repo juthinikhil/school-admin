@@ -22,7 +22,7 @@ function applyCors(app, rawOrigins = process.env.CORS_ORIGIN || '*') {
       res.header('Vary', 'Origin');
     }
     res.header('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
-    res.header('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Webhook-Signature');
+    res.header('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Webhook-Signature, X-Tenant-Id');
     if (req.method === 'OPTIONS') return res.sendStatus(204);
     next();
   });
@@ -117,8 +117,17 @@ function createAuthHelpers(jwt, jwtSecret) {
   return { extractUser, requireRole, resolveStudentScope };
 }
 
+function resolveTenantId(req) {
+  const fromJwt = req?.user?.tenantId;
+  const fromHeader = req?.headers?.['x-tenant-id'];
+  const fromQuery = req?.query?.tenantId;
+  const val = fromJwt || fromHeader || fromQuery || 'TS-WARANGAL-01';
+  return String(val).trim() || 'TS-WARANGAL-01';
+}
+
 module.exports = {
   applyCors,
   createRateLimiter,
-  createAuthHelpers
+  createAuthHelpers,
+  resolveTenantId
 };

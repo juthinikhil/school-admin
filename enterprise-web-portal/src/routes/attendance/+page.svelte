@@ -6,6 +6,11 @@
 
   let currentUser = $state<UserProfile | null>(null);
   let tab = $state<'bulk' | 'roll' | 'leaves'>('roll');
+
+  $effect(() => {
+    const t = page.url.searchParams.get('tab');
+    if (t === 'bulk' || t === 'roll' || t === 'leaves') tab = t;
+  });
   let classes = $state<any[]>([]);
   let classId = $state('');
   let students = $state<UserProfile[]>([]);

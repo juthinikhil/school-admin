@@ -116,7 +116,11 @@ INV_ID=$(echo "$INV_RESP" | node -e "try{const d=JSON.parse(require('fs').readFi
 assert_http "Staff POST /invoices 403" "http://localhost:4103/invoices" "403" "POST" '{"studentName":"Test","amount":100}' "$STAFF_TOKEN"
 assert_http "PUT /invoices/:id (Acct)" "http://localhost:4103/invoices/${INV_ID}" "200" "PUT" '{"amount":13000,"status":"Pending"}' "$ACCOUNTANT_TOKEN"
 assert_http "PATCH /invoices (UPI)"   "http://localhost:4103/invoices/${INV_ID}" "200" "PATCH" '{"status":"Paid","paymentMode":"UPI","paymentRef":"UTR-TEST01"}' "$ACCOUNTANT_TOKEN"
-assert_http "DELETE /invoices/:id"    "http://localhost:4103/invoices/${INV_ID}" "200" "DELETE" "" "$PRINCIPAL_TOKEN"
+assert_http "Immutable Paid Inv 409"  "http://localhost:4103/invoices/${INV_ID}" "409" "DELETE" "" "$PRINCIPAL_TOKEN"
+assert_http "POST /invoices/credit-n" "http://localhost:4103/invoices/${INV_ID}/credit-note" "201" "POST" '{"reason":"Verification reversal"}' "$ACCOUNTANT_TOKEN"
+assert_http "GET /exports/tally.csv"  "http://localhost:4103/exports/tally.csv" "200" "GET" "" "$ACCOUNTANT_TOKEN"
+PEND_INV_ID=$(curl -s -X POST http://localhost:4103/invoices -H "Authorization: Bearer $ACCOUNTANT_TOKEN" -H "Content-Type: application/json" -d '{"studentId":"STU-802","studentName":"Diya Reddy","term":"Temp Draft","amount":500}' | node -e "try{const d=JSON.parse(require('fs').readFileSync(0,'utf8'));console.log(d.id||'')}catch{}" 2>/dev/null || true)
+assert_http "DELETE Pending Inv 200"  "http://localhost:4103/invoices/${PEND_INV_ID}" "200" "DELETE" "" "$PRINCIPAL_TOKEN"
 assert_http "GET /fee-structures"     "http://localhost:4103/fee-structures" "200"
 assert_http "Row Scope: Other Inv"    "http://localhost:4103/invoices?studentId=STU-802" "403" "GET" "" "$STUDENT_TOKEN"
 
@@ -197,6 +201,21 @@ assert_http "SvelteKit /api/hr"       "http://localhost:3300/api/hr/health" "200
 assert_http "SvelteKit /api/admit"    "http://localhost:3300/api/admissions/health" "200"
 assert_http "SvelteKit /api/notify"   "http://localhost:3300/api/notify/health" "200"
 assert_http "Swagger UI"              "http://localhost:8181" "200"
+assert_http "Edge Gateway (:8088)"    "http://localhost:8088/" "200"
+assert_http "GET /tenants/current"    "http://localhost:4100/tenants/current" "200"
+assert_http "GET /tenants (Principal)" "http://localhost:4100/tenants" "200" "GET" "" "$PRINCIPAL_TOKEN"
+OTP_REQ=$(curl -s -X POST http://localhost:4100/otp/request -H "Content-Type: application/json" -d '{"phone":"+91-98490-20001"}')
+OTP_CODE=$(echo "$OTP_REQ" | node -e "try{const d=JSON.parse(require('fs').readFileSync(0,'utf8'));console.log(d.demoOtp||'')}catch{}" 2>/dev/null || true)
+if [ -n "$OTP_CODE" ]; then
+  assert_http "POST /otp/verify (Parent)" "http://localhost:4100/otp/verify" "200" "POST" "{\"phone\":\"+91-98490-20001\",\"code\":\"${OTP_CODE}\"}"
+fi
+DOC_RESP=$(curl -s -X POST http://localhost:4104/documents -H "Authorization: Bearer $STAFF_TOKEN" -H "Content-Type: application/json" -d '{"title":"Verify Test Circular","category":"Circular / Notice","studentId":"","fileName":"test.txt","mimeType":"text/plain","contentBase64":"U2Nob29sIE9TIFRlc3Q="}')
+DOC_ID=$(echo "$DOC_RESP" | node -e "try{const d=JSON.parse(require('fs').readFileSync(0,'utf8'));console.log(d.id||'')}catch{}" 2>/dev/null || true)
+if [ -n "$DOC_ID" ]; then
+  assert_http "GET /comms/documents"     "http://localhost:4104/documents" "200"
+  assert_http "GET /comms/docs/:id/dl"   "http://localhost:4104/documents/${DOC_ID}/download" "200"
+  assert_http "DELETE /comms/docs/:id"   "http://localhost:4104/documents/${DOC_ID}" "200" "DELETE" "" "$STAFF_TOKEN"
+fi
 assert_http "Workflow Studio UI"      "http://localhost:8282" "200"
 assert_http "Workflow Studio /api"    "http://localhost:8282/api/auth/health" "200"
 assert_http "Workflow Studio /api/hr" "http://localhost:8282/api/hr/health" "200"

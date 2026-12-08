@@ -1,16 +1,26 @@
 <script lang="ts">
+  import { page } from '$app/state';
   import SchoolShell from '#lib/components/SchoolShell.svelte';
   import Drawer from '#lib/components/Drawer.svelte';
   import QrSvg from '#lib/components/QrSvg.svelte';
   import { downloadPdfDocument } from '#lib/pdf-export';
-  import { apiFetch, canAccess, getChildIds, inr, showToast, type UserProfile } from '#lib/school.svelte';
+  import { IS_STATIC_DEMO, apiFetch, canAccess, getChildIds, getToken, inr, showToast, type UserProfile } from '#lib/school.svelte';
 
-  let tab = $state<'ledger' | 'struct'>('ledger');
+  let tab = $state<'ledger' | 'struct' | 'credit'>('ledger');
   let statusFilter = $state('');
   let invoices = $state<any[]>([]);
+  let creditNotes = $state<any[]>([]);
   let summary = $state({ totalAmount: 0, paidAmount: 0, pendingAmount: 0 });
   let structures = $state<any[]>([]);
   let students = $state<UserProfile[]>([]);
+
+  let cnTarget = $state<any>(null);
+  let cnReason = $state('Fee concession / billing correction');
+
+  $effect(() => {
+    const t = page.url.searchParams.get('tab');
+    if (t === 'ledger' || t === 'struct' || t === 'credit') tab = t;
+  });
 
   let invOpen = $state(false);
   let invForm = $state<Record<string, any>>({ _editing: '', studentId: '', term: 'Term 3 Tuition', amount: 14500, status: 'Pending', paymentMode: '', paymentRef: '' });
@@ -114,18 +124,61 @@
     await loadAll();
   }
 
+  async function exportTallyCsv() {
+    try {
+      let csv = '';
+      if (IS_STATIC_DEMO) {
+        const header = 'VoucherDate,ReceiptNo,StudentID,StudentName,LedgerGroup,FeeTerm,PaymentMode,ReferenceUTR,AmountINR,Status';
+        const esc = (v: any) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+        const rows = invoices.map((i) => [
+          (i.paidAt || i.createdAt || new Date().toISOString()).slice(0, 10),
+          i.id,
+          i.studentId,
+          i.studentName,
+          'School Tuition & Fees (Direct Income)',
+          i.term,
+          i.paymentMode || 'Receivable',
+          i.paymentRef || '',
+          i.amount,
+          i.status
+        ].map(esc).join(','));
+        csv = [header, ...rows].join('\n');
+      } else {
+        const res = await fetch('/api/billing/exports/tally.csv', {
+          headers: { Authorization: `Bearer ${getToken()}` }
+        });
+        if (!res.ok) throw new Error('Could not export Tally CSV');
+        csv = await res.text();
+      }
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'tally-school-fee-ledger.csv';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      showToast('Downloaded Tally Accounting CSV');
+    } catch (err: any) {
+      showToast(err.message, true);
+    }
+  }
+
   async function loadAll() {
     try {
       const q = statusFilter ? `?status=${encodeURIComponent(statusFilter)}` : '';
-      const [res, sRes, fsRes] = await Promise.all([
+      const [res, sRes, fsRes, cnRes] = await Promise.all([
         apiFetch(`/api/billing/invoices${q}`),
         apiFetch('/api/auth/users?role=Student'),
-        apiFetch('/api/billing/fee-structures')
+        apiFetch('/api/billing/fee-structures'),
+        apiFetch('/api/billing/credit-notes').catch(() => ({ creditNotes: [] }))
       ]);
       invoices = res.invoices || [];
       summary = res.summary || { totalAmount: 0, paidAmount: 0, pendingAmount: 0 };
       students = sRes.users || [];
       structures = fsRes.structures || [];
+      creditNotes = cnRes.creditNotes || [];
       if (!invForm.studentId) invForm.studentId = sRes.users?.[0]?.linkedStudentId || '';
       pageNum = 1;
     } catch (err: any) {
@@ -170,9 +223,13 @@
         <div class="tabs" style="margin-bottom: 0; border-bottom: none; width: auto;">
           <button type="button" class={`tab-btn ${tab === 'ledger' ? 'active' : ''}`} onclick={() => (tab = 'ledger')}>Fee Ledger &amp; Receipts</button>
           <button type="button" class={`tab-btn ${tab === 'struct' ? 'active' : ''}`} onclick={() => (tab = 'struct')}>Class Fee Structure (₹)</button>
+          <button type="button" class={`tab-btn ${tab === 'credit' ? 'active' : ''}`} onclick={() => (tab = 'credit')}>Credit Notes ({creditNotes.length})</button>
         </div>
         <div class="chip-row no-print">
           <button class="btn btn-sm" onclick={downloadStatementPdf} type="button">Statement PDF ↓</button>
+          {#if isFinanceAdmin}
+            <button class="btn btn-sm" onclick={exportTallyCsv} type="button">Tally CSV ↓</button>
+          {/if}
           <button class="btn btn-sm" onclick={() => window.print()} type="button">Print</button>
           {#if isFinanceAdmin}
             <button
@@ -245,8 +302,12 @@
                     {/if}
                     <button class="btn btn-soft btn-sm" type="button" onclick={() => downloadReceiptPdf(inv)}>PDF ↓</button>
                     {#if isFinanceAdmin}
-                      <button class="btn btn-sm" type="button" onclick={() => { invForm = { ...inv, _editing: inv.id }; invOpen = true; }}>Edit</button>
-                      <button class="btn btn-danger btn-sm" type="button" onclick={async () => { try { await apiFetch(`/api/billing/invoices/${encodeURIComponent(inv.id)}`, { method: 'DELETE' }); showToast('Deleted'); loadAll(); } catch (err: any) { showToast(err.message, true); } }}>Delete</button>
+                      {#if inv.status === 'Paid'}
+                        <button class="btn btn-sm" type="button" onclick={() => { cnTarget = inv; cnReason = 'Fee concession / billing correction'; }}>Credit Note</button>
+                      {:else if inv.status !== 'Cancelled'}
+                        <button class="btn btn-sm" type="button" onclick={() => { invForm = { ...inv, _editing: inv.id }; invOpen = true; }}>Edit</button>
+                        <button class="btn btn-danger btn-sm" type="button" onclick={async () => { try { await apiFetch(`/api/billing/invoices/${encodeURIComponent(inv.id)}`, { method: 'DELETE' }); showToast('Deleted'); loadAll(); } catch (err: any) { showToast(err.message, true); } }}>Delete</button>
+                      {/if}
                     {:else}
                       <button class="btn btn-sm" type="button" onclick={() => window.print()}>Print</button>
                     {/if}
@@ -264,7 +325,7 @@
             <button class="btn btn-sm" type="button" disabled={pageNum >= totalPages} onclick={() => (pageNum += 1)}>Next →</button>
           </div>
         </div>
-      {:else}
+      {:else if tab === 'struct'}
         <div class="table-wrap">
           <table>
             <thead><tr><th>Class Band</th><th>Tuition (₹)</th><th>Transport (₹)</th><th>Exam Fee (₹)</th><th>Lab Fee (₹)</th><th>Total Term Fee (₹)</th></tr></thead>
@@ -281,6 +342,22 @@
               {/each}
             </tbody>
           </table>
+        </div>
+      {:else}
+        <div class="list">
+          {#if creditNotes.length}
+            {#each creditNotes as cn}
+              <div class="list-item">
+                <div>
+                  <strong>{cn.id}</strong> (Reverses <code>{cn.invoiceId}</code>) — {cn.studentName}
+                  <small>Reason: {cn.reason} · Issued by {cn.issuedBy}</small>
+                </div>
+                <span class="badge warn">{inr(cn.amount)} Reversed</span>
+              </div>
+            {/each}
+          {:else}
+            <p><small>No credit notes issued. Paid receipts are immutable for audit compliance—use Credit Note when issuing a reversal.</small></p>
+          {/if}
         </div>
       {/if}
         </div>
@@ -403,6 +480,35 @@
         </label>
         <button class="btn btn-primary" type="submit">Import Fee Bands</button>
       </form>
+    </Drawer>
+
+    <Drawer open={Boolean(cnTarget)} title="Issue Audit Credit Note" onClose={() => (cnTarget = null)}>
+      {#if cnTarget}
+        <form
+          class="list"
+          onsubmit={async (e) => {
+            e.preventDefault();
+            try {
+              const res = await apiFetch(`/api/billing/invoices/${encodeURIComponent(cnTarget.id)}/credit-note`, {
+                method: 'POST',
+                body: JSON.stringify({ reason: cnReason })
+              });
+              cnTarget = null;
+              showToast(`Issued Credit Note ${res.creditNote?.id || ''}`);
+              await loadAll();
+            } catch (err: any) {
+              showToast(err.message, true);
+            }
+          }}
+        >
+          <div class="role-info-banner">
+            <strong>Reversing Paid Receipt {cnTarget.id} ({inr(cnTarget.amount)})</strong>
+            <small>Paid receipts cannot be deleted for CA/GST audit integrity. Issuing a Credit Note marks the receipt Cancelled cleanly.</small>
+          </div>
+          <label class="field">Audit Reason<input required bind:value={cnReason} /></label>
+          <button class="btn btn-danger" type="submit">Issue Credit Note &amp; Cancel Receipt</button>
+        </form>
+      {/if}
     </Drawer>
   {/snippet}
 </SchoolShell>

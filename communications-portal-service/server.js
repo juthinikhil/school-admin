@@ -18,7 +18,7 @@ const { requireRole, resolveStudentScope } = createAuthHelpers(jwt, JWT_SECRET);
 applyCors(app);
 app.use(createRateLimiter({ windowMs: 60_000, max: Number(process.env.RATE_LIMIT_MAX || 400) }));
 
-app.use(express.json());
+app.use(express.json({ limit: '4mb' }));
 
 async function initDb(retries = 10) {
   while (retries > 0) {
@@ -78,6 +78,18 @@ async function initDb(retries = 10) {
           details TEXT DEFAULT '',
           status TEXT DEFAULT 'Issued',
           issued_by TEXT,
+          created_at TIMESTAMPTZ DEFAULT NOW()
+        );
+        CREATE TABLE IF NOT EXISTS campus_documents (
+          id SERIAL PRIMARY KEY,
+          title TEXT NOT NULL,
+          category TEXT NOT NULL DEFAULT 'Admission Doc',
+          student_id TEXT DEFAULT '',
+          file_name TEXT NOT NULL,
+          mime_type TEXT NOT NULL DEFAULT 'application/octet-stream',
+          size_bytes INT NOT NULL DEFAULT 0,
+          content_base64 TEXT NOT NULL,
+          uploaded_by TEXT DEFAULT 'system',
           created_at TIMESTAMPTZ DEFAULT NOW()
         );
       `);
@@ -360,6 +372,85 @@ app.post('/certificates', requireRole(['Principal', 'Staff']), async (req, res) 
     res.status(201).json(result.rows[0]);
   } catch (err) {
     res.status(500).json({ error: 'Failed to issue certificate', details: err.message });
+  }
+});
+
+// Campus Document Vault (Admission records, Homework attachments, TC scans)
+app.get('/documents', async (req, res) => {
+  try {
+    const scope = resolveStudentScope(req, res, req.query.studentId, 'documents');
+    if (!scope) return;
+    const category = req.query.category ? String(req.query.category).trim() : '';
+    const clauses = [];
+    const params = [];
+    if (scope.restricted) {
+      params.push(scope.allowedIds);
+      clauses.push(`(student_id = '' OR student_id = ANY($${params.length}::text[]))`);
+    } else if (scope.studentId) {
+      params.push(scope.studentId);
+      clauses.push(`student_id = $${params.length}`);
+    }
+    if (category) {
+      params.push(category);
+      clauses.push(`category = $${params.length}`);
+    }
+    const where = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
+    const r = await pool.query(
+      `SELECT id, title, category, student_id AS "studentId", file_name AS "fileName",
+              mime_type AS "mimeType", size_bytes AS "sizeBytes", uploaded_by AS "uploadedBy", created_at AS "createdAt"
+       FROM campus_documents ${where} ORDER BY id DESC LIMIT 100`,
+      params
+    );
+    res.json({ documents: r.rows });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to load documents', details: err.message });
+  }
+});
+
+app.post('/documents', requireRole(['Principal', 'Teacher', 'Staff', 'Parent', 'Student']), async (req, res) => {
+  try {
+    const { title, category = 'Admission Doc', studentId = '', fileName, mimeType = 'application/pdf', contentBase64 } = req.body || {};
+    if (!title || !fileName || !contentBase64) {
+      return res.status(400).json({ error: 'title, fileName, and contentBase64 are required' });
+    }
+    const rawB64 = String(contentBase64).replace(/^data:[^;]+;base64,/, '').trim();
+    const buf = Buffer.from(rawB64, 'base64');
+    if (!buf.length || buf.length > 2 * 1024 * 1024) {
+      return res.status(400).json({ error: 'File must be non-empty and under 2 MB' });
+    }
+    const r = await pool.query(
+      `INSERT INTO campus_documents (title, category, student_id, file_name, mime_type, size_bytes, content_base64, uploaded_by)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+       RETURNING id, title, category, student_id AS "studentId", file_name AS "fileName", mime_type AS "mimeType", size_bytes AS "sizeBytes", uploaded_by AS "uploadedBy", created_at AS "createdAt"`,
+      [String(title).trim(), String(category).trim(), String(studentId || '').trim(), String(fileName).trim(), String(mimeType).trim(), buf.length, rawB64, req.user.fullName || req.user.username]
+    );
+    res.status(201).json(r.rows[0]);
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to upload document', details: err.message });
+  }
+});
+
+app.get('/documents/:id/download', async (req, res) => {
+  try {
+    const r = await pool.query('SELECT file_name, mime_type, content_base64 FROM campus_documents WHERE id = $1', [req.params.id]);
+    if (r.rows.length === 0) return res.status(404).json({ error: 'Document not found' });
+    const doc = r.rows[0];
+    const buf = Buffer.from(doc.content_base64, 'base64');
+    res.setHeader('Content-Type', doc.mime_type || 'application/octet-stream');
+    res.setHeader('Content-Disposition', `attachment; filename="${String(doc.file_name).replace(/"/g, '')}"`);
+    res.send(buf);
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to download document', details: err.message });
+  }
+});
+
+app.delete('/documents/:id', requireRole(['Principal', 'Staff', 'Teacher']), async (req, res) => {
+  try {
+    const r = await pool.query('DELETE FROM campus_documents WHERE id = $1 RETURNING id', [req.params.id]);
+    if (r.rows.length === 0) return res.status(404).json({ error: 'Document not found' });
+    res.json({ deleted: true, id: req.params.id });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to delete document', details: err.message });
   }
 });
 

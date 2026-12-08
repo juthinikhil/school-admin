@@ -26,6 +26,10 @@
 
   $effect(() => {
     const qid = new URLSearchParams(page.url.search).get('id') || '';
+    const qtab = new URLSearchParams(page.url.search).get('tab') || '';
+    if (qtab && ['overview', 'report', 'admit', 'attendance', 'conduct'].includes(qtab)) {
+      tab = qtab as any;
+    }
     if (currentUser && qid && qid !== studentId) {
       studentId = qid;
       loadProfile(qid, currentUser);

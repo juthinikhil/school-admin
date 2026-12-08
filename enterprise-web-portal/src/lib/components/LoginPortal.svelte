@@ -27,13 +27,56 @@
 
   const SAVED_USER_KEY = 'school_os_enterprise_saved_username';
 
-  let tab = $state<'login' | 'reg'>('login');
+  let tab = $state<'login' | 'otp' | 'reg'>('login');
   let username = $state('');
   let password = $state('');
   let showPassword = $state(false);
   let rememberUser = $state(true);
+  let otpPhone = $state('+91-98490-20001');
+  let otpCode = $state('');
+  let otpSentInfo = $state<{ maskedPhone: string; demoOtp?: string; accountName?: string } | null>(null);
   let authError = $state('');
   let busy = $state(false);
+
+  async function requestOtp(e: Event) {
+    e.preventDefault();
+    authError = '';
+    busy = true;
+    try {
+      const res = await apiFetch<{ sent: boolean; maskedPhone: string; demoOtp?: string; accountName?: string }>('/api/auth/otp/request', {
+        method: 'POST',
+        body: JSON.stringify({ phone: otpPhone.trim() })
+      });
+      otpSentInfo = res;
+      if (res.demoOtp) otpCode = res.demoOtp;
+      showToast(`OTP sent to ${res.maskedPhone}`);
+    } catch (err: any) {
+      authError = err.message || 'Could not send OTP';
+      showToast(authError, true);
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function verifyOtp(e: Event) {
+    e.preventDefault();
+    authError = '';
+    busy = true;
+    try {
+      const res = await apiFetch<{ token: string; profile: UserProfile }>('/api/auth/otp/verify', {
+        method: 'POST',
+        body: JSON.stringify({ phone: otpPhone.trim(), code: otpCode.trim() })
+      });
+      setSession(res.token, res.profile);
+      showToast(`Signed in via OTP as ${res.profile.fullName}`);
+      goto(appHref(getLandingPage(res.profile)));
+    } catch (err: any) {
+      authError = err.message || 'Invalid OTP';
+      showToast(authError, true);
+    } finally {
+      busy = false;
+    }
+  }
 
   let demoOpen = $state(IS_STATIC_DEMO);
   let activeRole = $state<Role>('Parent');
@@ -185,7 +228,10 @@
     <section class="auth-card">
       <div class="tabs">
         <button type="button" class={`tab-btn ${tab === 'login' ? 'active' : ''}`} onclick={() => { tab = 'login'; authError = ''; }}>
-          Sign In
+          Username / Password
+        </button>
+        <button type="button" class={`tab-btn ${tab === 'otp' ? 'active' : ''}`} onclick={() => { tab = 'otp'; authError = ''; }}>
+          Mobile OTP
         </button>
         <button type="button" class={`tab-btn ${tab === 'reg' ? 'active' : ''}`} onclick={() => { tab = 'reg'; authError = ''; }}>
           Create Account
@@ -313,6 +359,39 @@
                 </div>
               {/key}
             </div>
+          {/if}
+        </div>
+      {:else if tab === 'otp'}
+        <div class="list-stack" style="gap: 12px;">
+          <div class="role-info-banner">
+            <strong>Parent &amp; Staff Quick Mobile Login</strong>
+            <small>No username needed—enter your school-registered phone number (e.g. <code>+91-98490-20001</code>).</small>
+          </div>
+          <form onsubmit={requestOtp} class="list-stack" style="gap: 10px;">
+            <label class="field">
+              Registered Mobile Number
+              <input required bind:value={otpPhone} placeholder="+91-98490-20001" />
+            </label>
+            <button class="btn btn-soft" type="submit" disabled={busy}>
+              {busy ? 'Sending...' : otpSentInfo ? 'Resend 6-Digit OTP' : 'Send 6-Digit OTP'}
+            </button>
+          </form>
+          {#if otpSentInfo}
+            <form onsubmit={verifyOtp} class="list-stack" style="gap: 10px; border-top: 1px solid var(--border); padding-top: 12px;">
+              {#if otpSentInfo.demoOtp}
+                <div class="role-info-banner">
+                  <strong>Sandbox OTP Preview for {otpSentInfo.accountName || 'User'}: <code>{otpSentInfo.demoOtp}</code></strong>
+                  <small>In production this dispatches via SMS/WhatsApp gateway.</small>
+                </div>
+              {/if}
+              <label class="field">
+                Enter 6-Digit OTP
+                <input required minlength={6} maxlength={6} bind:value={otpCode} placeholder="123456" />
+              </label>
+              <button class="btn btn-primary btn-lg" type="submit" disabled={busy} style="width: 100%; justify-content: center;">
+                {busy ? 'Verifying...' : 'Verify OTP & Sign In →'}
+              </button>
+            </form>
           {/if}
         </div>
       {:else}

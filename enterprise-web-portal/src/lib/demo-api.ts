@@ -576,6 +576,50 @@ export async function demoApiFetch<T = any>(path: string, options: RequestInit =
 
   if (p === '/api/auth/me') return { profile: actor } as T;
 
+  if (p.startsWith('/api/auth/tenants')) {
+    const tenants = (st as any).tenants || [
+      { id: 'TS-WARANGAL-01', schoolName: 'Telangana State Model High School', board: 'Telangana SSC / CBSE', udiseCode: '36090100101', city: 'Hanamkonda', state: 'Telangana', phone: '+91-870-2450100', feePrefix: 'RCPT', academicYear: '2026-27', accentColor: '#1e3a8a', setupCompleted: true },
+      { id: 'TS-HYD-02', schoolName: 'Deccan Valley High School', board: 'CBSE (Classes 1-10)', udiseCode: '36220400219', city: 'Madhapur, Hyderabad', state: 'Telangana', phone: '+91-40-23114400', feePrefix: 'DVHS', academicYear: '2026-27', accentColor: '#0f766e', setupCompleted: false }
+    ];
+    (st as any).tenants = tenants;
+    const activeTid = (typeof window !== 'undefined' && localStorage.getItem('school_os_enterprise_tenant_id')) || 'TS-WARANGAL-01';
+    const cur = tenants.find((t: any) => t.id === activeTid) || tenants[0];
+    if (p === '/api/auth/tenants/current' && method === 'GET') return { tenant: cur } as T;
+    if (p === '/api/auth/tenants/current' && method === 'PUT') {
+      Object.assign(cur, body);
+      saveState(st);
+      return { tenant: cur } as T;
+    }
+    if (p === '/api/auth/tenants/preset-setup' && method === 'POST') {
+      cur.board = body.board || cur.board;
+      cur.academicYear = body.academicYear || cur.academicYear;
+      cur.setupCompleted = true;
+      saveState(st);
+      return { tenant: cur, gradesConfigured: ['Class 1', 'Class 2', 'Class 3', 'Class 4', 'Class 5', 'Class 6', 'Class 7', 'Class 8', 'Class 9', 'Class 10'] } as T;
+    }
+    if (p === '/api/auth/tenants' && method === 'GET') return { tenants, activeTenantId: cur.id } as T;
+    if (p === '/api/auth/tenants' && method === 'POST') {
+      const created = { id: String(body.id || `TS-${st.nextId++}`).toUpperCase(), schoolName: body.schoolName || 'New School', board: body.board || 'CBSE', udiseCode: body.udiseCode || '360900001', city: body.city || 'Hyderabad', state: 'Telangana', phone: '+91-40-20001000', feePrefix: 'RCPT', academicYear: '2026-27', accentColor: '#1e3a8a', setupCompleted: false };
+      tenants.push(created);
+      saveState(st);
+      return { tenant: created, seededPrincipalUsername: `principal.${created.id.toLowerCase()}` } as T;
+    }
+  }
+
+  if (p === '/api/auth/otp/request' && method === 'POST') {
+    const tail = String(body.phone || '').replace(/\D/g, '').slice(-10);
+    const found = st.users.find((u) => String(u.guardianPhone || '').replace(/\D/g, '').slice(-10) === tail) || st.users[9];
+    const code = '482910';
+    (st as any).lastDemoOtp = { username: found.username, code };
+    saveState(st);
+    return { sent: true, maskedPhone: `******${tail.slice(-4) || '0001'}`, accountName: found.fullName, role: found.role, expiresInSec: 300, demoOtp: code } as T;
+  }
+  if (p === '/api/auth/otp/verify' && method === 'POST') {
+    const pending = (st as any).lastDemoOtp;
+    const found = (pending && st.users.find((u) => u.username === pending.username)) || st.users[9];
+    return { token: `demo-jwt-${found.username}`, profile: found } as T;
+  }
+
   if (p === '/api/auth/register' && method === 'POST') {
     const uname = String(body.username || '').trim().toLowerCase();
     if (!uname || st.users.some((u) => u.username === uname)) throw new Error('Username missing or already exists');
@@ -964,6 +1008,20 @@ export async function demoApiFetch<T = any>(path: string, options: RequestInit =
     saveState(st);
     return { createdCount: students.length } as T;
   }
+  if (p.match(/^\/api\/billing\/invoices\/[^/]+\/credit-note$/) && method === 'POST') {
+    const id = decodeURIComponent(p.split('/')[4] || '');
+    const idx = st.invoices.findIndex((i) => i.id === id);
+    if (idx < 0) throw new Error('Invoice not found');
+    const inv = st.invoices[idx];
+    const cn = { id: `CN-${st.nextId++}`, invoiceId: inv.id, studentId: inv.studentId, studentName: inv.studentName, amount: inv.amount, reason: body.reason || 'Credit note reversal', issuedBy: actor.fullName, createdAt: new Date().toISOString() };
+    (st as any).creditNotes = [cn, ...((st as any).creditNotes || [])];
+    st.invoices[idx] = { ...inv, status: 'Cancelled' };
+    saveState(st);
+    return { creditNote: cn, invoice: st.invoices[idx] } as T;
+  }
+  if (p === '/api/billing/credit-notes') {
+    return { creditNotes: (st as any).creditNotes || [] } as T;
+  }
   if (p.startsWith('/api/billing/invoices/')) {
     const id = decodeURIComponent(p.split('/').pop() || '');
     const idx = st.invoices.findIndex((i) => i.id === id);
@@ -978,6 +1036,7 @@ export async function demoApiFetch<T = any>(path: string, options: RequestInit =
       return st.invoices[idx] as T;
     }
     if (method === 'DELETE') {
+      if (idx >= 0 && st.invoices[idx].status === 'Paid') throw new Error('Paid fee receipts are immutable; issue a Credit Note instead');
       st.invoices = st.invoices.filter((i) => i.id !== id);
       saveState(st);
       return { deleted: true } as T;
@@ -1074,6 +1133,25 @@ export async function demoApiFetch<T = any>(path: string, options: RequestInit =
       saveState(st);
       return item as T;
     }
+  }
+  if (p === '/api/comms/documents') {
+    const docs = (st as any).documents || [
+      { id: 1, title: 'Academic Calendar 2026-27 (Telangana)', category: 'Circular / Notice', studentId: '', fileName: 'calendar-2026-27.pdf', mimeType: 'application/pdf', sizeBytes: 42800, uploadedBy: 'Dr. Ananya Rao', createdAt: dayStr(-5) }
+    ];
+    (st as any).documents = docs;
+    if (method === 'GET') return { documents: docs } as T;
+    if (method === 'POST') {
+      const item = { id: st.nextId++, title: body.title, category: body.category || 'Admission Doc', studentId: body.studentId || '', fileName: body.fileName || 'doc.pdf', mimeType: body.mimeType || 'application/pdf', sizeBytes: 12400, uploadedBy: actor.fullName, createdAt: new Date().toISOString() };
+      docs.unshift(item);
+      saveState(st);
+      return item as T;
+    }
+  }
+  if (p.startsWith('/api/comms/documents/') && method === 'DELETE') {
+    const id = Number(p.split('/').pop());
+    (st as any).documents = ((st as any).documents || []).filter((d: any) => d.id !== id);
+    saveState(st);
+    return { deleted: true } as T;
   }
 
   // --- HR & PAYROLL ---

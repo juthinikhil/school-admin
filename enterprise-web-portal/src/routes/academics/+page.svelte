@@ -1,9 +1,17 @@
 <script lang="ts">
+  import { page } from '$app/state';
   import SchoolShell from '#lib/components/SchoolShell.svelte';
   import Drawer from '#lib/components/Drawer.svelte';
   import { apiFetch, canAccess, showToast, type UserProfile } from '#lib/school.svelte';
 
   let tab = $state<'courses' | 'asgn' | 'recaps' | 'subs' | 'grades' | 'quizzes' | 'syl' | 'cosch'>('courses');
+
+  $effect(() => {
+    const t = page.url.searchParams.get('tab');
+    if (t && ['courses', 'asgn', 'recaps', 'subs', 'grades', 'quizzes', 'syl', 'cosch'].includes(t)) {
+      tab = t as any;
+    }
+  });
   let courses = $state<any[]>([]);
   let assignments = $state<any[]>([]);
   let submissions = $state<any[]>([]);

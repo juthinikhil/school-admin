@@ -36,8 +36,10 @@ export const handle: Handle = async ({ event, resolve }) => {
       const fwdHeaders = new Headers();
       const auth = event.request.headers.get('authorization');
       const ct = event.request.headers.get('content-type');
+      const tid = event.request.headers.get('x-tenant-id');
       if (auth) fwdHeaders.set('authorization', auth);
       if (ct) fwdHeaders.set('content-type', ct);
+      if (tid) fwdHeaders.set('x-tenant-id', tid);
 
       const hasBody = event.request.method !== 'GET' && event.request.method !== 'HEAD';
       const body = hasBody ? await event.request.arrayBuffer() : undefined;

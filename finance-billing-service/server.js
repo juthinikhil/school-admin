@@ -13,7 +13,7 @@ const JWT_SECRET = process.env.JWT_SECRET || 'school-os-enterprise-dev-jwt-secre
 const DATABASE_URL = process.env.DATABASE_URL || 'postgresql://user:password@postgres-database:5432/billing_db';
 const NOTIFY_URL = process.env.NOTIFY_URL || 'http://alerts-notification-service:4007';
 const PAYMENT_WEBHOOK_SECRET = process.env.PAYMENT_WEBHOOK_SECRET || '';
-const VALID_STATUSES = ['Paid', 'Pending', 'Overdue'];
+const VALID_STATUSES = ['Paid', 'Pending', 'Overdue', 'Cancelled'];
 
 const pool = new Pool({ connectionString: DATABASE_URL });
 const { requireRole, resolveStudentScope } = createAuthHelpers(jwt, JWT_SECRET);
@@ -48,6 +48,20 @@ async function initDb(retries = 10) {
       await pool.query('ALTER TABLE invoices ADD COLUMN IF NOT EXISTS discount_amount NUMERIC(10,2) DEFAULT 0');
       await pool.query('ALTER TABLE invoices ADD COLUMN IF NOT EXISTS late_fee NUMERIC(10,2) DEFAULT 0');
       await pool.query("ALTER TABLE invoices ADD COLUMN IF NOT EXISTS concession_note TEXT DEFAULT ''");
+      await pool.query('ALTER TABLE invoices DROP CONSTRAINT IF EXISTS invoices_status_check');
+      await pool.query("ALTER TABLE invoices ADD CONSTRAINT invoices_status_check CHECK (status IN ('Paid', 'Pending', 'Overdue', 'Cancelled'))");
+      await pool.query(`
+        CREATE TABLE IF NOT EXISTS credit_notes (
+          id TEXT PRIMARY KEY,
+          invoice_id TEXT NOT NULL,
+          student_id TEXT NOT NULL,
+          student_name TEXT NOT NULL,
+          amount NUMERIC(10,2) NOT NULL,
+          reason TEXT NOT NULL,
+          issued_by TEXT NOT NULL,
+          created_at TIMESTAMPTZ DEFAULT NOW()
+        );
+      `);
       await pool.query(`
         CREATE TABLE IF NOT EXISTS fee_structures (
           id SERIAL PRIMARY KEY,
@@ -308,11 +322,97 @@ app.patch('/invoices/:id', requireRole(['Principal', 'Accountant', 'Parent']), a
 
 app.delete('/invoices/:id', requireRole(['Principal', 'Accountant']), async (req, res) => {
   try {
-    const result = await pool.query('DELETE FROM invoices WHERE id = $1 RETURNING id', [req.params.id]);
-    if (result.rows.length === 0) return res.status(404).json({ error: 'Invoice not found' });
+    const check = await pool.query('SELECT id, status FROM invoices WHERE id = $1', [req.params.id]);
+    if (check.rows.length === 0) return res.status(404).json({ error: 'Invoice not found' });
+    if (check.rows[0].status === 'Paid') {
+      return res.status(409).json({ error: 'Paid fee receipts are immutable for audit compliance. Issue a Credit Note instead.' });
+    }
+    await pool.query('DELETE FROM invoices WHERE id = $1', [req.params.id]);
     res.json({ deleted: true, id: req.params.id });
   } catch (err) {
     res.status(500).json({ error: 'Failed to delete invoice', details: err.message });
+  }
+});
+
+// Issue Credit Note / Audit Reversal for Paid or Billed Receipts
+app.post('/invoices/:id/credit-note', requireRole(['Principal', 'Accountant']), async (req, res) => {
+  try {
+    const reason = String(req.body?.reason || '').trim();
+    if (!reason) return res.status(400).json({ error: 'Audit reason is required to issue a credit note' });
+    const invRes = await pool.query(
+      'SELECT id, student_id AS "studentId", student_name AS "studentName", term, amount::float AS amount, status FROM invoices WHERE id = $1',
+      [req.params.id]
+    );
+    if (invRes.rows.length === 0) return res.status(404).json({ error: 'Invoice not found' });
+    const inv = invRes.rows[0];
+    if (inv.status === 'Cancelled') return res.status(409).json({ error: 'Receipt is already cancelled by credit note' });
+    const cnId = `CN-${Date.now().toString().slice(-6)}`;
+    const cnRes = await pool.query(
+      `INSERT INTO credit_notes (id, invoice_id, student_id, student_name, amount, reason, issued_by)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)
+       RETURNING id, invoice_id AS "invoiceId", student_id AS "studentId", student_name AS "studentName", amount::float AS amount, reason, issued_by AS "issuedBy", created_at AS "createdAt"`,
+      [cnId, inv.id, inv.studentId, inv.studentName, inv.amount, reason, req.user.fullName || req.user.username]
+    );
+    const updRes = await pool.query(
+      `UPDATE invoices SET status = 'Cancelled', concession_note = $1 WHERE id = $2
+       RETURNING id, student_id AS "studentId", student_name AS "studentName", term, amount::float AS amount, status, payment_mode AS "paymentMode", payment_ref AS "paymentRef", concession_note AS "concessionNote"`,
+      [`Credit Note ${cnId}: ${reason}`, inv.id]
+    );
+    res.status(201).json({ creditNote: cnRes.rows[0], invoice: updRes.rows[0] });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to issue credit note', details: err.message });
+  }
+});
+
+app.get('/credit-notes', async (req, res) => {
+  try {
+    const scope = resolveStudentScope(req, res, req.query.studentId, 'credit notes');
+    if (!scope) return;
+    let query = 'SELECT id, invoice_id AS "invoiceId", student_id AS "studentId", student_name AS "studentName", amount::float AS amount, reason, issued_by AS "issuedBy", created_at AS "createdAt" FROM credit_notes';
+    const params = [];
+    if (scope.restricted) {
+      params.push(scope.allowedIds);
+      query += ' WHERE student_id = ANY($1::text[])';
+    } else if (scope.studentId) {
+      params.push(scope.studentId);
+      query += ' WHERE student_id = $1';
+    }
+    query += ' ORDER BY created_at DESC';
+    const r = await pool.query(query, params);
+    res.json({ creditNotes: r.rows });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to load credit notes', details: err.message });
+  }
+});
+
+// Tally / CA Accounting Ledger CSV Export
+app.get('/exports/tally.csv', requireRole(['Principal', 'Accountant']), async (_req, res) => {
+  try {
+    const r = await pool.query(
+      `SELECT id, student_id AS "studentId", student_name AS "studentName", term, amount::float AS amount,
+              status, COALESCE(payment_mode, '') AS "paymentMode", COALESCE(payment_ref, '') AS "paymentRef",
+              COALESCE(paid_at, created_at) AS "voucherDate"
+       FROM invoices ORDER BY created_at DESC`
+    );
+    const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const header = 'VoucherDate,ReceiptNo,StudentID,StudentName,LedgerGroup,FeeTerm,PaymentMode,ReferenceUTR,AmountINR,Status';
+    const lines = r.rows.map((row) => [
+      new Date(row.voucherDate).toISOString().slice(0, 10),
+      row.id,
+      row.studentId,
+      row.studentName,
+      'School Tuition & Fees (Direct Income)',
+      row.term,
+      row.paymentMode || 'Receivable',
+      row.paymentRef || '',
+      row.amount,
+      row.status
+    ].map(esc).join(','));
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', 'attachment; filename="tally-school-fee-ledger.csv"');
+    res.send([header, ...lines].join('\n'));
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to export Tally CSV', details: err.message });
   }
 });
 

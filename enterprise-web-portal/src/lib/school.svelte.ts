@@ -30,7 +30,38 @@ export interface UserProfile {
   weeklyHours?: number;
   officeHours?: string;
   campusId?: string;
+  tenantId?: string;
 }
+
+export interface TenantConfig {
+  id: string;
+  schoolName: string;
+  board: string;
+  udiseCode: string;
+  city: string;
+  state: string;
+  phone: string;
+  feePrefix: string;
+  academicYear: string;
+  accentColor: string;
+  setupCompleted: boolean;
+}
+
+export const tenantState = $state<{ value: TenantConfig }>({
+  value: {
+    id: 'TS-WARANGAL-01',
+    schoolName: 'Telangana State Model High School',
+    board: 'Telangana SSC / CBSE',
+    udiseCode: '36090100101',
+    city: 'Hanamkonda',
+    state: 'Telangana',
+    phone: '+91-870-2450100',
+    feePrefix: 'RCPT',
+    academicYear: '2026-27',
+    accentColor: '#1e3a8a',
+    setupCompleted: true
+  }
+});
 
 export const ALL_ROLES: Role[] = ['Principal', 'Teacher', 'Parent', 'Student', 'Accountant', 'Staff'];
 
@@ -43,29 +74,67 @@ export const ROLE_META: Record<Role, { label: string; tag: string; desc: string 
   Staff: { label: 'Office Clerk', tag: 'School Office', desc: 'Handle new admissions, issue Bonafide/TC certificates, manage library books, notices & bus routes.' }
 };
 
+export type NavGroup = 'daily' | 'campus' | 'office';
+
+export const NAV_GROUP_LABELS: Record<NavGroup, string> = {
+  daily: 'Daily Work',
+  campus: 'People & Campus',
+  office: 'Money & Admin'
+};
+
 export interface NavItem {
   id: string;
   href: string;
   label: string;
+  group: NavGroup;
   roles: Role[];
+  roleLabels?: Partial<Record<Role, string>>;
+}
+
+export function moduleLabel(item: NavItem, role?: Role): string {
+  return (role && item.roleLabels?.[role]) || item.label;
 }
 
 export const MODULES: NavItem[] = [
-  { id: 'home', href: '/overview', label: 'Home', roles: ALL_ROLES },
-  { id: 'principal', href: '/principal-ops', label: 'Principal Desk', roles: ['Principal'] },
-  { id: 'parent', href: '/parent-portal', label: 'Parent Desk', roles: ['Teacher', 'Parent'] },
-  { id: 'students', href: '/students', label: 'Students', roles: ['Principal', 'Teacher', 'Staff'] },
-  { id: 'dossier', href: '/student-profile', label: 'My Profile', roles: ['Parent', 'Student'] },
-  { id: 'teachers', href: '/teachers', label: 'Teachers', roles: ['Principal', 'Teacher', 'Parent', 'Staff'] },
-  { id: 'academics', href: '/academics', label: 'Marks & Homework', roles: ['Principal', 'Teacher', 'Parent', 'Student'] },
-  { id: 'attendance', href: '/attendance', label: 'Attendance', roles: ['Principal', 'Teacher', 'Parent', 'Student', 'Staff'] },
-  { id: 'timetable', href: '/timetable', label: 'Timetable', roles: ['Principal', 'Teacher', 'Parent', 'Student', 'Staff'] },
-  { id: 'finance', href: '/finance', label: 'Fees (₹)', roles: ['Principal', 'Accountant', 'Parent', 'Student'] },
-  { id: 'payroll', href: '/payroll', label: 'Salaries & Expenses', roles: ['Principal', 'Accountant', 'Teacher', 'Staff'] },
-  { id: 'admissions', href: '/admissions', label: 'Admissions', roles: ['Principal', 'Staff', 'Teacher'] },
-  { id: 'campus', href: '/schoolinfo', label: 'Bus, Holidays & Library', roles: ALL_ROLES },
-  { id: 'comms', href: '/communication', label: 'Notices', roles: ALL_ROLES },
-  { id: 'ai', href: '/ai', label: 'Study Helper', roles: ['Principal', 'Teacher', 'Parent', 'Student'] }
+  { id: 'home', href: '/overview', label: 'Home', group: 'daily', roles: ALL_ROLES },
+  { id: 'principal', href: '/principal-ops', label: 'Principal Desk', group: 'daily', roles: ['Principal'] },
+  { id: 'parent', href: '/parent-portal', label: 'Parent Desk', group: 'daily', roles: ['Teacher', 'Parent'], roleLabels: { Teacher: 'Class Recap & PTM' } },
+  { id: 'attendance', href: '/attendance', label: 'Attendance', group: 'daily', roles: ['Principal', 'Teacher', 'Parent', 'Student', 'Staff'] },
+  { id: 'timetable', href: '/timetable', label: 'Timetable', group: 'daily', roles: ['Principal', 'Teacher', 'Parent', 'Student', 'Staff'] },
+  { id: 'academics', href: '/academics', label: 'Marks & Homework', group: 'daily', roles: ['Principal', 'Teacher', 'Parent', 'Student'] },
+  { id: 'students', href: '/students', label: 'Students', group: 'campus', roles: ['Principal', 'Teacher', 'Staff'] },
+  { id: 'dossier', href: '/student-profile', label: 'My Profile', group: 'campus', roles: ['Parent', 'Student'] },
+  { id: 'teachers', href: '/teachers', label: 'Teachers', group: 'campus', roles: ['Principal', 'Teacher', 'Parent', 'Staff'] },
+  { id: 'admissions', href: '/admissions', label: 'Admissions', group: 'campus', roles: ['Principal', 'Staff', 'Teacher'] },
+  { id: 'campus', href: '/schoolinfo', label: 'Bus, Holidays & Docs', group: 'campus', roles: ALL_ROLES },
+  { id: 'finance', href: '/finance', label: 'Fees (₹)', group: 'office', roles: ['Principal', 'Accountant', 'Parent', 'Student'] },
+  { id: 'payroll', href: '/payroll', label: 'Salaries & Expenses', group: 'office', roles: ['Principal', 'Accountant', 'Teacher', 'Staff'] },
+  { id: 'comms', href: '/communication', label: 'Notices & Alerts', group: 'office', roles: ALL_ROLES },
+  { id: 'ai', href: '/ai', label: 'Study Helper', group: 'office', roles: ['Principal', 'Teacher', 'Parent', 'Student'] }
+];
+
+export interface IntentAction {
+  title: string;
+  subtitle: string;
+  keywords: string;
+  href: string;
+  roles: Role[];
+}
+
+export const INTENT_ACTIONS: IntentAction[] = [
+  { title: 'Mark Today Attendance / Roll-Call', subtitle: 'Action · Quick Attendance', keywords: 'absent present roll call qr gate attendance', href: '/attendance', roles: ['Principal', 'Teacher', 'Staff'] },
+  { title: 'Issue Bonafide / TC Certificate PDF', subtitle: 'Office · Certificates', keywords: 'tc bonafide admission certificate transfer pdf', href: '/schoolinfo?tab=certs', roles: ['Principal', 'Staff'] },
+  { title: 'Upload or Download Campus Document', subtitle: 'Office · Document Vault', keywords: 'upload document vault scan homework file pdf', href: '/schoolinfo?tab=docs', roles: ALL_ROLES },
+  { title: 'Pay Fee / Generate UPI Receipt PDF', subtitle: 'Finance · Fees (₹)', keywords: 'pay fee upi receipt qr invoice pending due pdf', href: '/finance?tab=ledger', roles: ['Principal', 'Accountant', 'Parent', 'Student'] },
+  { title: 'Export Tally Accounting CSV / Credit Note', subtitle: 'Finance · Audit & Tally', keywords: 'tally csv ca export credit note cancel refund accounting', href: '/finance?tab=ledger', roles: ['Principal', 'Accountant'] },
+  { title: 'Check Class Fee Structures', subtitle: 'Finance · Fee Bands', keywords: 'fee structure tuition bus lab band csv', href: '/finance?tab=struct', roles: ['Principal', 'Accountant', 'Parent'] },
+  { title: 'Progress Report Card PDF', subtitle: 'Student · Marks & CGPA', keywords: 'report card marks grade cbse transcript approve lock pdf', href: '/student-profile?tab=report', roles: ALL_ROLES },
+  { title: 'SA-1 Exam Hall Ticket / Admit Card', subtitle: 'Student · Exams', keywords: 'hall ticket admit card exam room pdf', href: '/student-profile?tab=admit', roles: ALL_ROLES },
+  { title: 'Automated Absence & Fee Alert Rules', subtitle: 'Alerts · WhatsApp/SMS/Email', keywords: 'whatsapp sms alert automation digest rule', href: '/communication?tab=alerts', roles: ['Principal', 'Staff', 'Accountant', 'Teacher'] },
+  { title: 'Import Students CSV / UDISE+ Export', subtitle: 'Directory · Bulk Tools', keywords: 'csv import bulk udise enroll student', href: '/students', roles: ['Principal', 'Teacher', 'Staff'] },
+  { title: 'School Onboarding & Branding Setup Wizard', subtitle: 'Admin · School Settings', keywords: 'setup wizard onboarding school name logo udise tenant branch', href: '/settings?tab=setup', roles: ['Principal'] },
+  { title: 'Manage User Accounts & Reset Passwords', subtitle: 'Admin · RBAC & Logins', keywords: 'login password role user rbac parent link', href: '/logins', roles: ['Principal'] },
+  { title: 'School Bus Routes & Holidays', subtitle: 'Campus · Transport', keywords: 'bus transport route holiday driver', href: '/schoolinfo?tab=transport', roles: ALL_ROLES }
 ];
 
 export const SUBMENUS: Record<string, { href: string; label: string; roles: Role[] }[]> = {
@@ -124,6 +193,29 @@ export const SUBMENUS: Record<string, { href: string; label: string; roles: Role
 const STORAGE_TOKEN = 'school_os_enterprise_jwt_token';
 const STORAGE_USER = 'school_os_enterprise_user_profile';
 const STORAGE_THEME = 'school_os_enterprise_theme';
+const STORAGE_TENANT = 'school_os_enterprise_tenant_id';
+
+export function getActiveTenantId(): string {
+  if (typeof window === 'undefined') return 'TS-WARANGAL-01';
+  return localStorage.getItem(STORAGE_TENANT) || 'TS-WARANGAL-01';
+}
+
+export function setActiveTenantId(tid: string) {
+  if (typeof window !== 'undefined') {
+    localStorage.setItem(STORAGE_TENANT, tid);
+  }
+}
+
+export async function refreshTenantBranding(): Promise<TenantConfig | null> {
+  try {
+    const res = await apiFetch<{ tenant: TenantConfig }>('/api/auth/tenants/current');
+    if (res?.tenant) {
+      tenantState.value = res.tenant;
+      return res.tenant;
+    }
+  } catch {}
+  return null;
+}
 
 export const toastData = $state<{ value: { message: string; isError: boolean } | null }>({ value: null });
 export const pwaState = $state<{ prompt: any; installed: boolean }>({ prompt: null, installed: false });
@@ -263,13 +355,20 @@ export async function apiFetch<T = any>(path: string, options: RequestInit = {})
     return data;
   }
 
-  const headers: Record<string, string> = { ...((options.headers as Record<string, string>) || {}) };
+  const headers: Record<string, string> = {
+    'X-Tenant-Id': getActiveTenantId(),
+    ...((options.headers as Record<string, string>) || {})
+  };
   if (options.body && !headers['Content-Type']) headers['Content-Type'] = 'application/json';
   if (token) headers['Authorization'] = `Bearer ${token}`;
 
   const res = await fetch(path, { ...options, headers });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || data.details || `HTTP ${res.status}`);
+  if (!res.ok) {
+    const err: any = new Error(data.error || data.details || `HTTP ${res.status}`);
+    err.status = res.status;
+    throw err;
+  }
 
   if (method === 'GET') {
     swrStore.set(`${token.slice(-12)}:${path}`, { data, ts: Date.now() });
