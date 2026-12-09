@@ -30,6 +30,27 @@ async function run() {
     fail('Homepage renders at 1280x800', e);
   }
 
+  // 2b. Validation & Role-aware field disabling on Create Account
+  try {
+    await page.goto(`${BASE}/login`, { waitUntil: 'domcontentloaded' });
+    await page.getByRole('button', { name: 'Create Account' }).click();
+    await page.fill('input[placeholder="e.g. Kavya Reddy"]', 'Test123@User');
+    await page.fill('input[placeholder="e.g. kavya.reddy"]', 'bad!@#user');
+    await page.waitForSelector('text=Full name can only contain letters', { timeout: 4000 });
+    await page.waitForSelector('text=Username may only use letters', { timeout: 4000 });
+    await page.selectOption('.auth-card select', 'Principal');
+    const deptDisabled = await page.locator('.auth-card input[placeholder="Administration"]').isDisabled();
+    const stuIdDisabled = await page.locator('.auth-card input[placeholder="Not applicable"]').isDisabled();
+    if (!deptDisabled || !stuIdDisabled) throw new Error('Principal role did not disable irrelevant fields');
+    await page.selectOption('.auth-card select', 'Teacher');
+    const teacherSubjEnabled = await page.locator('.auth-card input[placeholder="e.g. Mathematics · Class 9"]').isEnabled();
+    const teacherStuDisabled = await page.locator('.auth-card input[placeholder="Not applicable"]').isDisabled();
+    if (!teacherSubjEnabled || !teacherStuDisabled) throw new Error('Teacher role field toggle mismatch');
+    ok('Create Account strict validation & role-based field disabling');
+  } catch (e) {
+    fail('Create Account strict validation & role-based field disabling', e);
+  }
+
   // 2. Mobile OTP login flow
   try {
     await page.goto(`${BASE}/login`, { waitUntil: 'networkidle' });

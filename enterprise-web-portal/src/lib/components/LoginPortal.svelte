@@ -22,6 +22,14 @@
     type Role,
     type UserProfile
   } from '#lib/school.svelte';
+  import {
+    getRoleFieldPolicy,
+    validateFullName,
+    validatePassword,
+    validatePhoneDigits,
+    validateStudentIdOptional,
+    validateUsername
+  } from '#lib/validation';
 
   let { redirectIfSignedIn = false }: { redirectIfSignedIn?: boolean } = $props();
 
@@ -41,6 +49,12 @@
   async function requestOtp(e: Event) {
     e.preventDefault();
     authError = '';
+    const phoneErr = validatePhoneDigits(otpPhone);
+    if (phoneErr) {
+      authError = phoneErr;
+      showToast(phoneErr, true);
+      return;
+    }
     busy = true;
     try {
       const res = await apiFetch<{ sent: boolean; maskedPhone: string; demoOtp?: string; accountName?: string }>('/api/auth/otp/request', {
@@ -61,6 +75,11 @@
   async function verifyOtp(e: Event) {
     e.preventDefault();
     authError = '';
+    if (!/^\d{6}$/.test(otpCode.trim())) {
+      authError = 'Enter a valid 6-digit numeric OTP.';
+      showToast(authError, true);
+      return;
+    }
     busy = true;
     try {
       const res = await apiFetch<{ token: string; profile: UserProfile }>('/api/auth/otp/verify', {
@@ -85,8 +104,29 @@
   let regName = $state('');
   let regUser = $state('');
   let regRole = $state<Role>('Student');
-  let regGrade = $state('');
+  let regGrade = $state('Class 8');
+  let regStudentId = $state('');
   let regPass = $state('');
+  let regShowPass = $state(false);
+
+  const loginUserWarn = $derived(username.trim() ? validateUsername(username) : '');
+  const regPolicy = $derived(getRoleFieldPolicy(regRole));
+  const regNameWarn = $derived(regName.trim() ? validateFullName(regName) : '');
+  const regUserWarn = $derived(regUser.trim() ? validateUsername(regUser) : '');
+  const regPassWarn = $derived(regPass ? validatePassword(regPass, { minLength: 6 }) : '');
+
+  function handleRegRoleChange(nextRole: Role) {
+    regRole = nextRole;
+    const pol = getRoleFieldPolicy(nextRole);
+    if (pol.gradeDisabled) {
+      regGrade = pol.gradeFixedValue ?? '';
+    } else if (nextRole === 'Student' && (!regGrade || ['Administration', 'Accounts & Fees', 'School Office & Library'].includes(regGrade))) {
+      regGrade = 'Class 8';
+    } else if (nextRole === 'Teacher' && ['Administration', 'Accounts & Fees', 'School Office & Library'].includes(regGrade)) {
+      regGrade = '';
+    }
+    if (pol.studentIdDisabled) regStudentId = '';
+  }
 
   $effect(() => {
     applyTheme(getTheme());
@@ -119,8 +159,14 @@
 
   async function submitLogin(userToLogin: string, passToUse: string) {
     authError = '';
-    if (!userToLogin.trim() || !passToUse) {
-      authError = 'Please enter both username and password.';
+    const uErr = validateUsername(userToLogin);
+    if (uErr) {
+      authError = uErr;
+      showToast(uErr, true);
+      return;
+    }
+    if (!passToUse) {
+      authError = 'Password is required.';
       return;
     }
     busy = true;
@@ -147,15 +193,30 @@
   async function handleRegister(e: Event) {
     e.preventDefault();
     authError = '';
+    const nameErr = validateFullName(regName);
+    const userErr = validateUsername(regUser);
+    const passErr = validatePassword(regPass, { minLength: 6 });
+    const sidErr = regPolicy.studentIdDisabled ? '' : validateStudentIdOptional(regStudentId, regPolicy.studentIdRequired);
+    if (nameErr || userErr || passErr || sidErr) {
+      authError = nameErr || userErr || passErr || sidErr;
+      showToast(authError, true);
+      return;
+    }
+    if (!regPolicy.gradeDisabled && regPolicy.gradeRequired && !regGrade.trim()) {
+      authError = `${regPolicy.gradeLabel} is required for ${regRole}.`;
+      showToast(authError, true);
+      return;
+    }
     busy = true;
     try {
       const res = await apiFetch<{ token: string; user: UserProfile; profile?: UserProfile }>('/api/auth/register', {
         method: 'POST',
         body: JSON.stringify({
           fullName: regName.trim(),
-          username: regUser.trim(),
+          username: regUser.trim().toLowerCase(),
           role: regRole,
-          grade: regGrade.trim() || null,
+          grade: regPolicy.gradeDisabled ? (regPolicy.gradeFixedValue || null) : (regGrade.trim() || null),
+          linkedStudentId: regPolicy.studentIdDisabled ? null : (regStudentId.trim() || null),
           password: regPass
         })
       });
@@ -269,6 +330,7 @@
                 style="padding-left: 34px;"
               />
             </div>
+            {#if loginUserWarn}<span class="field-error">{loginUserWarn}</span>{/if}
           </label>
 
           <label class="field">
@@ -395,32 +457,80 @@
           {/if}
         </div>
       {:else}
-        <form onsubmit={handleRegister} class="list-stack" style="gap: 12px;">
+        <form onsubmit={handleRegister} novalidate class="list-stack" style="gap: 12px;">
           <label class="field">
             Full Name
             <input bind:value={regName} required placeholder="e.g. Kavya Reddy" />
+            {#if regNameWarn}
+              <span class="field-error">{regNameWarn}</span>
+            {:else}
+              <span class="field-hint">Letters, spaces, dots, and hyphens only.</span>
+            {/if}
           </label>
           <label class="field">
             Username
             <input bind:value={regUser} required placeholder="e.g. kavya.reddy" />
+            {#if regUserWarn}
+              <span class="field-error">{regUserWarn}</span>
+            {:else}
+              <span class="field-hint">3–40 chars: a–z, 0–9, dot (.), underscore (_), or hyphen (-).</span>
+            {/if}
           </label>
           <div class="form-grid">
             <label class="field">
               Role
-              <select bind:value={regRole}>
+              <select value={regRole} onchange={(e) => handleRegRoleChange((e.target as HTMLSelectElement).value as Role)}>
                 {#each ALL_ROLES as r}
                   <option value={r}>{ROLE_META[r].label}</option>
                 {/each}
               </select>
             </label>
             <label class="field">
-              Class / Dept
-              <input bind:value={regGrade} placeholder="e.g. Class 9" />
+              {regPolicy.gradeLabel}
+              <input
+                bind:value={regGrade}
+                disabled={regPolicy.gradeDisabled}
+                required={!regPolicy.gradeDisabled && regPolicy.gradeRequired}
+                placeholder={regPolicy.gradePlaceholder}
+              />
+              <span class="field-hint">{regPolicy.gradeHint}</span>
             </label>
           </div>
           <label class="field">
+            {regPolicy.studentIdLabel}
+            <input
+              bind:value={regStudentId}
+              disabled={regPolicy.studentIdDisabled}
+              required={!regPolicy.studentIdDisabled && regPolicy.studentIdRequired}
+              placeholder={regPolicy.studentIdPlaceholder}
+            />
+            <span class="field-hint">{regPolicy.studentIdHint}</span>
+          </label>
+          <label class="field">
             Password
-            <input type="password" bind:value={regPass} required minlength={4} placeholder="Minimum 4 characters" />
+            <div style="position: relative;">
+              <input
+                type={regShowPass ? 'text' : 'password'}
+                bind:value={regPass}
+                required
+                minlength={6}
+                placeholder="Minimum 6 characters"
+                style="padding-right: 40px;"
+              />
+              <button
+                type="button"
+                onclick={() => (regShowPass = !regShowPass)}
+                aria-label={regShowPass ? 'Hide password' : 'Show password'}
+                style="position: absolute; right: 6px; top: 50%; transform: translateY(-50%); background: transparent; border: none; color: var(--muted); cursor: pointer; display: flex; padding: 6px;"
+              >
+                {#if regShowPass}<EyeOff size={16} />{:else}<Eye size={16} />{/if}
+              </button>
+            </div>
+            {#if regPassWarn}
+              <span class="field-error">{regPassWarn}</span>
+            {:else}
+              <span class="field-hint">Minimum 6 characters; avoid spaces-only passwords.</span>
+            {/if}
           </label>
           <button
             class="btn btn-primary btn-lg"

@@ -4,7 +4,15 @@
   import Avatar from '#lib/components/Avatar.svelte';
   import Drawer from '#lib/components/Drawer.svelte';
   import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
-  import { ALL_ROLES, apiFetch, appHref, getLandingPage, getToken, setSession, showToast, type Role, type UserProfile } from '#lib/school.svelte';
+  import { ALL_ROLES, ROLE_META, apiFetch, appHref, getLandingPage, getToken, setSession, showToast, type Role, type UserProfile } from '#lib/school.svelte';
+  import {
+    getRoleFieldPolicy,
+    validateEmailOptional,
+    validateFullName,
+    validatePassword,
+    validateStudentIdOptional,
+    validateUsername
+  } from '#lib/validation';
 
   let deleteTarget = $state<UserProfile | null>(null);
   let deleteBusy = $state(false);
@@ -35,29 +43,85 @@
     }
   }
 
+  const formPolicy = $derived(getRoleFieldPolicy(form.role));
+
+  function handleFormRoleChange(nextRole: Role) {
+    const pol = getRoleFieldPolicy(nextRole);
+    form = {
+      ...form,
+      role: nextRole,
+      grade: pol.gradeDisabled
+        ? (pol.gradeFixedValue ?? '')
+        : (nextRole === 'Student' && ['Administration', 'Accounts & Fees', 'School Office & Library', ''].includes(form.grade)
+            ? 'Class 8'
+            : (['Administration', 'Accounts & Fees', 'School Office & Library'].includes(form.grade) ? '' : form.grade)),
+      linkedStudentId: pol.studentIdDisabled ? '' : form.linkedStudentId
+    };
+  }
+
   function openNew() {
     editingId = null;
-    form = { username: '', password: 'password123', fullName: '', email: '', role: (roleFilter as Role) || 'Teacher', grade: '', linkedStudentId: '' };
+    const initRole = (roleFilter as Role) || 'Teacher';
+    const pol = getRoleFieldPolicy(initRole);
+    form = {
+      username: '',
+      password: 'password123',
+      fullName: '',
+      email: '',
+      role: initRole,
+      grade: pol.gradeDisabled ? (pol.gradeFixedValue ?? '') : (initRole === 'Student' ? 'Class 8' : ''),
+      linkedStudentId: ''
+    };
     drawerOpen = true;
   }
 
   function openEdit(u: UserProfile) {
     editingId = u.id;
-    form = { username: u.username, password: '', fullName: u.fullName || '', email: u.email || '', role: u.role, grade: u.grade || '', linkedStudentId: u.linkedStudentId || '' };
+    const pol = getRoleFieldPolicy(u.role);
+    form = {
+      username: u.username,
+      password: '',
+      fullName: u.fullName || '',
+      email: u.email || '',
+      role: u.role,
+      grade: pol.gradeDisabled ? (pol.gradeFixedValue ?? '') : (u.grade || ''),
+      linkedStudentId: pol.studentIdDisabled ? '' : (u.linkedStudentId || '')
+    };
     drawerOpen = true;
   }
 
   async function saveUser(e: Event) {
     e.preventDefault();
+    const nameErr = validateFullName(form.fullName);
+    const userErr = editingId ? '' : validateUsername(form.username);
+    const passErr = editingId ? '' : validatePassword(form.password, { minLength: 6 });
+    const emailErr = validateEmailOptional(form.email);
+    const sidErr = formPolicy.studentIdDisabled ? '' : validateStudentIdOptional(form.linkedStudentId, formPolicy.studentIdRequired);
+    if (nameErr || userErr || passErr || emailErr || sidErr) {
+      showToast(nameErr || userErr || passErr || emailErr || sidErr, true);
+      return;
+    }
+    if (!formPolicy.gradeDisabled && formPolicy.gradeRequired && !form.grade.trim()) {
+      showToast(`${formPolicy.gradeLabel} is required for ${form.role}.`, true);
+      return;
+    }
+    const payload = {
+      ...form,
+      username: form.username.trim().toLowerCase(),
+      fullName: form.fullName.trim(),
+      email: form.email.trim(),
+      grade: formPolicy.gradeDisabled ? (formPolicy.gradeFixedValue ?? '') : form.grade.trim(),
+      linkedStudentId: formPolicy.studentIdDisabled ? '' : form.linkedStudentId.trim()
+    };
     try {
       if (editingId) {
         await apiFetch(`/api/auth/users/${encodeURIComponent(editingId)}`, {
           method: 'PUT',
-          body: JSON.stringify({ fullName: form.fullName, email: form.email, role: form.role, grade: form.grade, linkedStudentId: form.linkedStudentId })
+          body: JSON.stringify({ fullName: payload.fullName, email: payload.email, role: payload.role, grade: payload.grade, linkedStudentId: payload.linkedStudentId })
         });
         showToast('Account updated');
       } else {
-        await apiFetch('/api/auth/register', { method: 'POST', body: JSON.stringify(form) });
+        await apiFetch('/api/auth/register', { method: 'POST', body: JSON.stringify(payload) });
         showToast('Account created');
       }
       drawerOpen = false;
@@ -157,22 +221,53 @@
     </div>
 
     <Drawer open={drawerOpen} title={editingId ? 'Edit Account' : 'Create Account'} onClose={() => (drawerOpen = false)}>
-      <form onsubmit={saveUser} class="list">
+      <form onsubmit={saveUser} novalidate class="list">
         {#if !editingId}
           <div class="form-row">
-            <label class="field">Username<input required bind:value={form.username} /></label>
-            <label class="field">Password<input required type="password" bind:value={form.password} /></label>
+            <label class="field">
+              Username
+              <input required bind:value={form.username} placeholder="e.g. kavya.teacher" />
+              <span class="field-hint">a–z, 0–9, ., _, - only</span>
+            </label>
+            <label class="field">
+              Password
+              <input required type="password" minlength={6} bind:value={form.password} />
+              <span class="field-hint">Minimum 6 characters</span>
+            </label>
           </div>
         {/if}
         <div class="form-row">
-          <label class="field">Full Name<input required bind:value={form.fullName} /></label>
-          <label class="field">Role<select bind:value={form.role}>{#each ALL_ROLES as r}<option value={r}>{r}</option>{/each}</select></label>
+          <label class="field">Full Name<input required bind:value={form.fullName} placeholder="e.g. Smt. Kavya Rao" /></label>
+          <label class="field">
+            Role
+            <select value={form.role} onchange={(e) => handleFormRoleChange((e.target as HTMLSelectElement).value as Role)}>
+              {#each ALL_ROLES as r}<option value={r}>{ROLE_META[r].label}</option>{/each}
+            </select>
+          </label>
         </div>
         <div class="form-row">
-          <label class="field">Email<input type="email" bind:value={form.email} /></label>
-          <label class="field">Class / Grade<input bind:value={form.grade} placeholder="Class 8" /></label>
+          <label class="field">Email<input type="email" bind:value={form.email} placeholder="name@school.edu" /></label>
+          <label class="field">
+            {formPolicy.gradeLabel}
+            <input
+              bind:value={form.grade}
+              disabled={formPolicy.gradeDisabled}
+              required={!formPolicy.gradeDisabled && formPolicy.gradeRequired}
+              placeholder={formPolicy.gradePlaceholder}
+            />
+            <span class="field-hint">{formPolicy.gradeHint}</span>
+          </label>
         </div>
-        <label class="field">Linked Student ID (optional)<input bind:value={form.linkedStudentId} /></label>
+        <label class="field">
+          {formPolicy.studentIdLabel}
+          <input
+            bind:value={form.linkedStudentId}
+            disabled={formPolicy.studentIdDisabled}
+            required={!formPolicy.studentIdDisabled && formPolicy.studentIdRequired}
+            placeholder={formPolicy.studentIdPlaceholder}
+          />
+          <span class="field-hint">{formPolicy.studentIdHint}</span>
+        </label>
         <button class="btn btn-primary" type="submit">{editingId ? 'Save Changes' : 'Create Account'}</button>
       </form>
     </Drawer>

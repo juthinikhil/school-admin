@@ -13,6 +13,18 @@ const JWT_SECRET = process.env.JWT_SECRET || 'school-os-enterprise-dev-jwt-secre
 const DATABASE_URL = process.env.DATABASE_URL || 'postgresql://user:password@postgres-database:5432/identity_db';
 const ENABLE_DEMO_MODE = String(process.env.ENABLE_DEMO_MODE ?? 'true').toLowerCase() !== 'false';
 const VALID_ROLES = ['Principal', 'Teacher', 'Parent', 'Student', 'Accountant', 'Staff'];
+const USERNAME_REGEX = /^[a-z0-9][a-z0-9._-]{1,38}[a-z0-9]$/;
+const FULLNAME_REGEX = /^[A-Za-z][A-Za-z\s.'-]{1,59}$/;
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
+function normalizeRoleFields(role, grade, linkedStudentId) {
+  if (role === 'Principal') return { grade: 'Administration', linkedStudentId: null };
+  if (role === 'Accountant') return { grade: 'Accounts & Fees', linkedStudentId: null };
+  if (role === 'Staff') return { grade: 'School Office & Library', linkedStudentId: null };
+  if (role === 'Teacher') return { grade: grade ? String(grade).trim() : null, linkedStudentId: null };
+  if (role === 'Parent') return { grade: null, linkedStudentId: linkedStudentId ? String(linkedStudentId).trim() : null };
+  return { grade: grade ? String(grade).trim() : null, linkedStudentId: linkedStudentId ? String(linkedStudentId).trim() : null };
+}
 
 const pool = new Pool({ connectionString: DATABASE_URL });
 
@@ -197,26 +209,36 @@ app.post('/register', async (req, res) => {
       admissionNo, section, bloodGroup, guardianPhone, medicalNotes,
       qualification, homeroomClass, weeklyHours, officeHours, campusId, tenantId
     } = req.body || {};
-    if (!username || typeof username !== 'string' || username.trim().length < 2) {
+    if (!username || typeof username !== 'string') {
       return res.status(400).json({ error: 'Valid username is required' });
     }
-    if (!password || typeof password !== 'string' || password.length < 4) {
-      return res.status(400).json({ error: 'Password must be at least 4 characters' });
+    const cleanUsername = username.trim().toLowerCase();
+    if (!USERNAME_REGEX.test(cleanUsername)) {
+      return res.status(400).json({ error: 'Username must be 3–40 chars (letters, numbers, ., _, - only; no spaces or special symbols)' });
+    }
+    if (!password || typeof password !== 'string' || /[\x00-\x1F\x7F]/.test(password) || password.trim().length < 6) {
+      return res.status(400).json({ error: 'Password must be at least 6 characters without control characters' });
     }
     if (!VALID_ROLES.includes(role)) {
       return res.status(400).json({ error: `Role must be one of: ${VALID_ROLES.join(', ')}` });
     }
-
-    const cleanUsername = username.trim().toLowerCase();
-    const passwordHash = await bcrypt.hash(password, 10);
     const displayName = (fullName && fullName.trim()) || cleanUsername;
+    if (fullName && !FULLNAME_REGEX.test(fullName.trim())) {
+      return res.status(400).json({ error: 'Full name may only contain letters, spaces, dots, apostrophes, and hyphens' });
+    }
+    if (email && String(email).trim() && !EMAIL_REGEX.test(String(email).trim())) {
+      return res.status(400).json({ error: 'Please enter a valid email address' });
+    }
+
+    const passwordHash = await bcrypt.hash(password, 10);
+    const normalized = normalizeRoleFields(role, grade, linkedStudentId);
 
     const result = await pool.query(
       `INSERT INTO users (username, password_hash, full_name, role, email, grade, linked_student_id, admission_no, section, blood_group, guardian_phone, medical_notes, qualification, homeroom_class, weekly_hours, office_hours, campus_id, tenant_id)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)
        RETURNING ${USER_SELECT}`,
       [
-        cleanUsername, passwordHash, displayName, role, email || null, grade || null, linkedStudentId || null,
+        cleanUsername, passwordHash, displayName, role, email ? String(email).trim() : null, normalized.grade, normalized.linkedStudentId,
         admissionNo || null, section || null, bloodGroup || null, guardianPhone || null, medicalNotes || null,
         qualification || null, homeroomClass || null, weeklyHours ? Number(weeklyHours) : 18, officeHours || null,
         (campusId && String(campusId).trim()) || 'main-campus',
@@ -254,7 +276,10 @@ app.post('/login', loginLimiter, async (req, res) => {
     const { username, password } = req.body || {};
     if (!username || !password) return res.status(400).json({ error: 'Username and password are required' });
 
-    const cleanUsername = username.trim().toLowerCase();
+    const cleanUsername = String(username).trim().toLowerCase();
+    if (!USERNAME_REGEX.test(cleanUsername)) {
+      return res.status(400).json({ error: 'Username may only contain letters, numbers, dot (.), underscore (_), or hyphen (-)' });
+    }
     const result = await pool.query('SELECT * FROM users WHERE username = $1', [cleanUsername]);
     if (result.rows.length === 0) return res.status(401).json({ error: 'Invalid credentials' });
 

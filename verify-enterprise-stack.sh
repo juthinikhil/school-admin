@@ -59,6 +59,9 @@ assert_http "Auth /me (Accountant)"   "http://localhost:4100/me" "200" "GET" "" 
 assert_http "Auth /me (School Staff)" "http://localhost:4100/me" "200" "GET" "" "$STAFF_TOKEN"
 assert_http "Auth /change-password"   "http://localhost:4100/change-password" "200" "POST" '{"currentPassword":"password123","newPassword":"password123"}' "$STUDENT_TOKEN"
 assert_http "Auth /login bad pass"    "http://localhost:4100/login" "401" "POST" '{"username":"enterprise.principal","password":"wrong"}'
+assert_http "Auth /login bad chars 400" "http://localhost:4100/login" "400" "POST" '{"username":"bad user!@#","password":"password123"}'
+assert_http "Auth /reg bad user 400"  "http://localhost:4100/register" "400" "POST" '{"username":"invalid!@#","password":"password123","role":"Student","fullName":"Test User"}'
+assert_http "Auth /reg bad name 400"  "http://localhost:4100/register" "400" "POST" '{"username":"valid.user99","password":"password123","role":"Student","fullName":"Bad123@Name"}'
 assert_http "Auth /users search"      "http://localhost:4100/users?role=Student&q=aarav" "200"
 assert_http "Auth /impersonate"       "http://localhost:4100/impersonate" "200" "POST" '{"username":"rajesh.kumar"}' "$PRINCIPAL_TOKEN"
 assert_http "Auth /audit (Principal)" "http://localhost:4100/audit" "200" "GET" "" "$PRINCIPAL_TOKEN"

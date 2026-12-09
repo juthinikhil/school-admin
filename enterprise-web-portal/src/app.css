@@ -103,7 +103,7 @@ a { color: var(--primary); text-decoration: none; }
 .auth-highlight-item strong { display: block; font-size: 0.88rem; color: var(--text-strong); margin-bottom: 2px; }
 .auth-highlight-item small { font-size: 0.8rem; color: var(--muted); }
 .auth-card { width: 100%; max-width: 480px; min-width: 0; justify-self: center; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 24px 26px; box-shadow: var(--shadow-lg); display: flex; flex-direction: column; gap: 16px; }
-.auth-card .tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; width: 100%; }
+.auth-card .tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; width: 100%; }
 .auth-card .tabs .tab-btn { text-align: center; justify-content: center; }
 .auth-step-label { display: block; font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin-bottom: 8px; }
 .role-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
@@ -278,6 +278,14 @@ tbody tr:hover { background: var(--surface-subtle); }
   border-color: var(--primary);
   box-shadow: 0 0 0 3px var(--primary-soft);
 }
+.field input:disabled, .field select:disabled, .field textarea:disabled {
+  opacity: 0.62;
+  cursor: not-allowed;
+  background: var(--surface-subtle);
+  color: var(--muted);
+}
+.field-hint { font-size: 0.72rem; font-weight: 500; color: var(--muted); line-height: 1.3; }
+.field-error { font-size: 0.72rem; font-weight: 600; color: var(--danger); line-height: 1.3; }
 
 .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); width: 100%; margin-bottom: 14px; overflow-x: auto; scrollbar-width: none; }
 .tabs::-webkit-scrollbar { display: none; }

@@ -564,7 +564,11 @@ export async function demoApiFetch<T = any>(path: string, options: RequestInit =
 
   // --- AUTH ---
   if (p === '/api/auth/login' && method === 'POST') {
-    const found = st.users.find((u) => u.username === String(body.username || '').trim().toLowerCase());
+    const uname = String(body.username || '').trim().toLowerCase();
+    if (!/^[a-z0-9][a-z0-9._-]{1,38}[a-z0-9]$/.test(uname)) {
+      throw new Error('Username may only contain letters, numbers, dot (.), underscore (_), or hyphen (-).');
+    }
+    const found = st.users.find((u) => u.username === uname);
     if (!found) throw new Error('Unknown demo username. Try enterprise.principal, ramesh.sharma, rajesh.kumar, aarav.kumar, meena.accounts, suresh.clerk.');
     if (body.password !== 'password123' && (!found.password || body.password !== found.password)) {
       throw new Error('Invalid password (demo password is password123)');
@@ -622,19 +626,46 @@ export async function demoApiFetch<T = any>(path: string, options: RequestInit =
 
   if (p === '/api/auth/register' && method === 'POST') {
     const uname = String(body.username || '').trim().toLowerCase();
-    if (!uname || st.users.some((u) => u.username === uname)) throw new Error('Username missing or already exists');
+    if (!/^[a-z0-9][a-z0-9._-]{1,38}[a-z0-9]$/.test(uname)) {
+      throw new Error('Username must be 3–40 chars (letters, numbers, ., _, - only; no spaces or special symbols)');
+    }
+    if (st.users.some((u) => u.username === uname)) throw new Error('Username already exists');
+    const fn = String(body.fullName || '').trim();
+    if (fn && !/^[A-Za-z][A-Za-z\s.'-]{1,59}$/.test(fn)) {
+      throw new Error('Full name may only contain letters, spaces, dots, apostrophes, and hyphens');
+    }
+    if (!body.password || String(body.password).trim().length < 6) {
+      throw new Error('Password must be at least 6 characters');
+    }
+    const roleVal = (body.role as Role) || 'Student';
+    const gradeVal =
+      roleVal === 'Principal'
+        ? 'Administration'
+        : roleVal === 'Accountant'
+          ? 'Accounts & Fees'
+          : roleVal === 'Staff'
+            ? 'School Office & Library'
+            : roleVal === 'Parent'
+              ? ''
+              : body.grade || 'Class 8';
+    const linkedVal =
+      roleVal === 'Student'
+        ? body.linkedStudentId || `STU-${st.nextId}`
+        : roleVal === 'Parent'
+          ? body.linkedStudentId || null
+          : null;
     const created: UserProfile & { password?: string } = {
       id: st.nextId++,
       username: uname,
-      password: body.password || 'password123',
-      fullName: body.fullName || uname,
-      role: (body.role as Role) || 'Student',
+      password: body.password,
+      fullName: fn || uname,
+      role: roleVal,
       email: body.email || `${uname}@schoolos-enterprise.edu`,
-      grade: body.grade || 'Class 8',
-      section: body.section || 'Section A',
+      grade: gradeVal,
+      section: 'Section A',
       admissionNo: body.admissionNo || `ENT-2026-${st.nextId}`,
-      linkedStudentId: body.linkedStudentId || (body.role === 'Student' ? `STU-${st.nextId}` : null),
-      linkedStudentIds: body.linkedStudentIds || [],
+      linkedStudentId: linkedVal,
+      linkedStudentIds: body.linkedStudentIds || (roleVal === 'Parent' && linkedVal ? [linkedVal] : []),
       bloodGroup: body.bloodGroup || 'O+',
       guardianPhone: body.guardianPhone || '+91-98490-55000'
     };
