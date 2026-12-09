@@ -289,7 +289,7 @@
     <section class="auth-card">
       <div class="tabs">
         <button type="button" class={`tab-btn ${tab === 'login' ? 'active' : ''}`} onclick={() => { tab = 'login'; authError = ''; }}>
-          Username / Password
+          Sign In
         </button>
         <button type="button" class={`tab-btn ${tab === 'otp' ? 'active' : ''}`} onclick={() => { tab = 'otp'; authError = ''; }}>
           Mobile OTP
@@ -457,26 +457,20 @@
           {/if}
         </div>
       {:else}
-        <form onsubmit={handleRegister} novalidate class="list-stack" style="gap: 12px;">
-          <label class="field">
-            Full Name
-            <input bind:value={regName} required placeholder="e.g. Kavya Reddy" />
-            {#if regNameWarn}
-              <span class="field-error">{regNameWarn}</span>
-            {:else}
-              <span class="field-hint">Letters, spaces, dots, and hyphens only.</span>
-            {/if}
-          </label>
-          <label class="field">
-            Username
-            <input bind:value={regUser} required placeholder="e.g. kavya.reddy" />
-            {#if regUserWarn}
-              <span class="field-error">{regUserWarn}</span>
-            {:else}
-              <span class="field-hint">3–40 chars: a–z, 0–9, dot (.), underscore (_), or hyphen (-).</span>
-            {/if}
-          </label>
-          <div class="form-grid">
+        <form onsubmit={handleRegister} novalidate class="list-stack" style="gap: 11px;">
+          <div class="form-row">
+            <label class="field">
+              Full Name
+              <input bind:value={regName} required placeholder="e.g. Kavya Reddy" />
+              {#if regNameWarn}<span class="field-error">{regNameWarn}</span>{/if}
+            </label>
+            <label class="field">
+              Username
+              <input bind:value={regUser} required placeholder="e.g. kavya.reddy" />
+              {#if regUserWarn}<span class="field-error">{regUserWarn}</span>{/if}
+            </label>
+          </div>
+          <div class="form-row">
             <label class="field">
               Role
               <select value={regRole} onchange={(e) => handleRegRoleChange((e.target as HTMLSelectElement).value as Role)}>
@@ -493,50 +487,48 @@
                 required={!regPolicy.gradeDisabled && regPolicy.gradeRequired}
                 placeholder={regPolicy.gradePlaceholder}
               />
-              <span class="field-hint">{regPolicy.gradeHint}</span>
+              {#if regPolicy.gradeDisabled}<span class="field-hint">{regPolicy.gradeHint}</span>{/if}
             </label>
           </div>
-          <label class="field">
-            {regPolicy.studentIdLabel}
-            <input
-              bind:value={regStudentId}
-              disabled={regPolicy.studentIdDisabled}
-              required={!regPolicy.studentIdDisabled && regPolicy.studentIdRequired}
-              placeholder={regPolicy.studentIdPlaceholder}
-            />
-            <span class="field-hint">{regPolicy.studentIdHint}</span>
-          </label>
-          <label class="field">
-            Password
-            <div style="position: relative;">
+          <div class="form-row">
+            <label class="field">
+              {regPolicy.studentIdLabel}
               <input
-                type={regShowPass ? 'text' : 'password'}
-                bind:value={regPass}
-                required
-                minlength={6}
-                placeholder="Minimum 6 characters"
-                style="padding-right: 40px;"
+                bind:value={regStudentId}
+                disabled={regPolicy.studentIdDisabled}
+                required={!regPolicy.studentIdDisabled && regPolicy.studentIdRequired}
+                placeholder={regPolicy.studentIdPlaceholder}
               />
-              <button
-                type="button"
-                onclick={() => (regShowPass = !regShowPass)}
-                aria-label={regShowPass ? 'Hide password' : 'Show password'}
-                style="position: absolute; right: 6px; top: 50%; transform: translateY(-50%); background: transparent; border: none; color: var(--muted); cursor: pointer; display: flex; padding: 6px;"
-              >
-                {#if regShowPass}<EyeOff size={16} />{:else}<Eye size={16} />{/if}
-              </button>
-            </div>
-            {#if regPassWarn}
-              <span class="field-error">{regPassWarn}</span>
-            {:else}
-              <span class="field-hint">Minimum 6 characters; avoid spaces-only passwords.</span>
-            {/if}
-          </label>
+              {#if regPolicy.studentIdDisabled}<span class="field-hint">{regPolicy.studentIdHint}</span>{/if}
+            </label>
+            <label class="field">
+              Password
+              <div style="position: relative;">
+                <input
+                  type={regShowPass ? 'text' : 'password'}
+                  bind:value={regPass}
+                  required
+                  minlength={6}
+                  placeholder="Min 6 characters"
+                  style="padding-right: 38px;"
+                />
+                <button
+                  type="button"
+                  onclick={() => (regShowPass = !regShowPass)}
+                  aria-label={regShowPass ? 'Hide password' : 'Show password'}
+                  style="position: absolute; right: 6px; top: 50%; transform: translateY(-50%); background: transparent; border: none; color: var(--muted); cursor: pointer; display: flex; padding: 6px;"
+                >
+                  {#if regShowPass}<EyeOff size={16} />{:else}<Eye size={16} />{/if}
+                </button>
+              </div>
+              {#if regPassWarn}<span class="field-error">{regPassWarn}</span>{/if}
+            </label>
+          </div>
           <button
             class="btn btn-primary btn-lg"
             type="submit"
             disabled={busy}
-            style="width: 100%; justify-content: center;"
+            style="width: 100%; justify-content: center; margin-top: 2px;"
           >
             {busy ? 'Creating account...' : 'Register & Sign In'}
           </button>

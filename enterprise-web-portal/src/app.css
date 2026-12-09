@@ -82,29 +82,52 @@ a { color: var(--primary); text-decoration: none; }
 }
 .auth-shell {
   min-height: 100vh;
-  max-width: 1140px;
+  max-width: 1080px;
   margin: 0 auto;
-  padding: 28px 24px;
+  padding: 32px 24px;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 480px);
-  gap: 40px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 460px);
+  gap: 52px;
   align-items: center;
   justify-content: center;
 }
-.auth-intro { display: flex; flex-direction: column; gap: 22px; min-width: 0; width: 100%; }
+.auth-intro { display: flex; flex-direction: column; gap: 18px; min-width: 0; width: 100%; }
 .auth-intro .school-brand { max-width: 100%; flex-shrink: 1; min-width: 0; }
 .auth-intro .school-brand > div { min-width: 0; }
 .auth-intro .school-brand strong { white-space: normal; line-height: 1.25; }
 .auth-intro .school-brand small { white-space: normal; line-height: 1.35; }
-.auth-headline h1 { font-size: clamp(1.7rem, 3vw, 2.3rem); font-weight: 800; color: var(--text-strong); letter-spacing: -0.03em; line-height: 1.15; margin: 12px 0 10px; }
-.auth-headline p { color: var(--muted); font-size: 0.96rem; max-width: 46ch; }
-.auth-highlights { display: grid; gap: 12px; }
-.auth-highlight-item { padding: 14px 16px; border-radius: 12px; background: var(--surface); border: 1px solid var(--border); box-shadow: var(--shadow); }
-.auth-highlight-item strong { display: block; font-size: 0.88rem; color: var(--text-strong); margin-bottom: 2px; }
-.auth-highlight-item small { font-size: 0.8rem; color: var(--muted); }
-.auth-card { width: 100%; max-width: 480px; min-width: 0; justify-self: center; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 24px 26px; box-shadow: var(--shadow-lg); display: flex; flex-direction: column; gap: 16px; }
-.auth-card .tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; width: 100%; }
-.auth-card .tabs .tab-btn { text-align: center; justify-content: center; }
+.auth-headline h1 { font-size: clamp(1.65rem, 2.8vw, 2.2rem); font-weight: 800; color: var(--text-strong); letter-spacing: -0.03em; line-height: 1.15; margin: 10px 0 8px; }
+.auth-headline p { color: var(--muted); font-size: 0.94rem; max-width: 42ch; }
+.auth-highlights { display: grid; gap: 10px; }
+.auth-highlight-item { padding: 12px 14px; border-radius: 10px; background: var(--surface); border: 1px solid var(--border); }
+.auth-highlight-item strong { display: block; font-size: 0.85rem; color: var(--text-strong); margin-bottom: 2px; }
+.auth-highlight-item small { font-size: 0.78rem; color: var(--muted); }
+.auth-card { width: 100%; max-width: 460px; min-width: 0; justify-self: center; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 22px 24px; box-shadow: var(--shadow-lg); display: flex; flex-direction: column; gap: 14px; }
+.auth-card .tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  width: 100%;
+  margin-bottom: 2px;
+  padding: 4px;
+  border: none;
+  border-radius: 10px;
+  background: var(--surface-subtle);
+}
+.auth-card .tabs .tab-btn {
+  text-align: center;
+  justify-content: center;
+  padding: 8px 6px;
+  border-bottom: none;
+  border-radius: 7px;
+  font-size: 0.8rem;
+  transition: background 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
+}
+.auth-card .tabs .tab-btn.active {
+  background: var(--surface);
+  color: var(--primary);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+}
 .auth-step-label { display: block; font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin-bottom: 8px; }
 .role-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .role-tile { text-align: left; padding: 10px 11px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface-subtle); cursor: pointer; font: inherit; transition: all 0.15s ease; }
@@ -347,14 +370,15 @@ tbody tr:hover { background: var(--surface-subtle); }
     gap: 20px;
   }
   .auth-intro {
-    max-width: 480px;
+    max-width: 460px;
     width: 100%;
     align-items: center;
     text-align: center;
-    gap: 14px;
+    gap: 10px;
   }
   .auth-intro .school-brand { justify-content: center; text-align: left; }
-  .auth-headline p { margin: 0 auto; }
+  .auth-headline h1 { font-size: 1.4rem; margin: 4px 0 0; }
+  .auth-headline .badge, .auth-headline p { display: none; }
   .auth-highlights { display: none; }
   .bar-top-inner { padding: 10px 16px; gap: 10px; }
   .bar-modules-inner { padding: 0 12px; }
