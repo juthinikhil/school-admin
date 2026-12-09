@@ -219,6 +219,8 @@ if [ -n "$DOC_ID" ]; then
   assert_http "GET /comms/docs/:id/dl"   "http://localhost:4104/documents/${DOC_ID}/download" "200"
   assert_http "DELETE /comms/docs/:id"   "http://localhost:4104/documents/${DOC_ID}" "200" "DELETE" "" "$STAFF_TOKEN"
 fi
+assert_http "Cert Row-Scope: Other 403" "http://localhost:4104/certificates?studentId=STU-802" "403" "GET" "" "$STUDENT_TOKEN"
+assert_http "HR Audit (Accountant)"     "http://localhost:4105/audit" "200" "GET" "" "$ACCOUNTANT_TOKEN"
 assert_http "Workflow Studio UI"      "http://localhost:8282" "200"
 assert_http "Workflow Studio /api"    "http://localhost:8282/api/auth/health" "200"
 assert_http "Workflow Studio /api/hr" "http://localhost:8282/api/hr/health" "200"

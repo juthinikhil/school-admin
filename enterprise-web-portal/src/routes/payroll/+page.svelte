@@ -18,18 +18,20 @@
   let expForm = $state({ category: 'Science Lab', title: '', vendor: '', amount: 4500, expenseDate: new Date().toISOString().split('T')[0] });
 
   async function loadAll(u?: UserProfile) {
+    const isFinance = u ? canAccess(u, 'Principal', 'Accountant') : false;
+    const canViewExpenses = u ? canAccess(u, 'Principal', 'Accountant', 'Staff') : false;
     try {
       const [pRes, eRes, sRes] = await Promise.all([
         apiFetch('/api/hr/payroll'),
-        apiFetch('/api/hr/expenses'),
-        apiFetch('/api/hr/salary-structures')
+        canViewExpenses ? apiFetch('/api/hr/expenses') : Promise.resolve({ expenses: [] }),
+        isFinance ? apiFetch('/api/hr/salary-structures') : Promise.resolve({ structures: [] })
       ]);
       slips = pRes.slips || [];
       paySummary = pRes.summary || { totalNet: 0, paidTotal: 0, pendingTotal: 0 };
       expenses = eRes.expenses || [];
       structures = sRes.structures || [];
 
-      if (u && canAccess(u, 'Principal', 'Accountant')) {
+      if (isFinance) {
         const [uRes, aRes] = await Promise.all([
           apiFetch('/api/auth/users').catch(() => ({ users: [] })),
           apiFetch('/api/hr/audit').catch(() => ({ logs: [] }))
@@ -54,10 +56,11 @@
 >
   {#snippet children(user)}
     {@const isFinance = canAccess(user, 'Principal', 'Accountant')}
+    {@const canExpenses = canAccess(user, 'Principal', 'Accountant', 'Staff')}
 
     {#if !isFinance}
       <div class="role-scope-banner">
-        <span><strong>{user.role} Payslips:</strong> Showing only personal salary slips for <code>{user.username}</code>.</span>
+        <span><strong>{user.role} Payslips:</strong> Showing personal salary slips for <code>{user.username}</code>.</span>
         <span class="badge info">Personal Scope</span>
       </div>
     {/if}
@@ -66,26 +69,30 @@
       <div class="kpi-card"><div class="kpi-label">Total Payroll (₹)</div><div class="kpi-value">{inr(paySummary.totalNet)}</div><div class="kpi-sub">{slips.length} salary slips</div></div>
       <div class="kpi-card"><div class="kpi-label">Disbursed Salaries</div><div class="kpi-value">{inr(paySummary.paidTotal)}</div><div class="kpi-sub">NEFT / Bank settled</div></div>
       <div class="kpi-card"><div class="kpi-label">Pending Payroll</div><div class="kpi-value">{inr(paySummary.pendingTotal)}</div><div class="kpi-sub">Awaiting payout</div></div>
-      <div class="kpi-card"><div class="kpi-label">School Expenses</div><div class="kpi-value">{inr(totalExp)}</div><div class="kpi-sub">{pendingExp} pending approval</div></div>
+      {#if canExpenses}
+        <div class="kpi-card"><div class="kpi-label">School Expenses</div><div class="kpi-value">{inr(totalExp)}</div><div class="kpi-sub">{pendingExp} pending approval</div></div>
+      {/if}
     </section>
 
     <section class="card">
       <div class="card-header">
         <div class="tabs" style="margin-bottom: 0; border-bottom: none; width: auto;">
           <button type="button" class={`tab-btn ${tab === 'slips' ? 'active' : ''}`} onclick={() => (tab = 'slips')}>Monthly Payslips ({slips.length})</button>
-          <button type="button" class={`tab-btn ${tab === 'expenses' ? 'active' : ''}`} onclick={() => (tab = 'expenses')}>School Expenses ({expenses.length})</button>
-          <button type="button" class={`tab-btn ${tab === 'structures' ? 'active' : ''}`} onclick={() => (tab = 'structures')}>Pay Bands</button>
+          {#if canExpenses}
+            <button type="button" class={`tab-btn ${tab === 'expenses' ? 'active' : ''}`} onclick={() => (tab = 'expenses')}>School Expenses ({expenses.length})</button>
+          {/if}
           {#if isFinance}
+            <button type="button" class={`tab-btn ${tab === 'structures' ? 'active' : ''}`} onclick={() => (tab = 'structures')}>Pay Bands</button>
             <button type="button" class={`tab-btn ${tab === 'audit' ? 'active' : ''}`} onclick={() => (tab = 'audit')}>Activity Log ({hrAudit.length})</button>
           {/if}
         </div>
         <div class="chip-row no-print">
-          <button class="btn btn-sm desktop-only-tools" type="button" onclick={() => window.print()}>Print Statement</button>
-          <button class="btn btn-soft btn-sm desktop-only-tools" type="button" onclick={() => (expOpen = true)}>+ Log Expense</button>
+          <button class="btn btn-sm" type="button" onclick={() => window.print()}>Print Statement</button>
+          {#if canExpenses}
+            <button class="btn btn-soft btn-sm" type="button" onclick={() => (expOpen = true)}>+ Log Expense</button>
+          {/if}
           {#if isFinance}
             <button class="btn btn-primary btn-sm" type="button" onclick={() => (runOpen = true)}>+ Run Monthly Payroll</button>
-          {:else}
-            <button class="btn btn-primary btn-sm" type="button" onclick={() => (expOpen = true)}>+ Log Expense</button>
           {/if}
         </div>
       </div>

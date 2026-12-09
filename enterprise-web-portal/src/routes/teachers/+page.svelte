@@ -4,6 +4,7 @@
   import Drawer from '#lib/components/Drawer.svelte';
   import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
   import { apiFetch, canAccess, showToast, type UserProfile } from '#lib/school.svelte';
+  import { validateEmailOptional, validateFullName, validatePassword, validateUsername } from '#lib/validation';
 
   let deleteTarget = $state<UserProfile | null>(null);
   let deleteBusy = $state(false);
@@ -67,6 +68,14 @@
 
   async function saveTeacher(e: Event) {
     e.preventDefault();
+    const err =
+      (!editingId ? validateUsername(form.username) || validatePassword(form.password) : '') ||
+      validateFullName(form.fullName) ||
+      validateEmailOptional(form.email);
+    if (err) {
+      showToast(err, true);
+      return;
+    }
     try {
       if (editingId) {
         await apiFetch(`/api/auth/users/${encodeURIComponent(editingId)}`, {

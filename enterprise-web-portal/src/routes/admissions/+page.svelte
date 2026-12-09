@@ -2,7 +2,7 @@
   import SchoolShell from '#lib/components/SchoolShell.svelte';
   import Drawer from '#lib/components/Drawer.svelte';
   import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
-  import { apiFetch, appHref, canAccess, showToast } from '#lib/school.svelte';
+  import { apiFetch, appHref, canAccess, showToast, type UserProfile } from '#lib/school.svelte';
 
   let enrollTarget = $state<any>(null);
   let enrollBusy = $state(false);
@@ -35,7 +35,12 @@
   let assessOpen = $state(false);
   let assessForm = $state({ enquiryId: 0, testScore: 88, readinessRating: 'Highly Recommended', remarks: '' });
 
-  async function loadAll() {
+  let lastActor = $state<UserProfile | undefined>(undefined);
+
+  async function loadAll(u?: UserProfile) {
+    const actor = u || lastActor;
+    if (u) lastActor = u;
+    const isAdmin = actor ? canAccess(actor, 'Principal', 'Staff') : false;
     try {
       const qs = new URLSearchParams();
       if (stageFilter) qs.set('stage', stageFilter);
@@ -43,7 +48,7 @@
       const [eRes, aRes, logRes] = await Promise.all([
         apiFetch(`/api/admissions/enquiries?${qs.toString()}`),
         apiFetch('/api/admissions/assessments').catch(() => ({ assessments: [] })),
-        apiFetch('/api/admissions/audit').catch(() => ({ logs: [] }))
+        isAdmin ? apiFetch('/api/admissions/audit').catch(() => ({ logs: [] })) : Promise.resolve({ logs: [] })
       ]);
       enquiries = eRes.enquiries || [];
       summary = eRes.summary || summary;
@@ -100,7 +105,9 @@
         <div class="tabs" style="margin-bottom: 0; border-bottom: none; width: auto;">
           <button type="button" class={`tab-btn ${tab === 'pipeline' ? 'active' : ''}`} onclick={() => (tab = 'pipeline')}>Admissions Pipeline ({enquiries.length})</button>
           <button type="button" class={`tab-btn ${tab === 'assessments' ? 'active' : ''}`} onclick={() => (tab = 'assessments')}>Entrance Assessments ({assessments.length})</button>
-          <button type="button" class={`tab-btn ${tab === 'audit' ? 'active' : ''}`} onclick={() => (tab = 'audit')}>Activity Log ({admAudit.length})</button>
+          {#if isAdmin}
+            <button type="button" class={`tab-btn ${tab === 'audit' ? 'active' : ''}`} onclick={() => (tab = 'audit')}>Activity Log ({admAudit.length})</button>
+          {/if}
         </div>
         <div class="chip-row">
           <input type="search" placeholder="Search applicant..." value={q} oninput={(e) => { q = (e.target as HTMLInputElement).value; loadAll(); }} style="width: auto;" />

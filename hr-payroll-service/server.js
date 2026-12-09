@@ -355,7 +355,7 @@ app.get('/summary', async (req, res) => {
   }
 });
 
-app.get('/audit', requireRole(['Principal']), async (req, res) => {
+app.get('/audit', requireRole(['Principal', 'Accountant']), async (req, res) => {
   try {
     const result = await pool.query(
       'SELECT id, actor, role, action, details, created_at AS "createdAt" FROM hr_audit_logs ORDER BY id DESC LIMIT 50'

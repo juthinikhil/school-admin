@@ -4,6 +4,7 @@
   import Drawer from '#lib/components/Drawer.svelte';
   import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
   import { apiFetch, appHref, canAccess, getChildIds, showToast, type UserProfile } from '#lib/school.svelte';
+  import { validateEmailOptional, validateFullName, validatePassword, validatePhoneDigits, validateUsername } from '#lib/validation';
 
   let deleteTarget = $state<UserProfile | null>(null);
   let deleteBusy = $state(false);
@@ -56,6 +57,15 @@
 
   async function saveParent(e: Event) {
     e.preventDefault();
+    const err =
+      (!editingId ? validateUsername(form.username) || validatePassword(form.password) : '') ||
+      validateFullName(form.fullName) ||
+      validateEmailOptional(form.email) ||
+      validatePhoneDigits(form.guardianPhone, false);
+    if (err) {
+      showToast(err, true);
+      return;
+    }
     const ids = form.linkedStudentIdsText.split(',').map((s) => s.trim()).filter(Boolean);
     try {
       if (editingId) {

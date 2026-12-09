@@ -1157,7 +1157,12 @@ export async function demoApiFetch<T = any>(path: string, options: RequestInit =
     return (st.library[idx] || {}) as T;
   }
   if (p === '/api/comms/certificates') {
-    if (method === 'GET') return { certificates: st.certificates } as T;
+    if (method === 'GET') {
+      const restricted = actor.role === 'Parent' || actor.role === 'Student';
+      const allowed = actor.linkedStudentIds?.length ? actor.linkedStudentIds : [actor.linkedStudentId || actor.username];
+      const certs = restricted ? st.certificates.filter((c) => allowed.includes(c.studentId)) : st.certificates;
+      return { certificates: certs } as T;
+    }
     if (method === 'POST') {
       const item = { id: st.nextId++, status: 'Issued', issuedBy: actor.fullName, ...body };
       st.certificates.unshift(item);
@@ -1167,10 +1172,17 @@ export async function demoApiFetch<T = any>(path: string, options: RequestInit =
   }
   if (p === '/api/comms/documents') {
     const docs = (st as any).documents || [
-      { id: 1, title: 'Academic Calendar 2026-27 (Telangana)', category: 'Circular / Notice', studentId: '', fileName: 'calendar-2026-27.pdf', mimeType: 'application/pdf', sizeBytes: 42800, uploadedBy: 'Dr. Ananya Rao', createdAt: dayStr(-5) }
+      { id: 1, title: 'Academic Calendar 2026–27 (Telangana)', category: 'Circular / Notice', studentId: '', fileName: 'academic-calendar-2026-27.pdf', mimeType: 'application/pdf', sizeBytes: 42800, uploadedBy: 'Dr. Ananya Rao', createdAt: dayStr(-5) },
+      { id: 2, title: 'CBSE Affiliation & Safety Compliance', category: 'Compliance / Audit', studentId: '', fileName: 'cbse-affiliation-compliance.pdf', mimeType: 'application/pdf', sizeBytes: 38400, uploadedBy: 'Dr. Ananya Rao', createdAt: dayStr(-4) },
+      { id: 3, title: 'Campus Bus Routes & GPS Safety SOP', category: 'Transport Policy', studentId: '', fileName: 'transport-gps-safety-sop.pdf', mimeType: 'application/pdf', sizeBytes: 29100, uploadedBy: 'Suresh Babu', createdAt: dayStr(-3) },
+      { id: 4, title: 'Transfer & Bonafide Dossier — STU-1001', category: 'Admission Doc', studentId: 'STU-1001', fileName: 'stu-1001-bonafide-sample.pdf', mimeType: 'application/pdf', sizeBytes: 18600, uploadedBy: 'Suresh Babu', createdAt: dayStr(-2) }
     ];
     (st as any).documents = docs;
-    if (method === 'GET') return { documents: docs } as T;
+    if (method === 'GET') {
+      const restricted = actor.role === 'Parent' || actor.role === 'Student';
+      const allowed = actor.linkedStudentIds?.length ? actor.linkedStudentIds : [actor.linkedStudentId || actor.username];
+      return { documents: restricted ? docs.filter((d: any) => !d.studentId || allowed.includes(d.studentId)) : docs } as T;
+    }
     if (method === 'POST') {
       const item = { id: st.nextId++, title: body.title, category: body.category || 'Admission Doc', studentId: body.studentId || '', fileName: body.fileName || 'doc.pdf', mimeType: body.mimeType || 'application/pdf', sizeBytes: 12400, uploadedBy: actor.fullName, createdAt: new Date().toISOString() };
       docs.unshift(item);

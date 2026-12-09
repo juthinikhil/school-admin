@@ -92,9 +92,9 @@
         <div class="kpi-sub">SA-1 / FA-1 average</div>
       </div>
       <div class="kpi-card">
-        <div class="kpi-label">Pending Fees (₹)</div>
+        <div class="kpi-label">Child Fee Balance (₹)</div>
         <div class="kpi-value">{feeDue}</div>
-        <div class="kpi-sub"><a href={appHref('/finance')}>Open Fee Ledger →</a></div>
+        <div class="kpi-sub"><a href={appHref('/finance')}>{students.length > 1 ? 'Selected child · All children in Ledger →' : 'Open Fee Ledger →'}</a></div>
       </div>
       <div class="kpi-card">
         <div class="kpi-label">Next Exam</div>
@@ -127,7 +127,9 @@
           {#if canAccess(user, 'Principal', 'Teacher')}
             <button class="btn btn-soft btn-sm" type="button" onclick={() => (ptmOpen = true)}>+ Add PTM Slot</button>
           {/if}
-          <button class="btn btn-primary btn-sm" type="button" onclick={() => (escOpen = true)}>+ Raise Principal Ticket</button>
+          {#if canAccess(user, 'Parent')}
+            <button class="btn btn-primary btn-sm" type="button" onclick={() => (escOpen = true)}>+ Raise Principal Ticket</button>
+          {/if}
         </div>
       </div>
 

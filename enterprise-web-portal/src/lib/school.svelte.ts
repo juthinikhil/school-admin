@@ -90,6 +90,7 @@ export interface NavItem {
   group: NavGroup;
   roles: Role[];
   roleLabels?: Partial<Record<Role, string>>;
+  roleShortLabels?: Partial<Record<Role, string>>;
 }
 
 export function moduleLabel(item: NavItem, role?: Role): string {
@@ -97,14 +98,34 @@ export function moduleLabel(item: NavItem, role?: Role): string {
 }
 
 export function moduleShortLabel(item: NavItem, role?: Role): string {
-  return item.shortLabel || moduleLabel(item, role);
+  return (role && item.roleShortLabels?.[role]) || item.shortLabel || moduleLabel(item, role);
+}
+
+const MOBILE_PRIORITY_BY_ROLE: Record<Role, string[]> = {
+  Principal: ['home', 'principal', 'students', 'finance'],
+  Teacher: ['home', 'attendance', 'academics', 'timetable'],
+  Parent: ['parent', 'academics', 'finance', 'dossier'],
+  Student: ['dossier', 'academics', 'timetable', 'attendance'],
+  Accountant: ['finance', 'payroll', 'reports', 'campus'],
+  Staff: ['comms', 'admissions', 'students', 'campus']
+};
+
+export function getMobileNavModules(role: Role | undefined, allowedModules: NavItem[]): NavItem[] {
+  const byId = new Map(allowedModules.map((m) => [m.id, m]));
+  const ids = role ? MOBILE_PRIORITY_BY_ROLE[role] || [] : [];
+  const picked = ids.map((id) => byId.get(id)).filter((x): x is NavItem => Boolean(x));
+  for (const m of allowedModules) {
+    if (picked.length >= 4) break;
+    if (!picked.some((p) => p.id === m.id)) picked.push(m);
+  }
+  return picked.slice(0, 4);
 }
 
 export const MODULES: NavItem[] = [
   { id: 'home', href: '/overview', label: 'Home', shortLabel: 'Home', group: 'daily', roles: ALL_ROLES },
   { id: 'principal', href: '/principal-ops', label: 'Principal Desk', shortLabel: 'Desk', group: 'daily', roles: ['Principal'] },
   { id: 'parent', href: '/parent-portal', label: 'Parent Desk', shortLabel: 'Recap', group: 'daily', roles: ['Teacher', 'Parent'], roleLabels: { Teacher: 'Class Recap & PTM' } },
-  { id: 'attendance', href: '/attendance', label: 'Attendance', shortLabel: 'Roll-Call', group: 'daily', roles: ['Principal', 'Teacher', 'Parent', 'Student', 'Staff'] },
+  { id: 'attendance', href: '/attendance', label: 'Attendance', shortLabel: 'Roll-Call', group: 'daily', roles: ['Principal', 'Teacher', 'Parent', 'Student', 'Staff'], roleShortLabels: { Parent: 'Attendance', Student: 'Attendance', Staff: 'Attendance' } },
   { id: 'timetable', href: '/timetable', label: 'Timetable', shortLabel: 'Schedule', group: 'daily', roles: ['Principal', 'Teacher', 'Parent', 'Student', 'Staff'] },
   { id: 'academics', href: '/academics', label: 'Marks & Homework', shortLabel: 'Marks', group: 'daily', roles: ['Principal', 'Teacher', 'Parent', 'Student'] },
   { id: 'students', href: '/students', label: 'Students', shortLabel: 'Students', group: 'campus', roles: ['Principal', 'Teacher', 'Staff'] },
@@ -113,7 +134,7 @@ export const MODULES: NavItem[] = [
   { id: 'admissions', href: '/admissions', label: 'Admissions', shortLabel: 'Admit', group: 'campus', roles: ['Principal', 'Staff', 'Teacher'] },
   { id: 'campus', href: '/schoolinfo', label: 'Bus, Holidays & Docs', shortLabel: 'Campus', group: 'campus', roles: ALL_ROLES },
   { id: 'finance', href: '/finance', label: 'Fees (₹)', shortLabel: 'Fees (₹)', group: 'office', roles: ['Principal', 'Accountant', 'Parent', 'Student'] },
-  { id: 'payroll', href: '/payroll', label: 'Salaries & Expenses', shortLabel: 'Payroll', group: 'office', roles: ['Principal', 'Accountant', 'Teacher', 'Staff'] },
+  { id: 'payroll', href: '/payroll', label: 'Salaries & Expenses', shortLabel: 'Payroll', group: 'office', roles: ['Principal', 'Accountant', 'Teacher', 'Staff'], roleLabels: { Teacher: 'My Payslips', Staff: 'Payslips & Bills' }, roleShortLabels: { Teacher: 'Payslips', Staff: 'Payslips' } },
   { id: 'comms', href: '/communication', label: 'Notices & Alerts', shortLabel: 'Notices', group: 'office', roles: ALL_ROLES },
   { id: 'reports', href: '/reports', label: 'Reports & Export', shortLabel: 'Reports', group: 'office', roles: ['Principal', 'Teacher', 'Accountant', 'Staff'] },
   { id: 'ai', href: '/ai', label: 'Study Helper', shortLabel: 'Tutor', group: 'office', roles: ['Principal', 'Teacher', 'Parent', 'Student'] },

@@ -41,6 +41,7 @@
     applyTheme,
     clearSession,
     getLandingPage,
+    getMobileNavModules,
     getTheme,
     getToken,
     inferModuleKey,
@@ -710,7 +711,7 @@
     </div>
 
     <nav class="mobile-bottom-nav" aria-label="Bottom Navigation">
-      {#each allowedModules.slice(0, 4) as m}
+      {#each getMobileNavModules(user.role, allowedModules) as m}
         <a href={resolveHref(m.href)} class={`mob-tab ${m.id === modKey ? 'active' : ''}`}>
           {@render modIcon(m.id)}
           <span>{moduleShortLabel(m, user.role)}</span>

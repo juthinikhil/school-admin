@@ -2,7 +2,7 @@
   import SchoolShell from '#lib/components/SchoolShell.svelte';
   import DonutChart from '#lib/components/DonutChart.svelte';
   import BarChart from '#lib/components/BarChart.svelte';
-  import { apiFetch, appHref, inr, showToast } from '#lib/school.svelte';
+  import { apiFetch, appHref, canAccess, inr, showToast } from '#lib/school.svelte';
 
   let grades = $state<any[]>([]);
   let attSummary = $state({ rate: 100, present: 0, total: 0 });
@@ -55,24 +55,31 @@
   allowedRoles={['Principal', 'Teacher', 'Accountant', 'Staff']}
   onUser={loadReports}
 >
-  {#snippet children(_user)}
+  {#snippet children(user)}
+    {@const showAcad = canAccess(user, 'Principal', 'Teacher', 'Staff')}
+    {@const showFin = canAccess(user, 'Principal', 'Accountant', 'Staff')}
+
     <section class="kpi-grid">
       <div class="kpi-card" style="display: flex; align-items: center; gap: 14px;">
         <DonutChart pct={attSummary.rate} color="#15803d" />
         <div><div class="kpi-label">Attendance Rate</div><div class="kpi-sub">{attSummary.present}/{attSummary.total} records present</div></div>
       </div>
-      <div class="kpi-card" style="display: flex; align-items: center; gap: 14px;">
-        <DonutChart pct={feePct} color="#1d4ed8" />
-        <div><div class="kpi-label">Fees Collected</div><div class="kpi-sub">{inr(billSummary.paidAmount)} of {inr(billSummary.totalAmount)}</div></div>
-      </div>
-      <div class="kpi-card" style="display: flex; align-items: center; gap: 14px;">
-        <DonutChart pct={avgScore} color="#b45309" />
-        <div><div class="kpi-label">Mean Marks</div><div class="kpi-sub">{grades.length} subject evaluations</div></div>
-      </div>
-      <div class="kpi-card" style="display: flex; align-items: center; gap: 14px;">
-        <DonutChart pct={passRate} color="#0f766e" />
-        <div><div class="kpi-label">Pass Rate</div><div class="kpi-sub">{courses.length} active subjects</div></div>
-      </div>
+      {#if showFin}
+        <div class="kpi-card" style="display: flex; align-items: center; gap: 14px;">
+          <DonutChart pct={feePct} color="#1d4ed8" />
+          <div><div class="kpi-label">Fees Collected</div><div class="kpi-sub">{inr(billSummary.paidAmount)} of {inr(billSummary.totalAmount)}</div></div>
+        </div>
+      {/if}
+      {#if showAcad}
+        <div class="kpi-card" style="display: flex; align-items: center; gap: 14px;">
+          <DonutChart pct={avgScore} color="#b45309" />
+          <div><div class="kpi-label">Mean Marks</div><div class="kpi-sub">{grades.length} subject evaluations</div></div>
+        </div>
+        <div class="kpi-card" style="display: flex; align-items: center; gap: 14px;">
+          <DonutChart pct={passRate} color="#0f766e" />
+          <div><div class="kpi-label">Pass Rate</div><div class="kpi-sub">{courses.length} active subjects</div></div>
+        </div>
+      {/if}
     </section>
 
     <section class="card">
@@ -80,9 +87,13 @@
       <BarChart
         items={[
           { label: 'Attendance Presence', value: attSummary.rate, color: '#15803d' },
-          { label: 'Fee Collection Rate', value: feePct, color: '#1d4ed8' },
-          { label: 'Mean Academic Score', value: avgScore, color: '#b45309' },
-          { label: 'Pass Rate (>= 60%)', value: passRate, color: '#0f766e' }
+          ...(showFin ? [{ label: 'Fee Collection Rate', value: feePct, color: '#1d4ed8' }] : []),
+          ...(showAcad
+            ? [
+                { label: 'Mean Academic Score', value: avgScore, color: '#b45309' },
+                { label: 'Pass Rate (>= 60%)', value: passRate, color: '#0f766e' }
+              ]
+            : [])
         ]}
       />
     </section>
@@ -91,18 +102,20 @@
       <div class="card-header">
         <div><h3>Download School Reports (Excel / CSV)</h3><small>Download student marks, attendance, and fee records for school reviews and PTM</small></div>
         <div class="chip-row">
-          <button
-            class="btn btn-primary btn-sm"
-            type="button"
-            onclick={() =>
-              downloadCsv(
-                'school-grades.csv',
-                ['StudentID', 'StudentName', 'Course', 'Term', 'Score', 'Grade', 'Approved'],
-                grades.map((g) => [g.studentId, g.studentName, g.courseId, g.examTerm || 'SA-1', g.score, g.gradeLetter, g.reportLocked ? 'Yes' : 'No'])
-              )}
-          >
-            ⬇ Export Grades CSV ({grades.length})
-          </button>
+          {#if showAcad}
+            <button
+              class="btn btn-primary btn-sm"
+              type="button"
+              onclick={() =>
+                downloadCsv(
+                  'school-grades.csv',
+                  ['StudentID', 'StudentName', 'Course', 'Term', 'Score', 'Grade', 'Approved'],
+                  grades.map((g) => [g.studentId, g.studentName, g.courseId, g.examTerm || 'SA-1', g.score, g.gradeLetter, g.reportLocked ? 'Yes' : 'No'])
+                )}
+            >
+              ⬇ Export Grades CSV ({grades.length})
+            </button>
+          {/if}
           <button
             class="btn btn-soft btn-sm"
             type="button"
@@ -115,39 +128,43 @@
           >
             ⬇ Export Attendance CSV ({attRecords.length})
           </button>
-          <button
-            class="btn btn-soft btn-sm"
-            type="button"
-            onclick={() =>
-              downloadCsv(
-                'school-fees-inr.csv',
-                ['ReceiptID', 'StudentID', 'StudentName', 'Term', 'AmountINR', 'Status', 'PaymentMode', 'Ref'],
-                invoices.map((i) => [i.id, i.studentId, i.studentName || '', i.term, i.amount, i.status, i.paymentMode || '', i.paymentRef || ''])
-              )}
-          >
-            ⬇ Export Fee Ledger CSV ({invoices.length})
-          </button>
+          {#if showFin}
+            <button
+              class="btn btn-soft btn-sm"
+              type="button"
+              onclick={() =>
+                downloadCsv(
+                  'school-fees-inr.csv',
+                  ['ReceiptID', 'StudentID', 'StudentName', 'Term', 'AmountINR', 'Status', 'PaymentMode', 'Ref'],
+                  invoices.map((i) => [i.id, i.studentId, i.studentName || '', i.term, i.amount, i.status, i.paymentMode || '', i.paymentRef || ''])
+                )}
+            >
+              ⬇ Export Fee Ledger CSV ({invoices.length})
+            </button>
+          {/if}
         </div>
       </div>
     </section>
 
-    <section class="card">
-      <div class="card-header">
-        <h3>Academic Support Flags (&lt; 75% Score)</h3>
-        <span class="badge warn">{supportFlags.length} flagged</span>
-      </div>
-      <div class="list">
-        {#if supportFlags.length}
-          {#each supportFlags as g}
-            <div class="list-item">
-              <div><strong>{g.studentName}</strong> · <code>{g.courseId}</code><small>Scored {g.score}% ({g.gradeLetter}) in {g.examTerm || 'SA-1'}</small></div>
-              <a class="btn btn-soft btn-sm" href={appHref(`/student-profile?id=${encodeURIComponent(g.studentId)}`)}>360° Review →</a>
-            </div>
-          {/each}
-        {:else}
-          <p><small>All students are scoring 75% or above.</small></p>
-        {/if}
-      </div>
-    </section>
+    {#if showAcad}
+      <section class="card">
+        <div class="card-header">
+          <h3>Academic Support Flags (&lt; 75% Score)</h3>
+          <span class="badge warn">{supportFlags.length} flagged</span>
+        </div>
+        <div class="list">
+          {#if supportFlags.length}
+            {#each supportFlags as g}
+              <div class="list-item">
+                <div><strong>{g.studentName}</strong> · <code>{g.courseId}</code><small>Scored {g.score}% ({g.gradeLetter}) in {g.examTerm || 'SA-1'}</small></div>
+                <a class="btn btn-soft btn-sm" href={appHref(`/student-profile?id=${encodeURIComponent(g.studentId)}`)}>360° Review →</a>
+              </div>
+            {/each}
+          {:else}
+            <p><small>All students are scoring 75% or above.</small></p>
+          {/if}
+        </div>
+      </section>
+    {/if}
   {/snippet}
 </SchoolShell>

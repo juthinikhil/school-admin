@@ -94,6 +94,24 @@ async function initDb(retries = 10) {
         );
       `);
       console.log('Comms DB schema ready');
+      const docCountRes = await pool.query('SELECT COUNT(*)::int AS cnt FROM campus_documents');
+      if (docCountRes.rows[0].cnt === 0) {
+        const seedDocs = [
+          ['Academic Calendar 2026–27 (Telangana)', 'Circular / Notice', '', 'academic-calendar-2026-27.txt', 'text/plain', 'Telangana School Academic Calendar 2026-27: Term 1 Jun-Oct, SA-1 Oct, Term 2 Nov-Apr, Annual Exams Mar-Apr.', 'Dr. Ananya Rao'],
+          ['CBSE Affiliation & Safety Compliance Record', 'Compliance / Audit', '', 'cbse-affiliation-compliance.txt', 'text/plain', 'Affiliation & Fire/Building Safety Compliance Certificate valid for Academic Year 2026-27.', 'Dr. Ananya Rao'],
+          ['Campus Bus Routes & GPS Safety SOP', 'Transport Policy', '', 'transport-gps-safety-sop.txt', 'text/plain', 'All 8 school buses carry RFID student attendance, GPS tracking, and first-aid supervisor contact directory.', 'Suresh Babu'],
+          ['Fee Concession & Scholarship Application Form', 'Fee / Office Form', '', 'fee-concession-form.txt', 'text/plain', 'Submit parent income proof & previous year report card to Accounts Office before 15th of the quarter.', 'Meena Iyer'],
+          ['Transfer & Bonafide Verification Sample — STU-1001', 'Admission Doc', 'STU-1001', 'stu-1001-bonafide-sample.txt', 'text/plain', 'Verified admission dossier & birth certificate record for Aarav Kumar (STU-1001, Class 9).', 'Suresh Babu']
+        ];
+        for (const [title, cat, sid, fname, mime, bodyText, by] of seedDocs) {
+          const b64 = Buffer.from(bodyText, 'utf8').toString('base64');
+          await pool.query(
+            `INSERT INTO campus_documents (title, category, student_id, file_name, mime_type, size_bytes, content_base64, uploaded_by)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+            [title, cat, sid, fname, mime, Buffer.byteLength(bodyText, 'utf8'), b64, by]
+          );
+        }
+      }
       return;
     } catch (err) {
       retries -= 1;
@@ -346,10 +364,23 @@ app.delete('/library/:id', requireRole(['Principal', 'Staff']), async (req, res)
 // Admissions, Bonafide & Transfer Certificate (TC) Office Desk
 app.get('/certificates', async (req, res) => {
   try {
+    const scope = resolveStudentScope(req, res, req.query.studentId, 'certificates');
+    if (!scope) return;
+    const clauses = [];
+    const params = [];
+    if (scope.restricted) {
+      params.push(scope.allowedIds);
+      clauses.push(`student_id = ANY($${params.length}::text[])`);
+    } else if (scope.studentId) {
+      params.push(scope.studentId);
+      clauses.push(`student_id = $${params.length}`);
+    }
+    const where = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
     const result = await pool.query(
       `SELECT id, cert_type AS "certType", student_id AS "studentId", student_name AS "studentName",
               class_grade AS "classGrade", details, status, issued_by AS "issuedBy", created_at AS "createdAt"
-       FROM office_certificates ORDER BY id DESC`
+       FROM office_certificates ${where} ORDER BY id DESC`,
+      params
     );
     res.json({ certificates: result.rows });
   } catch (err) {
@@ -432,9 +463,14 @@ app.post('/documents', requireRole(['Principal', 'Teacher', 'Staff', 'Parent', '
 
 app.get('/documents/:id/download', async (req, res) => {
   try {
-    const r = await pool.query('SELECT file_name, mime_type, content_base64 FROM campus_documents WHERE id = $1', [req.params.id]);
+    const scope = resolveStudentScope(req, res, undefined, 'documents');
+    if (!scope) return;
+    const r = await pool.query('SELECT student_id AS "studentId", file_name, mime_type, content_base64 FROM campus_documents WHERE id = $1', [req.params.id]);
     if (r.rows.length === 0) return res.status(404).json({ error: 'Document not found' });
     const doc = r.rows[0];
+    if (scope.restricted && doc.studentId && !scope.allowedIds.includes(doc.studentId)) {
+      return res.status(403).json({ error: 'Access denied to student document' });
+    }
     const buf = Buffer.from(doc.content_base64, 'base64');
     res.setHeader('Content-Type', doc.mime_type || 'application/octet-stream');
     res.setHeader('Content-Disposition', `attachment; filename="${String(doc.file_name).replace(/"/g, '')}"`);

@@ -88,13 +88,14 @@ async function run() {
     fail('Principal login / Role Task Hub / Intent Search', e);
   }
 
-  // 4. Document Vault tab
+  // 4. Document Vault tab + seeded documents
   try {
     await page.goto(`${BASE}/schoolinfo?tab=docs`, { waitUntil: 'domcontentloaded' });
     await page.waitForSelector('button.tab-btn.active:has-text("Document Vault")', { timeout: 8000 });
-    ok('Document Vault tab loads at /schoolinfo?tab=docs');
+    await page.waitForSelector('text=Academic Calendar', { timeout: 6000 });
+    ok('Document Vault tab & seeded campus documents load at /schoolinfo?tab=docs');
   } catch (e) {
-    fail('Document Vault tab loads at /schoolinfo?tab=docs', e);
+    fail('Document Vault tab & seeded campus documents load at /schoolinfo?tab=docs', e);
   }
 
   // 5. School Setup Wizard & Multi-Tenant Branches
