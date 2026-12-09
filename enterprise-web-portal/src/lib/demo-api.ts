@@ -688,6 +688,16 @@ export async function demoApiFetch<T = any>(path: string, options: RequestInit =
   if (p.startsWith('/api/auth/users/') && p !== '/api/auth/users/promote') {
     const id = Number(p.split('/').pop());
     if (method === 'PUT') {
+      const fn = String(body.fullName ?? '').trim();
+      if (fn && !/^[A-Za-z][A-Za-z\s.'-]{1,59}$/.test(fn)) {
+        throw new Error('Full name may only contain letters, spaces, dots, apostrophes, and hyphens');
+      }
+      if (body.email && String(body.email).trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(body.email).trim())) {
+        throw new Error('Please enter a valid email address');
+      }
+      if (body.password && String(body.password).trim().length < 6) {
+        throw new Error('Password must be at least 6 characters');
+      }
       const idx = st.users.findIndex((u) => u.id === id);
       if (idx >= 0) st.users[idx] = { ...st.users[idx], ...body };
       saveState(st);

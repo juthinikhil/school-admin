@@ -14,6 +14,11 @@ function fail(name, err) {
   console.error(`  ✖ [E2E] ${name}:`, err?.message || err);
 }
 
+function locationCheck(urlStr) {
+  const path = new URL(urlStr).pathname;
+  return path === '/' || path.includes('/login');
+}
+
 async function run() {
   const browser = await chromium.launch({ headless: true });
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
@@ -75,7 +80,25 @@ async function run() {
 
     await page.goto(`${BASE}/overview`, { waitUntil: 'domcontentloaded' });
     await page.waitForSelector("text=Start Here · Today’s Tasks", { timeout: 10000 });
-    ok('Role Task Hub renders for Principal on /overview');
+    const roleSelectCount = await page.locator('select.role-select').count();
+    if (roleSelectCount !== 0) throw new Error('Removed View-as dropdown still present');
+    ok('Role Task Hub renders cleanly for Principal (without View-as dropdown)');
+
+    // Pressing Back from dashboard while signed in stays authenticated cleanly; Sign Out + Back never shows dashboard
+    await page.goBack().catch(() => {});
+    await page.waitForTimeout(400);
+    if (page.url().includes('/login')) throw new Error('Browser Back bounced signed-in user back to /login');
+    await page.getByRole('button', { name: 'Sign Out' }).click();
+    await page.waitForFunction(() => location.pathname.includes('/login'), { timeout: 5000 });
+    await page.goBack().catch(() => {});
+    await page.waitForTimeout(600);
+    if (!locationCheck(page.url())) throw new Error('Browser Back after Sign Out landed on protected route: ' + page.url());
+    if (!page.url().includes('/login')) await page.goto(`${BASE}/login`, { waitUntil: 'domcontentloaded' });
+    // Re-sign in for remaining tests
+    await page.fill('input[autocomplete="username"]', 'enterprise.principal');
+    await page.fill('input[autocomplete="current-password"]', 'password123');
+    await page.getByRole('button', { name: /Sign In →/i }).click();
+    await page.waitForURL('**/principal-ops', { timeout: 8000 });
 
     const searchInput = page.locator('.search-box input');
     await searchInput.fill('bonafide');

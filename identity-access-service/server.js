@@ -448,8 +448,17 @@ app.put('/users/:id', requirePrincipal, async (req, res) => {
     if (role && !VALID_ROLES.includes(role)) {
       return res.status(400).json({ error: `Role must be one of: ${VALID_ROLES.join(', ')}` });
     }
+    if (fullName !== undefined && fullName !== null && String(fullName).trim() && !FULLNAME_REGEX.test(String(fullName).trim())) {
+      return res.status(400).json({ error: 'Full name may only contain letters, spaces, dots, apostrophes, and hyphens' });
+    }
+    if (email !== undefined && email !== null && String(email).trim() && !EMAIL_REGEX.test(String(email).trim())) {
+      return res.status(400).json({ error: 'Please enter a valid email address' });
+    }
     let passwordHash = null;
-    if (password && typeof password === 'string' && password.length >= 4) {
+    if (password !== undefined && password !== null && String(password).length > 0) {
+      if (typeof password !== 'string' || /[\x00-\x1F\x7F]/.test(password) || password.trim().length < 6) {
+        return res.status(400).json({ error: 'Password must be at least 6 characters without control characters' });
+      }
       passwordHash = await bcrypt.hash(password, 10);
     }
     const result = await pool.query(

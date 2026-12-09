@@ -186,7 +186,6 @@ body.theme-dark .brand-mark { color: #042f2e; }
 
 .top-controls { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
 .user-pill { display: inline-flex; align-items: center; gap: 7px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface-subtle); font-size: 0.78rem; color: var(--text-strong); font-weight: 600; }
-.role-select { height: 34px; max-width: 175px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); color: var(--text-strong); padding: 0 8px; font: inherit; font-size: 0.8rem; font-weight: 600; cursor: pointer; }
 
 .bar-modules { background: var(--surface); border-bottom: 1px solid var(--border); }
 .bar-modules-inner { max-width: 1600px; width: 100%; margin: 0 auto; padding: 0 24px; display: flex; align-items: center; gap: 2px; overflow-x: auto; scrollbar-width: none; }

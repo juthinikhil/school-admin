@@ -30,7 +30,6 @@
     Wallet
   } from '@lucide/svelte';
   import {
-    ALL_ROLES,
     INTENT_ACTIONS,
     IS_STATIC_DEMO,
     MODULE_CHILDREN,
@@ -76,7 +75,6 @@
   } = $props();
 
   let user = $state<UserProfile | null>(null);
-  let dirUsers = $state<UserProfile[]>([]);
   let theme = $state<'light' | 'dark'>('light');
   let mobileMenu = $state(false);
   let mobileSearchOpen = $state(false);
@@ -117,13 +115,6 @@
         user = me.profile;
         onUser?.(me.profile);
         refreshTenantBranding();
-        if (me.profile.role === 'Principal') {
-          apiFetch<{ users: UserProfile[] }>('/api/auth/users', { signal: ac.signal })
-            .then((r) => {
-              if (!cancelled) dirUsers = r.users || [];
-            })
-            .catch(() => {});
-        }
         loadSpotlightAndAlerts(me.profile);
       })
       .catch((err: any) => {
@@ -232,28 +223,15 @@
   }
 
   function handleLogout() {
+    user = null;
     clearSession();
-    goto(appHref('/login'));
+    goto(appHref('/login'), { replaceState: true });
   }
 
-  async function handleDemoSwitch(username: string) {
-    try {
-      const loginFallback = () =>
-        apiFetch<{ token: string; profile: UserProfile }>('/api/auth/login', {
-          method: 'POST',
-          body: JSON.stringify({ username, password: 'password123' })
-        });
-      const data = await (user?.role === 'Principal'
-        ? apiFetch<{ token: string; profile: UserProfile }>('/api/auth/impersonate', {
-            method: 'POST',
-            body: JSON.stringify({ username })
-          }).catch(loginFallback)
-        : loginFallback());
-      setSession(data.token, data.profile);
-      showToast(`Signed in as ${data.profile.fullName} (${data.profile.role})`);
-      window.location.href = appHref(getLandingPage(data.profile));
-    } catch (err: any) {
-      showToast(err.message, true);
+  function handleShellPageShow() {
+    if (!getToken()) {
+      user = null;
+      goto(appHref('/login'), { replaceState: true });
     }
   }
 
@@ -335,16 +313,13 @@
       : []
   );
 
-  const demoRoleAccounts = $derived(
-    ALL_ROLES.map((r) => dirUsers.find((u) => u.role === r)).filter((u): u is UserProfile => Boolean(u))
-  );
 </script>
 
 <svelte:head>
   <title>{title} · School OS Enterprise</title>
 </svelte:head>
 
-<svelte:window onkeydown={handleWindowKeydown} />
+<svelte:window onkeydown={handleWindowKeydown} onpageshow={handleShellPageShow} onpopstate={handleShellPageShow} />
 
 {#snippet modIcon(id: string)}
   {#if id === 'home'}<LayoutGrid size={16} />
@@ -511,19 +486,6 @@
             <span class="badge info">{user.role}</span>
           </div>
 
-          {#if user.role === 'Principal' && demoRoleAccounts.length > 0}
-            <select
-              class="role-select desktop-only-ctrl"
-              value={user.username}
-              onchange={(e) => handleDemoSwitch((e.target as HTMLSelectElement).value)}
-              aria-label="Switch demo role"
-            >
-              {#each demoRoleAccounts as u}
-                <option value={u.username}>View as {u.role}</option>
-              {/each}
-            </select>
-          {/if}
-
           {#if pwaState.prompt && !pwaState.installed}
             <button type="button" class="btn btn-primary btn-sm" onclick={() => triggerPwaInstall()} title="Add to Home Screen">
               <Download size={14} /> <span class="desktop-only-ctrl">Install</span>
@@ -649,19 +611,6 @@
             <span class="badge info">{user.role}</span>
           </div>
           <small>{user.grade || 'Hanamkonda Campus'}</small>
-          {#if user.role === 'Principal' && demoRoleAccounts.length > 0}
-            <select
-              class="role-select mobile-only-section"
-              style="width: 100%; max-width: none; margin-top: 6px;"
-              value={user.username}
-              onchange={(e) => handleDemoSwitch((e.target as HTMLSelectElement).value)}
-              aria-label="Switch demo role"
-            >
-              {#each demoRoleAccounts as u}
-                <option value={u.username}>View as {u.role}</option>
-              {/each}
-            </select>
-          {/if}
           <div class="mobile-only-grid">
             <button type="button" class="btn btn-sm" style="justify-content: center;" onclick={toggleTheme}>
               {#if theme === 'dark'}<Sun size={14} /> Light{:else}<Moon size={14} /> Dark{/if}

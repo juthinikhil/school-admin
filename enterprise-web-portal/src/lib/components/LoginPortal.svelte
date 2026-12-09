@@ -88,7 +88,7 @@
       });
       setSession(res.token, res.profile);
       showToast(`Signed in via OTP as ${res.profile.fullName}`);
-      goto(appHref(getLandingPage(res.profile)));
+      goto(appHref(getLandingPage(res.profile)), { replaceState: true });
     } catch (err: any) {
       authError = err.message || 'Invalid OTP';
       showToast(authError, true);
@@ -181,7 +181,7 @@
       }
       setSession(res.token, res.profile);
       showToast(`Welcome, ${res.profile.fullName}`);
-      goto(appHref(getLandingPage(res.profile)));
+      goto(appHref(getLandingPage(res.profile)), { replaceState: true });
     } catch (err: any) {
       authError = err.message || 'Invalid credentials';
       showToast(authError, true);
@@ -223,7 +223,7 @@
       const profile = res.profile || res.user;
       setSession(res.token, profile);
       showToast(`Account created for ${profile.fullName}`);
-      goto(appHref(getLandingPage(profile)));
+      goto(appHref(getLandingPage(profile)), { replaceState: true });
     } catch (err: any) {
       authError = err.message;
       showToast(err.message, true);
@@ -234,11 +234,33 @@
 
   const meta = $derived(ROLE_META[activeRole]);
   const matching = $derived(users.filter((u) => u.role === activeRole).slice(0, 6));
+
+  function handleLoginPageShow(ev: PageTransitionEvent) {
+    const tok = getToken();
+    if (redirectIfSignedIn && tok) {
+      apiFetch<{ profile: UserProfile }>('/api/auth/me')
+        .then((me) => {
+          setSession(tok, me.profile);
+          goto(appHref(getLandingPage(me.profile)), { replaceState: true });
+        })
+        .catch(() => clearSession());
+      return;
+    }
+    if (ev.persisted || !tok) {
+      authError = '';
+      password = '';
+      regPass = '';
+      otpCode = '';
+      otpSentInfo = null;
+    }
+  }
 </script>
 
 <svelte:head>
   <title>Sign In · School OS Enterprise</title>
 </svelte:head>
+
+<svelte:window onpageshow={handleLoginPageShow} />
 
 <div class="auth-body">
   <main class="auth-shell">
