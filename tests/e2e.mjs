@@ -98,14 +98,16 @@ async function run() {
     fail('Finance Tally CSV & Credit Notes tab render', e);
   }
 
-  // 7. Mobile viewport test (375x812)
+  // 7. Mobile viewport test (375x812) + thumb-reachable More drawer
   try {
     await page.setViewportSize({ width: 375, height: 812 });
     await page.goto(`${BASE}/overview`, { waitUntil: 'domcontentloaded' });
     await page.waitForSelector('.mobile-bottom-nav', { timeout: 8000 });
-    ok('Mobile 375px bottom nav renders cleanly');
+    await page.locator('.mobile-bottom-nav button:has-text("More")').click();
+    await page.waitForSelector('.bar-submenu.open', { timeout: 5000 });
+    ok('Mobile 375px bottom nav + More drawer renders cleanly');
   } catch (e) {
-    fail('Mobile 375px bottom nav renders cleanly', e);
+    fail('Mobile 375px bottom nav + More drawer renders cleanly', e);
   }
 
   await browser.close();

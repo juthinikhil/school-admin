@@ -115,8 +115,61 @@ export const MODULES: NavItem[] = [
   { id: 'finance', href: '/finance', label: 'Fees (₹)', shortLabel: 'Fees (₹)', group: 'office', roles: ['Principal', 'Accountant', 'Parent', 'Student'] },
   { id: 'payroll', href: '/payroll', label: 'Salaries & Expenses', shortLabel: 'Payroll', group: 'office', roles: ['Principal', 'Accountant', 'Teacher', 'Staff'] },
   { id: 'comms', href: '/communication', label: 'Notices & Alerts', shortLabel: 'Notices', group: 'office', roles: ALL_ROLES },
-  { id: 'ai', href: '/ai', label: 'Study Helper', shortLabel: 'Tutor', group: 'office', roles: ['Principal', 'Teacher', 'Parent', 'Student'] }
+  { id: 'reports', href: '/reports', label: 'Reports & Export', shortLabel: 'Reports', group: 'office', roles: ['Principal', 'Teacher', 'Accountant', 'Staff'] },
+  { id: 'ai', href: '/ai', label: 'Study Helper', shortLabel: 'Tutor', group: 'office', roles: ['Principal', 'Teacher', 'Parent', 'Student'] },
+  { id: 'settings', href: '/settings', label: 'Setup & Settings', shortLabel: 'Settings', group: 'office', roles: ALL_ROLES }
 ];
+
+export const MODULE_CHILDREN: Record<string, { href: string; label: string; roles?: Role[] }[]> = {
+  principal: [
+    { href: '/principal-ops', label: 'Morning Check', roles: ['Principal'] },
+    { href: '/logins', label: 'Logins & Passwords', roles: ['Principal'] },
+    { href: '/settings?tab=setup', label: 'School Setup Wizard', roles: ['Principal'] }
+  ],
+  students: [
+    { href: '/students', label: 'All Students', roles: ['Principal', 'Teacher', 'Staff'] },
+    { href: '/parents', label: 'Parents Directory', roles: ['Principal', 'Teacher', 'Staff'] },
+    { href: '/student-profile', label: '360° Student Card', roles: ['Principal', 'Teacher', 'Staff'] }
+  ],
+  dossier: [
+    { href: '/student-profile?tab=overview', label: 'Overview & ID' },
+    { href: '/student-profile?tab=report', label: 'Report Card PDF' },
+    { href: '/student-profile?tab=admit', label: 'Hall Ticket PDF' }
+  ],
+  academics: [
+    { href: '/academics?tab=courses', label: 'Subjects' },
+    { href: '/academics?tab=asgn', label: 'Homework' },
+    { href: '/academics?tab=grades', label: 'FA / SA Marks' },
+    { href: '/academics?tab=quizzes', label: 'Practice Quizzes' }
+  ],
+  attendance: [
+    { href: '/attendance?tab=bulk', label: 'Morning Roll-Call', roles: ['Principal', 'Teacher', 'Staff'] },
+    { href: '/attendance?tab=roll', label: 'Attendance Log' },
+    { href: '/attendance?tab=leaves', label: 'Leave Requests' }
+  ],
+  campus: [
+    { href: '/schoolinfo?tab=holidays', label: 'Holiday Calendar' },
+    { href: '/schoolinfo?tab=transport', label: 'School Bus Routes' },
+    { href: '/schoolinfo?tab=library', label: 'Library Register' },
+    { href: '/schoolinfo?tab=certs', label: 'Certificates (TC/Bonafide)' },
+    { href: '/schoolinfo?tab=docs', label: 'Document Vault' }
+  ],
+  finance: [
+    { href: '/finance?tab=ledger', label: 'Fee Ledger & Receipts' },
+    { href: '/finance?tab=struct', label: 'Fee Structures (₹)' },
+    { href: '/finance?tab=credit', label: 'Credit Notes' }
+  ],
+  comms: [
+    { href: '/communication?tab=notices', label: 'Notice Board' },
+    { href: '/communication?tab=messages', label: 'Direct Messages' },
+    { href: '/communication?tab=alerts', label: 'Automated Alerts', roles: ['Principal', 'Teacher', 'Staff', 'Accountant'] }
+  ],
+  settings: [
+    { href: '/settings?tab=profile', label: 'Profile & Theme' },
+    { href: '/settings?tab=setup', label: 'School Setup Wizard', roles: ['Principal'] },
+    { href: '/settings?tab=tenants', label: 'Multi-School Branches', roles: ['Principal'] }
+  ]
+};
 
 export interface IntentAction {
   title: string;
@@ -330,7 +383,9 @@ export function inferModuleKey(pathname: string, role?: Role): string {
   const stripped = BASE_PATH && pathname.startsWith(BASE_PATH) ? pathname.slice(BASE_PATH.length) || '/' : pathname;
   const p = stripped.replace(/\/$/, '') || '/overview';
   const isPS = role === 'Parent' || role === 'Student';
-  if (p === '/principal-ops' || p === '/logins' || (p === '/settings' && role === 'Principal')) return 'principal';
+  if (p === '/principal-ops' || p === '/logins') return 'principal';
+  if (p === '/settings') return 'settings';
+  if (p === '/reports') return 'reports';
   if (p === '/parent-portal') return 'parent';
   if (p === '/students' || p === '/parents') return 'students';
   if (p === '/student-profile') return isPS ? 'dossier' : 'students';

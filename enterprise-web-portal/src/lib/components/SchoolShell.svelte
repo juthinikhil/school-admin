@@ -5,12 +5,15 @@
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
   import {
+    ArrowLeft,
     Bell,
     BookOpen,
     Building2,
     Calendar,
     CheckSquare,
+    ChevronRight,
     Download,
+    FileBarChart2,
     GraduationCap,
     IndianRupee,
     LayoutGrid,
@@ -18,6 +21,7 @@
     Menu,
     Moon,
     Search,
+    Settings,
     ShieldCheck,
     Sparkles,
     Sun,
@@ -29,9 +33,9 @@
     ALL_ROLES,
     INTENT_ACTIONS,
     IS_STATIC_DEMO,
+    MODULE_CHILDREN,
     MODULES,
     NAV_GROUP_LABELS,
-    SUBMENUS,
     apiFetch,
     appHref,
     applyTheme,
@@ -286,25 +290,33 @@
 
   const modKey = $derived(inferModuleKey(pathname, user?.role));
   const allowedModules = $derived(user ? MODULES.filter((m) => m.roles.includes(user!.role)) : []);
-  const subLinks = $derived(user ? (SUBMENUS[modKey] || SUBMENUS.home).filter((l) => l.roles.includes(user!.role)) : []);
-  const quickItems = $derived(
-    user
-      ? [
-          { href: '/parent-portal', label: 'Parent Desk', roles: ['Principal', 'Teacher', 'Parent'] as Role[] },
-          { href: '/principal-ops', label: 'Principal Compliance', roles: ['Principal'] as Role[] },
-          { href: '/logins', label: 'Manage Logins', roles: ['Principal'] as Role[] },
-          { href: '/finance', label: 'Fees Ledger (₹)', roles: ['Principal', 'Accountant', 'Parent'] as Role[] },
-          { href: '/settings', label: 'Account Settings', roles: ALL_ROLES }
-        ].filter((q) => q.roles.includes(user!.role))
-      : []
+  const activeModule = $derived(allowedModules.find((m) => m.id === modKey) || allowedModules[0]);
+  const popularShortcuts = $derived(
+    user ? INTENT_ACTIONS.filter((a) => a.roles.includes(user!.role)).slice(0, 5) : []
   );
 
   function resolveHref(href: string) {
     const raw =
-      href === '/student-profile' && user?.linkedStudentId
+      href === '/student-profile' && user?.linkedStudentId && !href.includes('?')
         ? `/student-profile?id=${encodeURIComponent(user.linkedStudentId)}`
         : href;
     return appHref(raw);
+  }
+
+  function isChildActive(childHref: string): boolean {
+    const [rawPath, rawQs] = childHref.split('?');
+    const normPath = appHref(rawPath);
+    if (pathname !== normPath) return false;
+    if (!rawQs) return !page.url.searchParams.get('tab');
+    const qTab = new URLSearchParams(rawQs).get('tab');
+    const curTab = page.url.searchParams.get('tab');
+    return Boolean(qTab && curTab === qTab);
+  }
+
+  function getChildLinks(modId: string) {
+    if (!user) return [];
+    const list = MODULE_CHILDREN[modId] || [];
+    return list.filter((c) => !c.roles || c.roles.includes(user!.role));
   }
 
   const matches = $derived(
@@ -332,6 +344,27 @@
 </svelte:head>
 
 <svelte:window onkeydown={handleWindowKeydown} />
+
+{#snippet modIcon(id: string)}
+  {#if id === 'home'}<LayoutGrid size={16} />
+  {:else if id === 'principal'}<ShieldCheck size={16} />
+  {:else if id === 'parent'}<Users size={16} />
+  {:else if id === 'students'}<GraduationCap size={16} />
+  {:else if id === 'dossier'}<GraduationCap size={16} />
+  {:else if id === 'teachers'}<Users size={16} />
+  {:else if id === 'academics'}<BookOpen size={16} />
+  {:else if id === 'attendance'}<CheckSquare size={16} />
+  {:else if id === 'timetable'}<Calendar size={16} />
+  {:else if id === 'finance'}<IndianRupee size={16} />
+  {:else if id === 'payroll'}<Wallet size={16} />
+  {:else if id === 'admissions'}<UserPlus size={16} />
+  {:else if id === 'campus'}<Building2 size={16} />
+  {:else if id === 'comms'}<Bell size={16} />
+  {:else if id === 'reports'}<FileBarChart2 size={16} />
+  {:else if id === 'settings'}<Settings size={16} />
+  {:else}<Sparkles size={16} />
+  {/if}
+{/snippet}
 
 {#if !user}
   <div class="main-content" style="max-width: 960px; margin: 40px auto;">
@@ -371,25 +404,44 @@
             placeholder="What do you want to do? e.g. 'bonafide', 'UPI', 'absent'..."
           />
           <span class="search-kbd mono">⌘K</span>
-          {#if searchOpen && searchQ.trim()}
+          {#if searchOpen}
             <div class="spotlight-results" transition:fly={{ y: -6, duration: 150, easing: cubicOut }}>
-              {#if matches.length}
-                {#each matches as m}
+              {#if searchQ.trim()}
+                {#if matches.length}
+                  {#each matches as m}
+                    <a
+                      class="spotlight-item"
+                      href={appHref(m.href)}
+                      onmousedown={(e) => {
+                        e.preventDefault();
+                        searchOpen = false;
+                        searchQ = '';
+                        goto(appHref(m.href));
+                      }}
+                    >
+                      <strong>{m.title}</strong>
+                      <small style="color: var(--muted);">{m.subtitle}</small>
+                    </a>
+                  {/each}
+                {:else}
+                  <div class="spotlight-item"><span>No match found</span></div>
+                {/if}
+              {:else if popularShortcuts.length}
+                <div class="spotlight-head">Popular Shortcuts · Click to Jump</div>
+                {#each popularShortcuts as s}
                   <a
                     class="spotlight-item"
-                    href={appHref(m.href)}
+                    href={appHref(s.href)}
                     onmousedown={(e) => {
                       e.preventDefault();
                       searchOpen = false;
-                      goto(appHref(m.href));
+                      goto(appHref(s.href));
                     }}
                   >
-                    <strong>{m.title}</strong>
-                    <small style="color: var(--muted);">{m.subtitle}</small>
+                    <strong>{s.title}</strong>
+                    <small style="color: var(--muted);">{s.subtitle}</small>
                   </a>
                 {/each}
-              {:else}
-                <div class="spotlight-item"><span>No match found</span></div>
               {/if}
             </div>
           {/if}
@@ -504,14 +556,17 @@
             </div>
             <button type="button" class="btn btn-sm" onclick={() => (mobileSearchOpen = false)} aria-label="Close search">✕</button>
           </div>
-          {#if searchQ.trim()}
-            <div style="margin-top: 8px; max-height: 55vh; overflow-y: auto;">
+          <div style="margin-top: 8px; max-height: 55vh; overflow-y: auto;">
+            {#if searchQ.trim()}
               {#if matches.length}
                 {#each matches as m}
                   <a
                     class="spotlight-item"
                     href={appHref(m.href)}
-                    onclick={() => (mobileSearchOpen = false)}
+                    onclick={() => {
+                      mobileSearchOpen = false;
+                      searchQ = '';
+                    }}
                   >
                     <strong>{m.title}</strong>
                     <small style="color: var(--muted);">{m.subtitle}</small>
@@ -520,21 +575,23 @@
               {:else}
                 <div class="spotlight-item"><span>No match found</span></div>
               {/if}
-            </div>
-          {/if}
+            {:else if popularShortcuts.length}
+              <div class="spotlight-head">Popular Shortcuts</div>
+              {#each popularShortcuts as s}
+                <a
+                  class="spotlight-item"
+                  href={appHref(s.href)}
+                  onclick={() => (mobileSearchOpen = false)}
+                >
+                  <strong>{s.title}</strong>
+                  <small style="color: var(--muted);">{s.subtitle}</small>
+                </a>
+              {/each}
+            {/if}
+          </div>
         </div>
       {/if}
     </header>
-
-    <nav class="bar-modules">
-      <div class="bar-modules-inner">
-        {#each allowedModules as m}
-          <a href={resolveHref(m.href)} class={`mod-link ${m.id === modKey ? 'active' : ''}`}>
-            {moduleLabel(m, user.role)}
-          </a>
-        {/each}
-      </div>
-    </nav>
 
     {#if mobileMenu}
       <div class="submenu-backdrop open" role="presentation" transition:fade={{ duration: 180 }} onclick={() => (mobileMenu = false)}></div>
@@ -550,71 +607,40 @@
           <button type="button" class="btn btn-sm" onclick={() => (mobileMenu = false)}>✕</button>
         </div>
 
-        <div class="mobile-only-section">
-          {#each GROUP_ORDER as grp}
-            {@const grpItems = allowedModules.filter((m) => m.group === grp)}
-            {#if grpItems.length}
-              <div class="sub-group-title" style="margin-top: 8px;">{NAV_GROUP_LABELS[grp]}</div>
-              <nav class="sub-nav">
-                {#each grpItems as m}
-                  <a
-                    href={resolveHref(m.href)}
-                    class={`sub-link ${m.id === modKey ? 'active' : ''}`}
-                    onclick={() => (mobileMenu = false)}
-                  >
-                    {moduleLabel(m, user.role)}
-                  </a>
-                {/each}
-              </nav>
-            {/if}
-          {/each}
-        </div>
-
         {#each GROUP_ORDER as grp}
           {@const grpItems = allowedModules.filter((m) => m.group === grp)}
           {#if grpItems.length}
-            <div class="desktop-only-ctrl">
+            <div>
               <div class="sub-group-title">{NAV_GROUP_LABELS[grp]}</div>
               <nav class="sub-nav">
                 {#each grpItems as m}
+                  {@const childLinks = m.id === modKey ? getChildLinks(m.id) : []}
                   <a
                     href={resolveHref(m.href)}
                     class={`sub-link ${m.id === modKey ? 'active' : ''}`}
                     onclick={() => (mobileMenu = false)}
                   >
-                    {moduleLabel(m, user.role)}
+                    {@render modIcon(m.id)}
+                    <span>{moduleLabel(m, user.role)}</span>
                   </a>
+                  {#if childLinks.length}
+                    <div class="sub-child-list">
+                      {#each childLinks as cl}
+                        <a
+                          href={resolveHref(cl.href)}
+                          class={`sub-link-nested ${isChildActive(cl.href) ? 'active' : ''}`}
+                          onclick={() => (mobileMenu = false)}
+                        >
+                          {cl.label}
+                        </a>
+                      {/each}
+                    </div>
+                  {/if}
                 {/each}
               </nav>
             </div>
           {/if}
         {/each}
-
-        <div>
-          <div class="sub-group-title">Inside {eyebrow}</div>
-          <nav class="sub-nav">
-            {#each subLinks as l}
-              <a
-                href={resolveHref(l.href)}
-                class={`sub-link ${pathname === appHref(l.href) ? 'active' : ''}`}
-                onclick={() => (mobileMenu = false)}
-              >
-                {l.label}
-              </a>
-            {/each}
-          </nav>
-        </div>
-
-        <div>
-          <div class="sub-group-title">Quick Access</div>
-          <div class="sub-nav">
-            {#each quickItems as q}
-              <a href={appHref(q.href)} class="sub-link" onclick={() => (mobileMenu = false)}>
-                {q.label}
-              </a>
-            {/each}
-          </div>
-        </div>
 
         <div class="user-summary-box">
           <div style="display: flex; justify-content: space-between; align-items: center; gap: 6px;">
@@ -659,9 +685,23 @@
           <div class="route-stage" in:fly={{ y: 8, duration: 220, easing: cubicOut }}>
             <div class="page-header">
               <div>
+                <nav class="crumb-bar" aria-label="Breadcrumb">
+                  <a href={appHref(getLandingPage(user))}>Home</a>
+                  {#if activeModule && activeModule.id !== 'home'}
+                    <ChevronRight size={13} />
+                    <span>{NAV_GROUP_LABELS[activeModule.group]}</span>
+                  {/if}
+                  <ChevronRight size={13} />
+                  <strong>{title}</strong>
+                </nav>
                 <h1>{title}</h1>
                 <p>{eyebrow}</p>
               </div>
+              {#if modKey !== 'home' && pathname !== appHref(getLandingPage(user))}
+                <a class="btn btn-sm" href={appHref(getLandingPage(user))}>
+                  <ArrowLeft size={14} /> Home
+                </a>
+              {/if}
             </div>
             {@render children(user)}
           </div>
@@ -670,27 +710,16 @@
     </div>
 
     <nav class="mobile-bottom-nav" aria-label="Bottom Navigation">
-      {#each allowedModules.slice(0, 5) as m}
+      {#each allowedModules.slice(0, 4) as m}
         <a href={resolveHref(m.href)} class={`mob-tab ${m.id === modKey ? 'active' : ''}`}>
-          {#if m.id === 'home'}<LayoutGrid size={16} />
-          {:else if m.id === 'principal'}<ShieldCheck size={16} />
-          {:else if m.id === 'parent'}<Users size={16} />
-          {:else if m.id === 'students'}<GraduationCap size={16} />
-          {:else if m.id === 'dossier'}<GraduationCap size={16} />
-          {:else if m.id === 'teachers'}<Users size={16} />
-          {:else if m.id === 'academics'}<BookOpen size={16} />
-          {:else if m.id === 'attendance'}<CheckSquare size={16} />
-          {:else if m.id === 'timetable'}<Calendar size={16} />
-          {:else if m.id === 'finance'}<IndianRupee size={16} />
-          {:else if m.id === 'payroll'}<Wallet size={16} />
-          {:else if m.id === 'admissions'}<UserPlus size={16} />
-          {:else if m.id === 'campus'}<Building2 size={16} />
-          {:else if m.id === 'comms'}<Bell size={16} />
-          {:else}<Sparkles size={16} />
-          {/if}
+          {@render modIcon(m.id)}
           <span>{moduleShortLabel(m, user.role)}</span>
         </a>
       {/each}
+      <button type="button" class={`mob-tab ${mobileMenu ? 'active' : ''}`} onclick={() => (mobileMenu = true)} aria-label="All Menus">
+        <Menu size={16} />
+        <span>More</span>
+      </button>
     </nav>
   </div>
 {/if}
