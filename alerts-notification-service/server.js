@@ -19,6 +19,10 @@ const CHANNEL = 'school_events';
 const pool = new Pool({ connectionString: DATABASE_URL });
 const pubClient = createClient({ url: REDIS_URL });
 const subClient = pubClient.duplicate();
+// duplicate() does not inherit listeners — without these, a Redis socket error
+// throws an unhandled 'error' event and crashes the process (seen 2026-12-11).
+pubClient.on('error', (err) => console.error('Redis pub error:', err.message));
+subClient.on('error', (err) => console.error('Redis sub error:', err.message));
 
 const sseClients = new Set();
 const { extractUser, requireRole } = createAuthHelpers(jwt, JWT_SECRET);
