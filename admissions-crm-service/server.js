@@ -8,7 +8,10 @@ const { applyCors, createRateLimiter, createAuthHelpers } = require(
 
 const app = express();
 const PORT = process.env.PORT || 4006;
-const JWT_SECRET = process.env.JWT_SECRET || 'school-os-enterprise-dev-jwt-secret';
+const JWT_SECRET = process.env.JWT_SECRET;
+if (!JWT_SECRET || JWT_SECRET === 'school-os-enterprise-dev-jwt-secret') {
+  throw new Error('JWT_SECRET must be set to a strong secret - refusing to start with missing/dev-default secret');
+}
 const DATABASE_URL = process.env.DATABASE_URL || 'postgresql://user:password@postgres-database:5432/admissions_db';
 const AUTH_URL = process.env.AUTH_URL || 'http://identity-access-service:4000';
 const BILLING_URL = process.env.BILLING_URL || 'http://finance-billing-service:4003';

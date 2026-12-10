@@ -9,7 +9,10 @@ const { applyCors, createRateLimiter, createAuthHelpers } = require(
 
 const app = express();
 const PORT = process.env.PORT || 4002;
-const JWT_SECRET = process.env.JWT_SECRET || 'school-os-enterprise-dev-jwt-secret';
+const JWT_SECRET = process.env.JWT_SECRET;
+if (!JWT_SECRET || JWT_SECRET === 'school-os-enterprise-dev-jwt-secret') {
+  throw new Error('JWT_SECRET must be set to a strong secret - refusing to start with missing/dev-default secret');
+}
 const DATABASE_URL = process.env.DATABASE_URL || 'postgresql://user:password@postgres-database:5432/attendance_db';
 const REDIS_URL = process.env.REDIS_URL || 'redis://redis-event-cache:6379';
 const NOTIFY_URL = process.env.NOTIFY_URL || 'http://alerts-notification-service:4007';

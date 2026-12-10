@@ -13,7 +13,10 @@ const OLLAMA_HOST = process.env.OLLAMA_HOST || '172.17.0.1';
 const OLLAMA_PORT = process.env.OLLAMA_PORT || '11434';
 const MODEL = process.env.AI_MODEL || 'qwen3.5:4b';
 const DATABASE_URL = process.env.DATABASE_URL || 'postgresql://user:password@postgres-database:5432/ai_db';
-const JWT_SECRET = process.env.JWT_SECRET || 'school-os-enterprise-dev-jwt-secret';
+const JWT_SECRET = process.env.JWT_SECRET;
+if (!JWT_SECRET || JWT_SECRET === 'school-os-enterprise-dev-jwt-secret') {
+  throw new Error('JWT_SECRET must be set to a strong secret - refusing to start with missing/dev-default secret');
+}
 
 const pool = new Pool({ connectionString: DATABASE_URL });
 
