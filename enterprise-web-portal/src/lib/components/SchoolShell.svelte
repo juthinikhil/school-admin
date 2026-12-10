@@ -351,6 +351,7 @@
   </div>
 {:else}
   <div class="app-frame">
+    <a class="skip-link" href="#main-content">Skip to main content</a>
     <header class="bar-top">
       <div class="bar-top-inner">
         <div class="bar-top-left">
@@ -377,6 +378,7 @@
             }}
             onfocus={() => (searchOpen = true)}
             onblur={() => setTimeout(() => (searchOpen = false), 180)}
+            aria-label="Search campus"
             placeholder="What do you want to do? e.g. 'bonafide', 'UPI', 'absent'..."
           />
           <span class="search-kbd mono">⌘K</span>
@@ -487,7 +489,7 @@
           </div>
 
           {#if pwaState.prompt && !pwaState.installed}
-            <button type="button" class="btn btn-primary btn-sm" onclick={() => triggerPwaInstall()} title="Add to Home Screen">
+            <button type="button" class="btn btn-primary btn-sm" onclick={() => triggerPwaInstall()} title="Add to Home Screen" aria-label="Install app to home screen">
               <Download size={14} /> <span class="desktop-only-ctrl">Install</span>
             </button>
           {/if}
@@ -514,6 +516,7 @@
                 style="padding-left: 32px;"
                 value={searchQ}
                 oninput={(e) => (searchQ = (e.target as HTMLInputElement).value)}
+                aria-label="Search students, classes, modules"
                 placeholder="Search students, classes, modules..."
               />
             </div>
@@ -567,7 +570,7 @@
             <img src={appHref('/school-icon.svg')} alt="School Crest" width="24" height="24" style="border-radius: 6px;" />
             <strong>Campus Menu</strong>
           </div>
-          <button type="button" class="btn btn-sm" onclick={() => (mobileMenu = false)}>✕</button>
+          <button type="button" class="btn btn-sm" onclick={() => (mobileMenu = false)} aria-label="Close menu">✕</button>
         </div>
 
         {#each GROUP_ORDER as grp}
@@ -630,7 +633,7 @@
         </div>
       </aside>
 
-      <main class="main-content">
+      <main class="main-content" id="main-content" tabindex="-1">
         {#key pathname}
           <div class="route-stage" in:fly={{ y: 8, duration: 220, easing: cubicOut }}>
             <div class="page-header">

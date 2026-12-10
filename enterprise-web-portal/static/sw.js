@@ -1,4 +1,4 @@
-const CACHE_NAME = 'school-os-enterprise-v1';
+const CACHE_NAME = 'school-os-enterprise-v2';
 
 self.addEventListener('install', (event) => {
   event.waitUntil(

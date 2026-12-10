@@ -3,10 +3,12 @@
   import BarChart from '#lib/components/BarChart.svelte';
   import DonutChart from '#lib/components/DonutChart.svelte';
   import SkeletonList from '#lib/components/SkeletonList.svelte';
+  import ErrorState from '#lib/components/ErrorState.svelte';
   import { apiFetch, appHref, inr, showToast, type UserProfile } from '#lib/school.svelte';
 
   let tab = $state<'tasks' | 'notices' | 'alerts'>('tasks');
   let loading = $state(true);
+  let loadError = $state('');
   let courses = $state<any[]>([]);
   let assignments = $state<any[]>([]);
   let exams = $state<any[]>([]);
@@ -19,6 +21,7 @@
   function loadOverview(u: UserProfile) {
     activeUser = u;
     loading = true;
+    loadError = '';
     Promise.all([
       apiFetch('/api/academic/courses'),
       apiFetch('/api/academic/assignments'),
@@ -49,7 +52,10 @@
           );
         risks = r;
       })
-      .catch((err: any) => showToast(err?.message || 'Could not load school summary', true))
+      .catch((err: any) => {
+        loadError = err?.message || 'Could not load school summary';
+        showToast(loadError, true);
+      })
       .finally(() => {
         loading = false;
       });
@@ -116,6 +122,9 @@
   {#snippet children(user)}
     {#if loading}
       <section class="card"><SkeletonList rows={5} /></section>
+    {/if}
+    {#if loadError && !loading}
+      <ErrorState message={loadError} onRetry={() => activeUser && loadOverview(activeUser)} />
     {/if}
     <section class="kpi-grid">
       <div class="kpi-card">

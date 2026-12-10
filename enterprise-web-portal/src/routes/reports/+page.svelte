@@ -61,22 +61,22 @@
 
     <section class="kpi-grid">
       <div class="kpi-card" style="display: flex; align-items: center; gap: 14px;">
-        <DonutChart pct={attSummary.rate} color="#15803d" />
+        <DonutChart pct={attSummary.rate} color="var(--success)" />
         <div><div class="kpi-label">Attendance Rate</div><div class="kpi-sub">{attSummary.present}/{attSummary.total} records present</div></div>
       </div>
       {#if showFin}
         <div class="kpi-card" style="display: flex; align-items: center; gap: 14px;">
-          <DonutChart pct={feePct} color="#1d4ed8" />
+          <DonutChart pct={feePct} color="var(--info)" />
           <div><div class="kpi-label">Fees Collected</div><div class="kpi-sub">{inr(billSummary.paidAmount)} of {inr(billSummary.totalAmount)}</div></div>
         </div>
       {/if}
       {#if showAcad}
         <div class="kpi-card" style="display: flex; align-items: center; gap: 14px;">
-          <DonutChart pct={avgScore} color="#b45309" />
+          <DonutChart pct={avgScore} color="var(--warning)" />
           <div><div class="kpi-label">Mean Marks</div><div class="kpi-sub">{grades.length} subject evaluations</div></div>
         </div>
         <div class="kpi-card" style="display: flex; align-items: center; gap: 14px;">
-          <DonutChart pct={passRate} color="#0f766e" />
+          <DonutChart pct={passRate} color="var(--primary)" />
           <div><div class="kpi-label">Pass Rate</div><div class="kpi-sub">{courses.length} active subjects</div></div>
         </div>
       {/if}
@@ -86,12 +86,12 @@
       <div class="card-header"><h3>Performance Overview</h3></div>
       <BarChart
         items={[
-          { label: 'Attendance Presence', value: attSummary.rate, color: '#15803d' },
-          ...(showFin ? [{ label: 'Fee Collection Rate', value: feePct, color: '#1d4ed8' }] : []),
+          { label: 'Attendance Presence', value: attSummary.rate, color: 'var(--success)' },
+          ...(showFin ? [{ label: 'Fee Collection Rate', value: feePct, color: 'var(--info)' }] : []),
           ...(showAcad
             ? [
-                { label: 'Mean Academic Score', value: avgScore, color: '#b45309' },
-                { label: 'Pass Rate (>= 60%)', value: passRate, color: '#0f766e' }
+                { label: 'Mean Academic Score', value: avgScore, color: 'var(--warning)' },
+                { label: 'Pass Rate (>= 60%)', value: passRate, color: 'var(--primary)' }
               ]
             : [])
         ]}
