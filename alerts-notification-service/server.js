@@ -4,7 +4,7 @@ const jwt = require('jsonwebtoken');
 const nodemailer = require('nodemailer');
 const { Pool } = require('pg');
 const { createClient } = require('redis');
-const { applyCors, createRateLimiter, createAuthHelpers } = require(
+const { applyCors, applyObservability, createRateLimiter, createAuthHelpers } = require(
   fs.existsSync('./shared/express-base.js') ? './shared/express-base.js' : '../shared/express-base.js'
 );
 
@@ -31,6 +31,7 @@ const sseClients = new Set();
 const { extractUser, requireRole } = createAuthHelpers(jwt, JWT_SECRET);
 
 applyCors(app);
+applyObservability(app, 'alerts-notification-service');
 app.use(createRateLimiter({ windowMs: 60_000, max: Number(process.env.RATE_LIMIT_MAX || 400) }));
 
 app.use(express.json());

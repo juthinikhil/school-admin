@@ -3,7 +3,7 @@ const crypto = require('crypto');
 const express = require('express');
 const jwt = require('jsonwebtoken');
 const { Pool } = require('pg');
-const { applyCors, createRateLimiter, createAuthHelpers } = require(
+const { applyCors, applyObservability, createRateLimiter, createAuthHelpers } = require(
   fs.existsSync('./shared/express-base.js') ? './shared/express-base.js' : '../shared/express-base.js'
 );
 
@@ -22,6 +22,7 @@ const pool = new Pool({ connectionString: DATABASE_URL });
 const { requireRole, resolveStudentScope } = createAuthHelpers(jwt, JWT_SECRET);
 
 applyCors(app);
+applyObservability(app, 'finance-billing-service');
 app.use(createRateLimiter({ windowMs: 60_000, max: Number(process.env.RATE_LIMIT_MAX || 400) }));
 
 app.use(express.json({

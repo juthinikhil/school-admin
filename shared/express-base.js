@@ -1,5 +1,56 @@
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
+
+/**
+ * Request IDs, structured JSON access logs, and a dependency-free Prometheus /metrics endpoint.
+ */
+function applyObservability(app, serviceName) {
+  const requestCounts = new Map();
+  const durations = [];
+
+  app.use((req, res, next) => {
+    req.id = req.headers['x-request-id'] || crypto.randomUUID();
+    res.setHeader('X-Request-Id', req.id);
+    const start = process.hrtime.bigint();
+    res.on('finish', () => {
+      const ms = Number(process.hrtime.bigint() - start) / 1e6;
+      const route = (req.baseUrl || '') + (req.route ? req.route.path : req.path);
+      const key = `${req.method}|${route}|${res.statusCode}`;
+      requestCounts.set(key, (requestCounts.get(key) || 0) + 1);
+      durations.push(ms);
+      if (durations.length > 1000) durations.shift();
+      if (req.path !== '/health' && req.path !== '/metrics') {
+        console.log(JSON.stringify({
+          ts: new Date().toISOString(),
+          level: res.statusCode >= 500 ? 'error' : 'info',
+          service: serviceName,
+          reqId: req.id,
+          method: req.method,
+          path: req.path,
+          status: res.statusCode,
+          ms: Math.round(ms)
+        }));
+      }
+    });
+    next();
+  });
+
+  app.get('/metrics', (_req, res) => {
+    let out = '# TYPE http_requests_total counter\n';
+    for (const [key, n] of requestCounts) {
+      const [method, route, status] = key.split('|');
+      out += `http_requests_total{service="${serviceName}",method="${method}",route="${route}",status="${status}"} ${n}\n`;
+    }
+    const sorted = [...durations].sort((a, b) => a - b);
+    const q = (p) => (sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(p * sorted.length))] : 0);
+    out += '# TYPE http_request_duration_ms summary\n';
+    out += `http_request_duration_ms{service="${serviceName}",quantile="0.5"} ${q(0.5).toFixed(1)}\n`;
+    out += `http_request_duration_ms{service="${serviceName}",quantile="0.95"} ${q(0.95).toFixed(1)}\n`;
+    out += `http_request_duration_ms_count{service="${serviceName}"} ${sorted.length}\n`;
+    res.type('text/plain; version=0.0.4').send(out);
+  });
+}
 
 /**
  * Applies configurable CORS headers. Supports '*' or comma-separated allowed origins.
@@ -127,6 +178,7 @@ function resolveTenantId(req) {
 
 module.exports = {
   applyCors,
+  applyObservability,
   createRateLimiter,
   createAuthHelpers,
   resolveTenantId

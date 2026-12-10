@@ -3,7 +3,7 @@ const express = require('express');
 const http = require('http');
 const jwt = require('jsonwebtoken');
 const { Pool } = require('pg');
-const { applyCors, createRateLimiter } = require(
+const { applyCors, applyObservability, createRateLimiter } = require(
   fs.existsSync('./shared/express-base.js') ? './shared/express-base.js' : '../shared/express-base.js'
 );
 
@@ -21,6 +21,7 @@ if (!JWT_SECRET || JWT_SECRET === 'school-os-enterprise-dev-jwt-secret') {
 const pool = new Pool({ connectionString: DATABASE_URL });
 
 applyCors(app);
+applyObservability(app, 'ai-copilot-gateway');
 app.use(createRateLimiter({ windowMs: 60_000, max: Number(process.env.RATE_LIMIT_MAX || 300) }));
 const aiLimiter = createRateLimiter({ windowMs: 60_000, max: Number(process.env.RATE_LIMIT_AI_MAX || 60), message: 'AI rate limit reached. Please wait a minute.' });
 

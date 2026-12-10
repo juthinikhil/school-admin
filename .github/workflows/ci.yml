@@ -1,0 +1,52 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+jobs:
+  verify-stack:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Generate CI environment
+        run: |
+          cat > .env <<EOF
+          POSTGRES_USER=user
+          POSTGRES_PASSWORD=$(openssl rand -hex 16)
+          JWT_SECRET=$(openssl rand -hex 32)
+          ENABLE_DEMO_MODE=true
+          AI_MODEL=qwen2.5:0.5b
+          EOF
+
+      - name: Install Ollama and pull small CI model
+        run: |
+          curl -fsSL https://ollama.com/install.sh | sh
+          OLLAMA_HOST=0.0.0.0 nohup ollama serve > /tmp/ollama.log 2>&1 &
+          sleep 5
+          ollama pull qwen2.5:0.5b
+
+      - name: Build and start the full stack
+        run: docker compose up -d --build
+
+      - name: Wait for all 15 containers to be healthy
+        run: |
+          for i in $(seq 1 60); do
+            n=$(docker ps --filter name=school-os-enterprise --format '{{.Status}}' | grep -c '(healthy)' || true)
+            echo "healthy: $n / 15"
+            [ "$n" -ge 15 ] && exit 0
+            sleep 10
+          done
+          docker ps -a
+          docker compose logs --tail 60
+          exit 1
+
+      - name: Run enterprise verification suite
+        run: bash verify-enterprise-stack.sh
+
+      - name: Dump logs on failure
+        if: failure()
+        run: docker compose logs --tail 100

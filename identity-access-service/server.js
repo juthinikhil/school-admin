@@ -3,7 +3,7 @@ const express = require('express');
 const jwt = require('jsonwebtoken');
 const bcrypt = require('bcryptjs');
 const { Pool } = require('pg');
-const { applyCors, createRateLimiter } = require(
+const { applyCors, applyObservability, createRateLimiter } = require(
   fs.existsSync('./shared/express-base.js') ? './shared/express-base.js' : '../shared/express-base.js'
 );
 
@@ -32,6 +32,7 @@ function normalizeRoleFields(role, grade, linkedStudentId) {
 const pool = new Pool({ connectionString: DATABASE_URL });
 
 applyCors(app);
+applyObservability(app, 'identity-access-service');
 app.use(createRateLimiter({ windowMs: 60_000, max: Number(process.env.RATE_LIMIT_MAX || 400) }));
 const loginLimiter = createRateLimiter({ windowMs: 60_000, max: Number(process.env.RATE_LIMIT_LOGIN_MAX || 60), message: 'Too many login attempts. Please wait a minute.' });
 
