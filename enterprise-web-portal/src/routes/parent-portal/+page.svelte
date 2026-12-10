@@ -1,0 +1,323 @@
+<script lang="ts">
+  import SchoolShell from '#lib/components/SchoolShell.svelte';
+  import Drawer from '#lib/components/Drawer.svelte';
+  import { apiFetch, appHref, canAccess, getChildIds, inr, showToast, type UserProfile } from '#lib/school.svelte';
+
+  let students = $state<UserProfile[]>([]);
+  let sid = $state('');
+  let tab = $state<'recaps' | 'ptm' | 'teachers' | 'bus' | 'esc'>('recaps');
+
+  let recaps = $state<any[]>([]);
+  let teachers = $state<any[]>([]);
+  let escs = $state<any[]>([]);
+  let ptmSlots = $state<any[]>([]);
+  let routes = $state<any[]>([]);
+  let holidays = $state<any[]>([]);
+  let attRate = $state('—');
+  let marksAvg = $state('—');
+  let feeDue = $state('—');
+  let nextExam = $state('—');
+
+  let escOpen = $state(false);
+  let cat = $state('Academics');
+  let subj = $state('');
+  let desc = $state('');
+
+  let ptmOpen = $state(false);
+  let ptmDate = $state('2026-12-12');
+  let ptmTime = $state('11:30 AM');
+  let ptmNotes = $state('10-min Parent Review');
+
+  async function loadPortal(targetSid: string) {
+    if (!targetSid) return;
+    try {
+      const [recapRes, tRes, escRes, ptmRes, busRes, holRes, attRes, gRes, bRes, exRes] = await Promise.all([
+        apiFetch('/api/academic/recaps'),
+        apiFetch('/api/auth/users?role=Teacher'),
+        apiFetch(`/api/comms/escalations?studentId=${encodeURIComponent(targetSid)}`),
+        apiFetch('/api/attendance/ptm-slots'),
+        apiFetch('/api/attendance/transport'),
+        apiFetch('/api/attendance/holidays'),
+        apiFetch(`/api/attendance/attendance?studentId=${encodeURIComponent(targetSid)}`),
+        apiFetch(`/api/academic/grades?studentId=${encodeURIComponent(targetSid)}`),
+        apiFetch(`/api/billing/invoices?studentId=${encodeURIComponent(targetSid)}`),
+        apiFetch('/api/academic/exams')
+      ]);
+      recaps = recapRes.recaps || [];
+      teachers = tRes.users || [];
+      escs = escRes.escalations || [];
+      ptmSlots = ptmRes.slots || [];
+      routes = busRes.routes || [];
+      holidays = holRes.holidays || [];
+      attRate = `${attRes.summary.rate}%`;
+      const scores = (gRes.grades || []).map((g: any) => Number(g.score));
+      marksAvg = scores.length ? `${Math.round(scores.reduce((a: number, b: number) => a + b, 0) / scores.length)}%` : '—';
+      feeDue = inr(bRes.summary.pendingAmount);
+      nextExam = exRes.exams?.[0]?.examDate || 'None';
+    } catch (err: any) {
+      showToast(err.message, true);
+    }
+  }
+
+  function initPortal(u: UserProfile) {
+    apiFetch<{ users: UserProfile[] }>('/api/auth/users?role=Student')
+      .then((res) => {
+        const childIds = getChildIds(u);
+        const visible =
+          u.role === 'Parent' && childIds.length
+            ? (res.users || []).filter((s) => childIds.includes(s.linkedStudentId || s.username))
+            : res.users || [];
+        students = visible;
+        const firstId = u.linkedStudentId || visible[0]?.linkedStudentId || visible[0]?.username || '';
+        sid = firstId;
+        if (firstId) loadPortal(firstId);
+      })
+      .catch(() => {});
+  }
+
+  const activeChild = $derived(students.find((s) => (s.linkedStudentId || s.username) === sid));
+</script>
+
+<SchoolShell title="Parent Desk" eyebrow="Daily Class Updates · Marks · PTM Booking" allowedRoles={['Principal', 'Teacher', 'Parent']} onUser={initPortal}>
+  {#snippet children(user)}
+    <section class="kpi-grid">
+      <div class="kpi-card">
+        <div class="kpi-label">Child Attendance</div>
+        <div class="kpi-value">{attRate}</div>
+        <div class="kpi-sub">Term check-in rate</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Marks Average</div>
+        <div class="kpi-value">{marksAvg}</div>
+        <div class="kpi-sub">SA-1 / FA-1 average</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Child Fee Balance (₹)</div>
+        <div class="kpi-value">{feeDue}</div>
+        <div class="kpi-sub"><a href={appHref('/finance')}>{students.length > 1 ? 'Selected child · All children in Ledger →' : 'Open Fee Ledger →'}</a></div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Next Exam</div>
+        <div class="kpi-value" style="font-size: 1.1rem;">{nextExam}</div>
+        <div class="kpi-sub"><a href={appHref('/timetable')}>View Timetable →</a></div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-header">
+        <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
+          <select
+            class="input-sm"
+            style="width: auto;"
+            value={sid}
+            disabled={user.role === 'Parent' && students.length <= 1}
+            onchange={(e) => {
+              sid = (e.target as HTMLSelectElement).value;
+              loadPortal(sid);
+            }}
+          >
+            {#each students as u}
+              {@const id = u.linkedStudentId || u.username}
+              <option value={id}>{u.fullName} ({u.grade || id})</option>
+            {/each}
+          </select>
+          <a class="btn btn-soft btn-sm" href={appHref(`/student-profile?id=${encodeURIComponent(sid)}`)}>Child 360° Record →</a>
+        </div>
+        <div class="chip-row">
+          {#if canAccess(user, 'Principal', 'Teacher')}
+            <button class="btn btn-soft btn-sm" type="button" onclick={() => (ptmOpen = true)}>+ Add PTM Slot</button>
+          {/if}
+          {#if canAccess(user, 'Parent')}
+            <button class="btn btn-primary btn-sm" type="button" onclick={() => (escOpen = true)}>+ Raise Principal Ticket</button>
+          {/if}
+        </div>
+      </div>
+
+      <div class="tabs">
+        <button type="button" class={`tab-btn ${tab === 'recaps' ? 'active' : ''}`} onclick={() => (tab = 'recaps')}>What Happened Today</button>
+        <button type="button" class={`tab-btn ${tab === 'ptm' ? 'active' : ''}`} onclick={() => (tab = 'ptm')}>Book PTM Slot</button>
+        <button type="button" class={`tab-btn ${tab === 'teachers' ? 'active' : ''}`} onclick={() => (tab = 'teachers')}>Subject Teachers</button>
+        <button type="button" class={`tab-btn ${tab === 'bus' ? 'active' : ''}`} onclick={() => (tab = 'bus')}>Bus &amp; Holidays</button>
+        <button type="button" class={`tab-btn ${tab === 'esc' ? 'active' : ''}`} onclick={() => (tab = 'esc')}>Principal Escalations</button>
+      </div>
+
+      {#key tab}
+        <div class="tab-stage">
+      {#if tab === 'recaps'}
+        <div class="list-stack">
+          {#each recaps as r}
+            <div class="list-item" style="align-items: flex-start;">
+              <div>
+                <strong>{r.courseId} · {r.topic}</strong>
+                <p style="font-size: 0.84rem; margin: 4px 0;">Homework: {r.homework || 'None'}</p>
+                <small>Teacher: {r.teacherName} · {r.recapDate}</small>
+              </div>
+              <span class="badge good">Logged</span>
+            </div>
+          {/each}
+        </div>
+      {:else if tab === 'ptm'}
+        <div class="list-stack">
+          {#each ptmSlots as s}
+            <div class="list-item">
+              <div>
+                <strong>{s.teacherName} · {s.slotDate} at {s.slotTime}</strong>
+                <small>{s.status === 'Available' ? s.notes : `Booked for ${s.studentName || s.studentId}`}</small>
+              </div>
+              <div class="chip-row">
+                <span class={`badge ${s.status === 'Available' ? 'good' : 'info'}`}>{s.status}</span>
+                {#if s.status === 'Available'}
+                  <button
+                    class="btn btn-primary btn-sm"
+                    type="button"
+                    onclick={async () => {
+                      try {
+                        await apiFetch(`/api/attendance/ptm-slots/${s.id}/book`, {
+                          method: 'PATCH',
+                          body: JSON.stringify({ studentId: sid, studentName: activeChild?.fullName || sid, status: 'Booked' })
+                        });
+                        showToast('PTM slot booked');
+                        loadPortal(sid);
+                      } catch (err: any) {
+                        showToast(err.message, true);
+                      }
+                    }}
+                  >
+                    Book Slot
+                  </button>
+                {/if}
+              </div>
+            </div>
+          {/each}
+        </div>
+      {:else if tab === 'teachers'}
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Teacher</th><th>Subject</th><th>Qualification</th><th>Office Hours</th><th>Action</th></tr></thead>
+            <tbody>
+              {#each teachers as t}
+                <tr>
+                  <td><strong>{t.fullName}</strong><br /><small style="color: var(--muted);">{t.email}</small></td>
+                  <td><span class="badge info">{t.grade || 'Faculty'}</span></td>
+                  <td>{t.qualification || 'B.Ed.'}</td>
+                  <td>{t.officeHours || 'By appointment'}</td>
+                  <td><a class="btn btn-soft btn-sm" href={appHref('/communication')}>Message</a></td>
+                </tr>
+              {/each}
+            </tbody>
+          </table>
+        </div>
+      {:else if tab === 'bus'}
+        <div class="grid-2">
+          <div>
+            <h3 style="font-size: 0.92rem; margin-bottom: 8px;">School Bus Routes</h3>
+            <div class="list-stack">
+              {#each routes as r}
+                <div class="list-item">
+                  <div><strong>{r.routeName}</strong><small>{r.driverName} ({r.driverPhone})</small></div>
+                  <span class="badge good">{r.morningStatus}</span>
+                </div>
+              {/each}
+            </div>
+          </div>
+          <div>
+            <h3 style="font-size: 0.92rem; margin-bottom: 8px;">Upcoming School Holidays</h3>
+            <div class="list-stack">
+              {#each holidays as h}
+                <div class="list-item">
+                  <div><strong>{h.title}</strong><small>{h.holidayDate}</small></div>
+                  <span class="badge info">{h.category}</span>
+                </div>
+              {/each}
+            </div>
+          </div>
+        </div>
+      {:else}
+        <div class="list-stack">
+          {#each escs as e}
+            <div class="list-item" style="align-items: flex-start;">
+              <div>
+                <strong>#{e.id} · {e.subject}</strong>
+                <p style="font-size: 0.84rem; margin: 4px 0;">{e.description}</p>
+                <small>Category: {e.category} · {e.parentName}</small>
+                {#if e.principalReply}
+                  <div style="margin-top: 6px; padding: 8px 10px; border-radius: 6px; background: var(--surface-subtle); border: 1px solid var(--border); font-size: 0.8rem;">
+                    <strong>Principal:</strong> {e.principalReply}
+                  </div>
+                {/if}
+              </div>
+              <span class={`badge ${e.status === 'Resolved' ? 'good' : e.status === 'Under Review' ? 'warn' : 'bad'}`}>{e.status}</span>
+            </div>
+          {/each}
+        </div>
+      {/if}
+        </div>
+      {/key}
+    </section>
+
+    <Drawer open={escOpen} title="Raise Ticket to Principal" onClose={() => (escOpen = false)}>
+      <form
+        class="form-grid"
+        onsubmit={async (e) => {
+          e.preventDefault();
+          try {
+            await apiFetch('/api/comms/escalations', {
+              method: 'POST',
+              body: JSON.stringify({ studentId: sid, category: cat, subject: subj, description: desc })
+            });
+            escOpen = false;
+            subj = '';
+            desc = '';
+            showToast('Ticket submitted to Principal');
+            loadPortal(sid);
+          } catch (err: any) {
+            showToast(err.message, true);
+          }
+        }}
+      >
+        <label class="field" style="grid-column: 1 / -1;">
+          Category
+          <select bind:value={cat}>
+            <option value="Academics">Academics</option>
+            <option value="Conduct">Conduct</option>
+            <option value="Fees">Fees (₹)</option>
+            <option value="Transport">School Bus</option>
+            <option value="Safety">Safety</option>
+          </select>
+        </label>
+        <label class="field" style="grid-column: 1 / -1;">Subject<input bind:value={subj} required /></label>
+        <label class="field" style="grid-column: 1 / -1;">Description<textarea rows={4} bind:value={desc} required></textarea></label>
+        <div style="grid-column: 1 / -1;">
+          <button class="btn btn-primary" type="submit" style="width: 100%; justify-content: center;">Submit Ticket</button>
+        </div>
+      </form>
+    </Drawer>
+
+    <Drawer open={ptmOpen} title="Open New PTM Time Slot" onClose={() => (ptmOpen = false)}>
+      <form
+        class="form-grid"
+        onsubmit={async (e) => {
+          e.preventDefault();
+          try {
+            await apiFetch('/api/attendance/ptm-slots', {
+              method: 'POST',
+              body: JSON.stringify({ slotDate: ptmDate, slotTime: ptmTime, notes: ptmNotes })
+            });
+            ptmOpen = false;
+            showToast('PTM slot published');
+            loadPortal(sid);
+          } catch (err: any) {
+            showToast(err.message, true);
+          }
+        }}
+      >
+        <label class="field">Date<input type="date" bind:value={ptmDate} required /></label>
+        <label class="field">Time Slot<input bind:value={ptmTime} required /></label>
+        <label class="field" style="grid-column: 1 / -1;">Notes<input bind:value={ptmNotes} /></label>
+        <div style="grid-column: 1 / -1;">
+          <button class="btn btn-primary" type="submit" style="width: 100%; justify-content: center;">Create Slot</button>
+        </div>
+      </form>
+    </Drawer>
+  {/snippet}
+</SchoolShell>

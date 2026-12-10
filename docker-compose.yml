@@ -1,25 +1,39 @@
+name: school-os-enterprise
+
 services:
-  frontend:
+  enterprise-web-portal:
     build:
-      context: ./frontend
+      context: ./enterprise-web-portal
       network: host
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:3000/ || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
     ports:
       - "3300:3000"
     depends_on:
-      - auth-service
-      - academic-service
-      - attendance-service
-      - billing-service
-      - comms-service
-      - ai-service
+      - identity-access-service
+      - academics-curriculum-service
+      - attendance-campus-service
+      - finance-billing-service
+      - communications-portal-service
+      - ai-copilot-gateway
       - hr-payroll-service
-      - admissions-service
-      - notification-service
+      - admissions-crm-service
+      - alerts-notification-service
 
-  swagger:
+  api-docs-gateway:
     image: swaggerapi/swagger-ui
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:8080/ || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
     ports:
       - "8181:8080"
     environment:
@@ -27,174 +41,273 @@ services:
     volumes:
       - ./docs/swagger.json:/spec/swagger.json:ro
 
-  workflow-studio:
+  workflow-orchestration-studio:
     build:
-      context: ./workflow-studio
+      context: ./workflow-orchestration-studio
       network: host
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:80/ || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
     ports:
       - "8282:80"
     depends_on:
-      - auth-service
-      - academic-service
-      - attendance-service
-      - billing-service
-      - comms-service
-      - ai-service
+      - identity-access-service
+      - academics-curriculum-service
+      - attendance-campus-service
+      - finance-billing-service
+      - communications-portal-service
+      - ai-copilot-gateway
       - hr-payroll-service
-      - admissions-service
-      - notification-service
+      - admissions-crm-service
+      - alerts-notification-service
 
-  auth-service:
+  identity-access-service:
     build:
-      context: ./auth-service
+      context: .
+      dockerfile: ./identity-access-service/Dockerfile
       network: host
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:4000/health || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
     ports:
       - "4100:4000"
     environment:
       - PORT=4000
-      - DATABASE_URL=postgresql://${POSTGRES_USER:-user}:${POSTGRES_PASSWORD:-password}@postgres:5432/identity_db
-      - JWT_SECRET=${JWT_SECRET:-school-admin-secret-key}
+      - DATABASE_URL=postgresql://${POSTGRES_USER:-user}:${POSTGRES_PASSWORD:-password}@postgres-database:5432/identity_db
+      - JWT_SECRET=${JWT_SECRET:?JWT_SECRET must be set in .env}
+      - ENABLE_DEMO_MODE=${ENABLE_DEMO_MODE:-true}
+      - CORS_ORIGIN=${CORS_ORIGIN:-*}
     depends_on:
-      postgres:
+      postgres-database:
         condition: service_healthy
 
-  academic-service:
+  academics-curriculum-service:
     build:
-      context: ./academic-service
+      context: .
+      dockerfile: ./academics-curriculum-service/Dockerfile
       network: host
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:4001/health || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
     ports:
       - "4101:4001"
     environment:
       - PORT=4001
-      - DATABASE_URL=postgresql://${POSTGRES_USER:-user}:${POSTGRES_PASSWORD:-password}@postgres:5432/academic_db
-      - JWT_SECRET=${JWT_SECRET:-school-admin-secret-key}
+      - DATABASE_URL=postgresql://${POSTGRES_USER:-user}:${POSTGRES_PASSWORD:-password}@postgres-database:5432/academic_db
+      - JWT_SECRET=${JWT_SECRET:?JWT_SECRET must be set in .env}
+      - CORS_ORIGIN=${CORS_ORIGIN:-*}
     depends_on:
-      postgres:
+      postgres-database:
         condition: service_healthy
 
-  attendance-service:
+  attendance-campus-service:
     build:
-      context: ./attendance-service
+      context: .
+      dockerfile: ./attendance-campus-service/Dockerfile
       network: host
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:4002/health || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
     ports:
       - "4102:4002"
     environment:
       - PORT=4002
-      - DATABASE_URL=postgresql://${POSTGRES_USER:-user}:${POSTGRES_PASSWORD:-password}@postgres:5432/attendance_db
-      - REDIS_URL=redis://redis:6379
-      - JWT_SECRET=${JWT_SECRET:-school-admin-secret-key}
+      - DATABASE_URL=postgresql://${POSTGRES_USER:-user}:${POSTGRES_PASSWORD:-password}@postgres-database:5432/attendance_db
+      - REDIS_URL=redis://redis-event-cache:6379
+      - NOTIFY_URL=http://alerts-notification-service:4007
+      - JWT_SECRET=${JWT_SECRET:?JWT_SECRET must be set in .env}
+      - CORS_ORIGIN=${CORS_ORIGIN:-*}
     depends_on:
-      postgres:
+      postgres-database:
         condition: service_healthy
-      redis:
+      redis-event-cache:
         condition: service_healthy
 
-  billing-service:
+  finance-billing-service:
     build:
-      context: ./billing-service
+      context: .
+      dockerfile: ./finance-billing-service/Dockerfile
       network: host
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:4003/health || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
     ports:
       - "4103:4003"
     environment:
       - PORT=4003
-      - DATABASE_URL=postgresql://${POSTGRES_USER:-user}:${POSTGRES_PASSWORD:-password}@postgres:5432/billing_db
-      - JWT_SECRET=${JWT_SECRET:-school-admin-secret-key}
+      - DATABASE_URL=postgresql://${POSTGRES_USER:-user}:${POSTGRES_PASSWORD:-password}@postgres-database:5432/billing_db
+      - NOTIFY_URL=http://alerts-notification-service:4007
+      - JWT_SECRET=${JWT_SECRET:?JWT_SECRET must be set in .env}
+      - PAYMENT_WEBHOOK_SECRET=${PAYMENT_WEBHOOK_SECRET:-}
+      - CORS_ORIGIN=${CORS_ORIGIN:-*}
     depends_on:
-      postgres:
+      postgres-database:
         condition: service_healthy
 
-  comms-service:
+  communications-portal-service:
     build:
-      context: ./comms-service
+      context: .
+      dockerfile: ./communications-portal-service/Dockerfile
       network: host
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:4004/health || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
     ports:
       - "4104:4004"
     environment:
       - PORT=4004
-      - DATABASE_URL=postgresql://${POSTGRES_USER:-user}:${POSTGRES_PASSWORD:-password}@postgres:5432/comms_db
-      - JWT_SECRET=${JWT_SECRET:-school-admin-secret-key}
+      - DATABASE_URL=postgresql://${POSTGRES_USER:-user}:${POSTGRES_PASSWORD:-password}@postgres-database:5432/comms_db
+      - JWT_SECRET=${JWT_SECRET:?JWT_SECRET must be set in .env}
+      - CORS_ORIGIN=${CORS_ORIGIN:-*}
     depends_on:
-      postgres:
+      postgres-database:
         condition: service_healthy
 
-  ai-service:
+  ai-copilot-gateway:
     build:
-      context: ./ai-service
+      context: .
+      dockerfile: ./ai-copilot-gateway/Dockerfile
       network: host
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:5002/health || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
     ports:
       - "5102:5002"
     environment:
       - PORT=5002
-      - DATABASE_URL=postgresql://${POSTGRES_USER:-user}:${POSTGRES_PASSWORD:-password}@postgres:5432/ai_db
-      - JWT_SECRET=${JWT_SECRET:-school-admin-secret-key}
+      - DATABASE_URL=postgresql://${POSTGRES_USER:-user}:${POSTGRES_PASSWORD:-password}@postgres-database:5432/ai_db
+      - JWT_SECRET=${JWT_SECRET:?JWT_SECRET must be set in .env}
       - OLLAMA_HOST=172.17.0.1
       - OLLAMA_PORT=11434
-      - AI_MODEL=${AI_MODEL:-qwen2.5-coder:7b}
+      - AI_MODEL=${AI_MODEL:-qwen3.5:4b}
+      - CORS_ORIGIN=${CORS_ORIGIN:-*}
     extra_hosts:
       - "host.docker.internal:host-gateway"
     depends_on:
-      postgres:
+      postgres-database:
         condition: service_healthy
 
   hr-payroll-service:
     build:
-      context: ./hr-payroll-service
+      context: .
+      dockerfile: ./hr-payroll-service/Dockerfile
       network: host
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:4005/health || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
     ports:
       - "4105:4005"
     environment:
       - PORT=4005
-      - DATABASE_URL=postgresql://${POSTGRES_USER:-user}:${POSTGRES_PASSWORD:-password}@postgres:5432/hr_db
-      - JWT_SECRET=${JWT_SECRET:-school-admin-secret-key}
+      - DATABASE_URL=postgresql://${POSTGRES_USER:-user}:${POSTGRES_PASSWORD:-password}@postgres-database:5432/hr_db
+      - JWT_SECRET=${JWT_SECRET:?JWT_SECRET must be set in .env}
+      - CORS_ORIGIN=${CORS_ORIGIN:-*}
     depends_on:
-      postgres:
+      postgres-database:
         condition: service_healthy
 
-  admissions-service:
+  admissions-crm-service:
     build:
-      context: ./admissions-service
+      context: .
+      dockerfile: ./admissions-crm-service/Dockerfile
       network: host
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:4006/health || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
     ports:
       - "4106:4006"
     environment:
       - PORT=4006
-      - DATABASE_URL=postgresql://${POSTGRES_USER:-user}:${POSTGRES_PASSWORD:-password}@postgres:5432/admissions_db
-      - JWT_SECRET=${JWT_SECRET:-school-admin-secret-key}
-      - AUTH_URL=http://auth-service:4000
-      - BILLING_URL=http://billing-service:4003
-      - NOTIFY_URL=http://notification-service:4007
+      - DATABASE_URL=postgresql://${POSTGRES_USER:-user}:${POSTGRES_PASSWORD:-password}@postgres-database:5432/admissions_db
+      - JWT_SECRET=${JWT_SECRET:?JWT_SECRET must be set in .env}
+      - AUTH_URL=http://identity-access-service:4000
+      - BILLING_URL=http://finance-billing-service:4003
+      - NOTIFY_URL=http://alerts-notification-service:4007
+      - CORS_ORIGIN=${CORS_ORIGIN:-*}
     depends_on:
-      postgres:
+      postgres-database:
         condition: service_healthy
 
-  notification-service:
+  alerts-notification-service:
     build:
-      context: ./notification-service
+      context: .
+      dockerfile: ./alerts-notification-service/Dockerfile
       network: host
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:4007/health || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
     ports:
       - "4107:4007"
     environment:
       - PORT=4007
-      - DATABASE_URL=postgresql://${POSTGRES_USER:-user}:${POSTGRES_PASSWORD:-password}@postgres:5432/notify_db
-      - REDIS_URL=redis://redis:6379
-      - JWT_SECRET=${JWT_SECRET:-school-admin-secret-key}
+      - DATABASE_URL=postgresql://${POSTGRES_USER:-user}:${POSTGRES_PASSWORD:-password}@postgres-database:5432/notify_db
+      - REDIS_URL=redis://redis-event-cache:6379
+      - AUTH_URL=http://identity-access-service:4000
+      - JWT_SECRET=${JWT_SECRET:?JWT_SECRET must be set in .env}
+      - CORS_ORIGIN=${CORS_ORIGIN:-*}
+      - SMTP_HOST=${SMTP_HOST:-}
+      - SMTP_PORT=${SMTP_PORT:-587}
+      - SMTP_SECURE=${SMTP_SECURE:-false}
+      - SMTP_USER=${SMTP_USER:-}
+      - SMTP_PASS=${SMTP_PASS:-}
+      - SMTP_FROM=${SMTP_FROM:-}
+      - WHATSAPP_PHONE_NUMBER_ID=${WHATSAPP_PHONE_NUMBER_ID:-}
+      - WHATSAPP_ACCESS_TOKEN=${WHATSAPP_ACCESS_TOKEN:-}
+      - WHATSAPP_TEMPLATE_NAME=${WHATSAPP_TEMPLATE_NAME:-}
+      - WHATSAPP_WEBHOOK_URL=${WHATSAPP_WEBHOOK_URL:-}
+      - SMS_PROVIDER=${SMS_PROVIDER:-msg91}
+      - SMS_API_KEY=${SMS_API_KEY:-}
+      - SMS_SENDER_ID=${SMS_SENDER_ID:-SCHLOS}
+      - SMS_DLT_TE_ID=${SMS_DLT_TE_ID:-}
+      - SMS_FLOW_ID=${SMS_FLOW_ID:-}
+      - SMS_WEBHOOK_URL=${SMS_WEBHOOK_URL:-}
     depends_on:
-      postgres:
+      postgres-database:
         condition: service_healthy
-      redis:
+      redis-event-cache:
         condition: service_healthy
 
-  postgres:
+  postgres-database:
     image: postgres:16-alpine
     restart: unless-stopped
     environment:
@@ -207,10 +320,10 @@ services:
       timeout: 3s
       retries: 5
     volumes:
-      - pgdata:/var/lib/postgresql/data
-      - ./db/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+      - postgres_data:/var/lib/postgresql/data
+      - ./database/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
 
-  redis:
+  redis-event-cache:
     image: redis:alpine
     restart: unless-stopped
     healthcheck:
@@ -219,5 +332,31 @@ services:
       timeout: 3s
       retries: 5
 
+  edge-gateway:
+    image: nginx:alpine
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:80/ || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    ports:
+      - "8088:80"
+    volumes:
+      - ./gateway/nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      - enterprise-web-portal
+      - api-docs-gateway
+      - workflow-orchestration-studio
+
+  cloudflare-edge-tunnel:
+    image: cloudflare/cloudflared:latest
+    profiles: ["named-tunnel"]
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run --token ${CLOUDFLARE_TUNNEL_TOKEN}
+    depends_on:
+      - enterprise-web-portal
+
 volumes:
-  pgdata:
+  postgres_data:

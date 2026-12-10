@@ -1,13 +1,13 @@
 {
   "openapi": "3.0.0",
   "info": {
-    "title": "Juthi's School OS API",
+    "title": "School OS Enterprise API",
     "version": "3.0.0",
-    "description": "Complete OpenAPI 3.0 specification for Juthi's School (Class 1–10, India, INR ₹) microservices proxied via Portal (:3300/api/*) and Workflow Studio (:8282/api/*)."
+    "description": "Complete OpenAPI 3.0 specification for School OS Enterprise (Class 1–10, India, INR ₹) microservices proxied via Enterprise Web Portal (:3300/api/*) and Workflow Orchestration Studio (:8282/api/*)."
   },
   "servers": [
-    { "url": "http://localhost:3300/api", "description": "School Portal Nginx Gateway (Port 3300)" },
-    { "url": "http://localhost:8282/api", "description": "Workflow Studio Proxy Gateway (Port 8282)" }
+    { "url": "http://localhost:3300/api", "description": "Enterprise Web Portal Gateway (Port 3300)" },
+    { "url": "http://localhost:8282/api", "description": "Workflow Orchestration Studio Gateway (Port 8282)" }
   ],
   "components": {
     "securitySchemes": {
