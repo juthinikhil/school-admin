@@ -266,8 +266,11 @@ app.post('/assessments', requireRole(['Principal', 'Teacher', 'Staff']), async (
 
 // Cross-service orchestrator: Admit applicant -> Auth student account -> Billing Term 1 receipt -> Notify
 app.post('/enquiries/:id/enroll', requireRole(['Principal', 'Staff']), async (req, res) => {
+  const client = await pool.connect();
   try {
-    const enqRes = await pool.query('SELECT * FROM admission_enquiries WHERE id = $1', [req.params.id]);
+    // Serialize concurrent enrollments of the same enquiry across the saga.
+    await client.query('SELECT pg_advisory_lock($1)', [Number(req.params.id)]);
+    const enqRes = await client.query('SELECT * FROM admission_enquiries WHERE id = $1', [req.params.id]);
     if (enqRes.rows.length === 0) return res.status(404).json({ error: 'Enquiry not found' });
     const enq = enqRes.rows[0];
     if (enq.stage === 'Enrolled' && enq.assigned_student_id) {
@@ -276,61 +279,103 @@ app.post('/enquiries/:id/enroll', requireRole(['Principal', 'Staff']), async (re
 
     const gradeNum = (enq.target_grade.match(/\d+/) || ['5'])[0];
     const suffix = `${Date.now().toString().slice(-4)}${Math.floor(10 + Math.random() * 90)}`;
-    const studentId = `STU-${gradeNum}${suffix}`;
     const baseUser = enq.student_name.toLowerCase().replace(/[^a-z0-9]+/g, '.').replace(/^\.+|\.+$/g, '') || 'student';
-    const username = `${baseUser}.${suffix}`;
 
+    await client.query(
+      `INSERT INTO enrollment_sagas (enquiry_id, student_id, username, status)
+       VALUES ($1, $2, $3, 'pending') ON CONFLICT (enquiry_id) DO NOTHING`,
+      [enq.id, `STU-${gradeNum}${suffix}`, `${baseUser}.${suffix}`]
+    );
+    const saga = (await client.query('SELECT * FROM enrollment_sagas WHERE enquiry_id = $1', [enq.id])).rows[0];
+    if (saga.status === 'completed') {
+      return res.status(200).json({ replayed: true, studentId: saga.student_id, username: saga.username, invoiceId: saga.invoice_id });
+    }
+    if (saga.status === 'failed_manual') {
+      return res.status(409).json({ error: 'Enrollment needs manual review', details: saga.error_message });
+    }
+    const studentId = saga.student_id;
+    const username = saga.username;
     const internalJwt = mintInternalToken('Principal', req.user.username);
+    const setSaga = (status, extra = {}) => client.query(
+      `UPDATE enrollment_sagas
+       SET status = $1, auth_user_id = COALESCE($2, auth_user_id), invoice_id = COALESCE($3, invoice_id),
+           error_message = $4, updated_at = NOW()
+       WHERE enquiry_id = $5`,
+      [status, extra.authUserId ?? null, extra.invoiceId ?? null, extra.error ?? '', enq.id]
+    );
 
+    // Step 1: student login (skipped if a previous attempt already created it)
     let authResult = null;
-    try {
-      const authRes = await fetch(`${AUTH_URL}/register`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          username,
-          password: 'password123',
-          fullName: enq.student_name,
-          role: 'Student',
-          grade: enq.target_grade,
-          linkedStudentId: studentId,
-          guardianPhone: enq.guardian_phone,
-          email: enq.guardian_email || `${username}@schoolos-enterprise.edu`
-        })
-      });
-      authResult = await authRes.json().catch(() => ({}));
-      if (!authRes.ok && authRes.status !== 409) {
-        return res.status(502).json({ error: authResult?.error || 'Failed to create student login account' });
+    if (!saga.auth_user_id) {
+      try {
+        const authRes = await fetch(`${AUTH_URL}/register`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            username,
+            password: 'password123',
+            fullName: enq.student_name,
+            role: 'Student',
+            grade: enq.target_grade,
+            linkedStudentId: studentId,
+            guardianPhone: enq.guardian_phone,
+            email: enq.guardian_email || `${username}@schoolos-enterprise.edu`
+          })
+        });
+        authResult = await authRes.json().catch(() => ({}));
+        if (!authRes.ok && authRes.status !== 409) {
+          await setSaga('failed', { error: authResult?.error || 'register failed' });
+          return res.status(502).json({ error: authResult?.error || 'Failed to create student login account' });
+        }
+        await setSaga('auth_done', { authUserId: authResult?.user?.id ?? null });
+      } catch (e) {
+        await setSaga('failed', { error: e.message });
+        return res.status(502).json({ error: 'Auth service unreachable during enrollment', details: e.message });
       }
-    } catch (e) {
-      return res.status(502).json({ error: 'Auth service unreachable during enrollment', details: e.message });
     }
 
-    const baseFee = Number(gradeNum) <= 5 ? 12500 : Number(gradeNum) <= 8 ? 14500 : 16500;
-    const concession = Number(enq.concession_pct || 0);
-    const netAmount = Math.max(1000, Math.round(baseFee * (1 - concession / 100)));
-
+    // Step 2: Term 1 invoice — failure compensates by removing the login created in step 1
     let billingResult = null;
-    try {
-      const billRes = await fetch(`${BILLING_URL}/invoices`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${internalJwt}`
-        },
-        body: JSON.stringify({
-          studentId,
-          studentName: enq.student_name,
-          term: `Admission + Term 1 (${enq.target_grade}${concession ? `, ${concession}% scholarship` : ''})`,
-          amount: netAmount,
-          status: 'Pending'
-        })
-      });
-      billingResult = await billRes.json().catch(() => ({}));
-    } catch (e) {
-      billingResult = { warning: e.message };
+    if (!saga.invoice_id) {
+      const baseFee = Number(gradeNum) <= 5 ? 12500 : Number(gradeNum) <= 8 ? 14500 : 16500;
+      const concession = Number(enq.concession_pct || 0);
+      const netAmount = Math.max(1000, Math.round(baseFee * (1 - concession / 100)));
+      try {
+        const billRes = await fetch(`${BILLING_URL}/invoices`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${internalJwt}` },
+          body: JSON.stringify({
+            studentId,
+            studentName: enq.student_name,
+            term: `Admission + Term 1 (${enq.target_grade}${concession ? `, ${concession}% scholarship` : ''})`,
+            amount: netAmount,
+            status: 'Pending'
+          })
+        });
+        billingResult = await billRes.json().catch(() => ({}));
+        if (!billRes.ok) throw new Error(billingResult?.error || `billing HTTP ${billRes.status}`);
+      } catch (e) {
+        const uid = saga.auth_user_id || authResult?.user?.id;
+        let compensated = true;
+        if (uid) {
+          try {
+            const del = await fetch(`${AUTH_URL}/users/${uid}`, { method: 'DELETE', headers: { Authorization: `Bearer ${internalJwt}` } });
+            compensated = del.ok;
+          } catch { compensated = false; }
+        }
+        await setSaga(compensated ? 'failed' : 'failed_manual', {
+          error: `billing failed: ${e.message}; compensation ${compensated ? 'ok' : 'FAILED - manual cleanup needed'}`
+        });
+        if (compensated) {
+          // The login was removed — a retry must re-register, not skip step 1.
+          await client.query('UPDATE enrollment_sagas SET auth_user_id = NULL WHERE enquiry_id = $1', [enq.id]);
+        }
+        return res.status(502).json({ error: 'Enrollment rolled back: invoice creation failed', details: e.message, compensated });
+      }
+      await setSaga('auth_done', { invoiceId: billingResult?.id ?? null });
     }
 
+    // Step 3: welcome alert — best-effort, outside the saga guarantee
     await fetch(`${NOTIFY_URL}/notifications/publish`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${internalJwt}` },
@@ -348,7 +393,7 @@ app.post('/enquiries/:id/enroll', requireRole(['Principal', 'Staff']), async (re
       })
     }).catch(() => {});
 
-    const updated = await pool.query(
+    const updated = await client.query(
       `UPDATE admission_enquiries
        SET stage = 'Enrolled', assigned_student_id = $1, updated_at = NOW()
        WHERE id = $2
@@ -356,6 +401,7 @@ app.post('/enquiries/:id/enroll', requireRole(['Principal', 'Staff']), async (re
                  stage, assigned_student_id AS "assignedStudentId"`,
       [studentId, enq.id]
     );
+    await setSaga('completed', { invoiceId: billingResult?.id ?? saga.invoice_id });
     await logAudit(req.user.username, 'ENROLL_STUDENT', `Enrolled ${enq.student_name} as ${studentId} (@${username})`);
 
     res.status(201).json({
@@ -363,10 +409,13 @@ app.post('/enquiries/:id/enroll', requireRole(['Principal', 'Staff']), async (re
       studentId,
       username,
       feeReceipt: billingResult,
-      authStatus: authResult?.user ? 'created' : 'checked'
+      authStatus: authResult?.user ? 'created' : saga.auth_user_id ? 'existing' : 'checked'
     });
   } catch (err) {
     res.status(500).json({ error: 'Enrollment workflow failed', details: err.message });
+  } finally {
+    await client.query('SELECT pg_advisory_unlock($1)', [Number(req.params.id)]).catch(() => {});
+    client.release();
   }
 });
 

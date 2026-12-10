@@ -203,10 +203,25 @@ async function resolveRecipients({ targetRole, targetUsername, studentId, recipi
 }
 
 async function recordDelivery(entry) {
+  if (entry.deliveryId) {
+    const upd = await pool.query(
+      `UPDATE notification_deliveries
+       SET status = $1, provider = $2, provider_ref = $3, error_message = $4, payload_preview = $5,
+           attempts = attempts + 1,
+           next_retry_at = CASE WHEN $1 = 'failed' AND attempts + 1 < 5
+             THEN NOW() + (INTERVAL '60 seconds' * POWER(2, attempts)) ELSE NULL END
+       WHERE id = $6
+       RETURNING id, notification_id AS "notificationId", channel, recipient, recipient_name AS "recipientName",
+                 status, provider, provider_ref AS "providerRef", error_message AS "errorMessage",
+                 payload_preview AS "payloadPreview", created_at AS "createdAt"`,
+      [entry.status, entry.provider || '', entry.providerRef || '', entry.errorMessage || '', String(entry.payloadPreview || '').slice(0, 240), entry.deliveryId]
+    );
+    return upd.rows[0];
+  }
   const res = await pool.query(
     `INSERT INTO notification_deliveries
-       (notification_id, channel, recipient, recipient_name, status, provider, provider_ref, error_message, payload_preview)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+       (notification_id, channel, recipient, recipient_name, status, provider, provider_ref, error_message, payload_preview, attempts, next_retry_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 1, CASE WHEN $5 = 'failed' THEN NOW() + INTERVAL '60 seconds' ELSE NULL END)
      RETURNING id, notification_id AS "notificationId", channel, recipient, recipient_name AS "recipientName",
                status, provider, provider_ref AS "providerRef", error_message AS "errorMessage",
                payload_preview AS "payloadPreview", created_at AS "createdAt"`,
@@ -225,11 +240,12 @@ async function recordDelivery(entry) {
   return res.rows[0];
 }
 
-async function dispatchEmail(cfgRow, recipient, title, message, notificationId) {
+async function dispatchEmail(cfgRow, recipient, title, message, notificationId, deliveryId = null) {
   const cfg = cfgRow?.config || {};
   const preview = `${title}: ${message}`;
   if (!cfgRow?.enabled) {
     return recordDelivery({
+      deliveryId,
       notificationId,
       channel: 'email',
       recipient: recipient.address,
@@ -242,6 +258,7 @@ async function dispatchEmail(cfgRow, recipient, title, message, notificationId) 
   }
   if (!cfg.host || !cfg.user || !cfg.pass) {
     return recordDelivery({
+      deliveryId,
       notificationId,
       channel: 'email',
       recipient: recipient.address,
@@ -266,6 +283,7 @@ async function dispatchEmail(cfgRow, recipient, title, message, notificationId) 
       text: `${title}\n\n${message}\n\n— School OS Enterprise`
     });
     return recordDelivery({
+      deliveryId,
       notificationId,
       channel: 'email',
       recipient: recipient.address,
@@ -277,6 +295,7 @@ async function dispatchEmail(cfgRow, recipient, title, message, notificationId) 
     });
   } catch (err) {
     return recordDelivery({
+      deliveryId,
       notificationId,
       channel: 'email',
       recipient: recipient.address,
@@ -289,12 +308,13 @@ async function dispatchEmail(cfgRow, recipient, title, message, notificationId) 
   }
 }
 
-async function dispatchWhatsApp(cfgRow, recipient, title, message, notificationId) {
+async function dispatchWhatsApp(cfgRow, recipient, title, message, notificationId, deliveryId = null) {
   const cfg = cfgRow?.config || {};
   const provider = cfgRow?.provider || 'meta-cloud-api';
   const textBody = `*${title}*\n${message}\n— School OS Enterprise`;
   if (!cfgRow?.enabled) {
     return recordDelivery({
+      deliveryId,
       notificationId,
       channel: 'whatsapp',
       recipient: recipient.number,
@@ -314,6 +334,7 @@ async function dispatchWhatsApp(cfgRow, recipient, title, message, notificationI
       });
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
       return recordDelivery({
+      deliveryId,
         notificationId,
         channel: 'whatsapp',
         recipient: recipient.number,
@@ -325,6 +346,7 @@ async function dispatchWhatsApp(cfgRow, recipient, title, message, notificationI
       });
     } catch (err) {
       return recordDelivery({
+      deliveryId,
         notificationId,
         channel: 'whatsapp',
         recipient: recipient.number,
@@ -338,6 +360,7 @@ async function dispatchWhatsApp(cfgRow, recipient, title, message, notificationI
   }
   if (!cfg.phoneNumberId || !cfg.accessToken) {
     return recordDelivery({
+      deliveryId,
       notificationId,
       channel: 'whatsapp',
       recipient: recipient.number,
@@ -379,6 +402,7 @@ async function dispatchWhatsApp(cfgRow, recipient, title, message, notificationI
     const body = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(body?.error?.message || `Meta API HTTP ${r.status}`);
     return recordDelivery({
+      deliveryId,
       notificationId,
       channel: 'whatsapp',
       recipient: recipient.number,
@@ -390,6 +414,7 @@ async function dispatchWhatsApp(cfgRow, recipient, title, message, notificationI
     });
   } catch (err) {
     return recordDelivery({
+      deliveryId,
       notificationId,
       channel: 'whatsapp',
       recipient: recipient.number,
@@ -402,12 +427,13 @@ async function dispatchWhatsApp(cfgRow, recipient, title, message, notificationI
   }
 }
 
-async function dispatchSms(cfgRow, recipient, title, message, notificationId) {
+async function dispatchSms(cfgRow, recipient, title, message, notificationId, deliveryId = null) {
   const cfg = cfgRow?.config || {};
   const provider = cfgRow?.provider || 'msg91';
   const smsText = `[School OS] ${title}: ${message}`.slice(0, 320);
   if (!cfgRow?.enabled) {
     return recordDelivery({
+      deliveryId,
       notificationId,
       channel: 'sms',
       recipient: recipient.number,
@@ -420,6 +446,7 @@ async function dispatchSms(cfgRow, recipient, title, message, notificationId) {
   }
   if (!cfg.apiKey && !cfg.webhookUrl) {
     return recordDelivery({
+      deliveryId,
       notificationId,
       channel: 'sms',
       recipient: recipient.number,
@@ -439,6 +466,7 @@ async function dispatchSms(cfgRow, recipient, title, message, notificationId) {
       });
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
       return recordDelivery({
+      deliveryId,
         notificationId,
         channel: 'sms',
         recipient: recipient.number,
@@ -468,6 +496,7 @@ async function dispatchSms(cfgRow, recipient, title, message, notificationId) {
       const body = await r.json().catch(() => ({}));
       if (!r.ok || body.return === false) throw new Error(body.message || `Fast2SMS HTTP ${r.status}`);
       return recordDelivery({
+      deliveryId,
         notificationId,
         channel: 'sms',
         recipient: recipient.number,
@@ -498,6 +527,7 @@ async function dispatchSms(cfgRow, recipient, title, message, notificationId) {
     const body = await r.json().catch(() => ({}));
     if (!r.ok || body.type === 'error') throw new Error(body.message || `MSG91 HTTP ${r.status}`);
     return recordDelivery({
+      deliveryId,
       notificationId,
       channel: 'sms',
       recipient: recipient.number,
@@ -509,6 +539,7 @@ async function dispatchSms(cfgRow, recipient, title, message, notificationId) {
     });
   } catch (err) {
     return recordDelivery({
+      deliveryId,
       notificationId,
       channel: 'sms',
       recipient: recipient.number,
@@ -656,6 +687,39 @@ async function initConnections(retries = 10) {
     }
   }
   throw new Error('Failed to initialize alerts-notification-service');
+}
+
+async function retryFailedDeliveries() {
+  try {
+    const due = await pool.query(
+      `SELECT d.id, d.channel, d.recipient, d.recipient_name, d.notification_id, n.title, n.message
+       FROM notification_deliveries d
+       JOIN notifications n ON n.id = d.notification_id
+       WHERE d.status = 'failed' AND d.attempts < 5 AND d.next_retry_at <= NOW()
+       ORDER BY d.next_retry_at LIMIT 20`
+    );
+    if (!due.rows.length) return;
+    const cfgMap = await getChannelConfigMap();
+    for (const d of due.rows) {
+      const recipient = d.channel === 'email'
+        ? { address: d.recipient, name: d.recipient_name }
+        : { number: d.recipient, name: d.recipient_name };
+      const fn = d.channel === 'email' ? dispatchEmail : d.channel === 'whatsapp' ? dispatchWhatsApp : dispatchSms;
+      try {
+        await fn(cfgMap[d.channel], recipient, d.title, d.message, d.notification_id, d.id);
+      } catch (e) {
+        await pool.query(
+          `UPDATE notification_deliveries SET attempts = attempts + 1, error_message = $1,
+           next_retry_at = CASE WHEN attempts + 1 < 5 THEN NOW() + (INTERVAL '60 seconds' * POWER(2, attempts)) ELSE NULL END
+           WHERE id = $2`,
+          [e.message, d.id]
+        );
+      }
+    }
+    console.log(JSON.stringify({ ts: new Date().toISOString(), level: 'info', service: 'alerts-notification-service', msg: 'delivery retry pass', retried: due.rows.length }));
+  } catch (e) {
+    console.error('Delivery retry worker error:', e.message);
+  }
 }
 
 app.get('/health', async (req, res) => {
@@ -967,7 +1031,10 @@ app.use((err, req, res, next) => {
 });
 
 initConnections()
-  .then(() => app.listen(PORT, '0.0.0.0', () => console.log(`Notification Service on 0.0.0.0:${PORT}`)))
+  .then(() => {
+    setInterval(retryFailedDeliveries, 60_000);
+    app.listen(PORT, '0.0.0.0', () => console.log(`Notification Service on 0.0.0.0:${PORT}`));
+  })
   .catch((err) => {
     console.error(err);
     process.exit(1);
