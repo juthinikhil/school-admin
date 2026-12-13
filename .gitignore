@@ -1,6 +1,7 @@
 .env
 backups/
-db/backups/*.sql.gz
+database/backups/*.sql.gz
 node_modules/
 .svelte-kit/
 build/
+.env.bak*

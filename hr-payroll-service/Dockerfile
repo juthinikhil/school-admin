@@ -1,6 +1,7 @@
-FROM node:18-alpine
+FROM node:22-alpine
 WORKDIR /app
-COPY package*.json ./
+COPY hr-payroll-service/package*.json ./
 RUN npm install --omit=dev
-COPY . .
+COPY shared ./shared
+COPY hr-payroll-service .
 CMD ["node", "server.js"]

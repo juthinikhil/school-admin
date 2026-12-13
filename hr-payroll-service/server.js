@@ -1,22 +1,26 @@
+const fs = require('fs');
 const express = require('express');
 const jwt = require('jsonwebtoken');
 const { Pool } = require('pg');
+const { applyCors, applyObservability, createRateLimiter, createAuthHelpers, resolveTenantId } = require(
+  fs.existsSync('./shared/express-base.js') ? './shared/express-base.js' : '../shared/express-base.js'
+);
 
 const app = express();
 const PORT = process.env.PORT || 4005;
-const JWT_SECRET = process.env.JWT_SECRET || 'school-admin-secret-key';
-const DATABASE_URL = process.env.DATABASE_URL || 'postgresql://user:password@postgres:5432/hr_db';
+const JWT_SECRET = process.env.JWT_SECRET;
+if (!JWT_SECRET || JWT_SECRET === 'school-os-enterprise-dev-jwt-secret') {
+  throw new Error('JWT_SECRET must be set to a strong secret - refusing to start with missing/dev-default secret');
+}
+const DATABASE_URL = process.env.DATABASE_URL || 'postgresql://user:password@postgres-database:5432/hr_db';
 const VALID_EXP_STATUS = ['Pending', 'Approved', 'Paid', 'Rejected'];
 
 const pool = new Pool({ connectionString: DATABASE_URL });
+const { requireRole } = createAuthHelpers(jwt, JWT_SECRET);
 
-app.use((req, res, next) => {
-  res.header('Access-Control-Allow-Origin', '*');
-  res.header('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
-  res.header('Access-Control-Allow-Headers', 'Content-Type, Authorization');
-  if (req.method === 'OPTIONS') return res.sendStatus(204);
-  next();
-});
+applyCors(app);
+applyObservability(app, 'hr-payroll-service');
+app.use(createRateLimiter({ windowMs: 60_000, max: Number(process.env.RATE_LIMIT_MAX || 400) }));
 
 app.use(express.json());
 
@@ -71,6 +75,7 @@ async function initDb(retries = 10) {
         );
         CREATE INDEX IF NOT EXISTS idx_payroll_user ON payroll_slips(staff_username);
         CREATE INDEX IF NOT EXISTS idx_payroll_month ON payroll_slips(month_label);
+        ALTER TABLE payroll_slips ADD COLUMN IF NOT EXISTS tenant_id TEXT NOT NULL DEFAULT 'TS-WARANGAL-01';
       `);
       console.log('HR & Payroll DB schema ready');
       return;
@@ -92,22 +97,6 @@ function authenticateOptional(req) {
   } catch {
     return null;
   }
-}
-
-function requireRole(allowedRoles) {
-  return (req, res, next) => {
-    const authHeader = req.headers['authorization'];
-    if (!authHeader) return res.status(401).json({ error: 'Authorization token required' });
-    const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : authHeader.trim();
-    jwt.verify(token, JWT_SECRET, (err, decoded) => {
-      if (err) return res.status(403).json({ error: 'Invalid or expired token' });
-      if (!allowedRoles.includes(decoded.role)) {
-        return res.status(403).json({ error: `Access denied. Required role: ${allowedRoles.join(' or ')}` });
-      }
-      req.user = decoded;
-      next();
-    });
-  };
 }
 
 async function logAudit(actor, role, action, details) {
@@ -148,7 +137,10 @@ app.post('/salary-structures', requireRole(['Principal', 'Accountant']), async (
       return res.status(400).json({ error: 'role and baseSalary are required' });
     }
     const base = Number(baseSalary);
-    const net = base + Number(hra) + Number(da) - Number(pfDeduction);
+    if (Number.isNaN(base) || base <= 0) {
+      return res.status(400).json({ error: 'baseSalary must be a positive number' });
+    }
+    const net = base + (Number(hra) || 0) + (Number(da) || 0) - (Number(pfDeduction) || 0);
     const result = await pool.query(
       `INSERT INTO salary_structures (role, base_salary, hra, da, pf_deduction, net_salary)
        VALUES ($1, $2, $3, $4, $5, $6)
@@ -166,12 +158,13 @@ app.post('/salary-structures', requireRole(['Principal', 'Accountant']), async (
   }
 });
 
-app.get('/payroll', async (req, res) => {
+app.get('/payroll', requireRole(['Principal', 'Accountant', 'Teacher', 'Staff']), async (req, res) => {
   try {
-    const decoded = authenticateOptional(req);
+    const tenantId = resolveTenantId(req);
+    const decoded = req.user;
     const { month, staffUsername, status } = req.query;
-    const clauses = [];
-    const params = [];
+    const clauses = [`COALESCE(tenant_id, 'TS-WARANGAL-01') = $1`];
+    const params = [tenantId];
 
     if (decoded && !['Principal', 'Accountant'].includes(decoded.role)) {
       if (staffUsername && staffUsername !== decoded.username) {
@@ -242,12 +235,13 @@ app.post('/payroll/generate', requireRole(['Principal', 'Accountant']), async (r
       const allowances = st.hra + st.da;
       const net = st.base + allowances - st.pf;
       const id = `PAY-${month.slice(0, 7).replace(/[^0-9A-Za-z]/g, '')}-${s.username.slice(0, 6).toUpperCase()}-${Math.floor(100 + Math.random() * 900)}`;
+      const tenantId = resolveTenantId(req);
       const ins = await pool.query(
-        `INSERT INTO payroll_slips (id, staff_username, staff_name, staff_role, month_label, base_salary, allowances, deductions, net_pay, status)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'Pending')
+        `INSERT INTO payroll_slips (id, staff_username, staff_name, staff_role, month_label, base_salary, allowances, deductions, net_pay, status, tenant_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'Pending', $10)
          RETURNING id, staff_username AS "staffUsername", staff_name AS "staffName", staff_role AS "staffRole",
                    month_label AS "monthLabel", net_pay::float AS "netPay", status`,
-        [id, s.username, s.fullName || s.username, s.role || 'Staff', month, st.base, allowances, st.pf, net]
+        [id, s.username, s.fullName || s.username, s.role || 'Staff', month, st.base, allowances, st.pf, net, tenantId]
       );
       created.push(ins.rows[0]);
     }
@@ -368,7 +362,7 @@ app.get('/summary', async (req, res) => {
   }
 });
 
-app.get('/audit', requireRole(['Principal']), async (req, res) => {
+app.get('/audit', requireRole(['Principal', 'Accountant']), async (req, res) => {
   try {
     const result = await pool.query(
       'SELECT id, actor, role, action, details, created_at AS "createdAt" FROM hr_audit_logs ORDER BY id DESC LIMIT 50'
