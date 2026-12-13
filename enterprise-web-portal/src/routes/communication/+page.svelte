@@ -2,9 +2,13 @@
   import { page } from '$app/state';
   import SchoolShell from '#lib/components/SchoolShell.svelte';
   import Drawer from '#lib/components/Drawer.svelte';
+  import EmptyState from '#lib/components/EmptyState.svelte';
+  import ErrorState from '#lib/components/ErrorState.svelte';
   import { apiFetch, canAccess, showToast, type UserProfile } from '#lib/school.svelte';
 
   let tab = $state<'notices' | 'messages' | 'alerts'>('notices');
+  let loading = $state(true);
+  let loadError = $state('');
   let notices = $state<any[]>([]);
   let messages = $state<any[]>([]);
   let users = $state<UserProfile[]>([]);
@@ -46,6 +50,8 @@
   let testing = $state(false);
 
   async function loadAll(u?: UserProfile) {
+    loading = true;
+    loadError = '';
     try {
       const canAlerts = u ? canAccess(u, 'Principal', 'Teacher', 'Staff', 'Accountant') : false;
       const [nRes, mRes, uRes, dRes, cRes, rRes] = await Promise.all([
@@ -69,7 +75,10 @@
         msgForm.recipientRole = uList[0].role;
       }
     } catch (err: any) {
-      showToast(err.message, true);
+      loadError = err?.message || 'Could not load notices and messages';
+      showToast(loadError, true);
+    } finally {
+      loading = false;
     }
   }
 
@@ -132,6 +141,10 @@
     {@const canDeleteNotice = canAccess(user, 'Principal', 'Teacher')}
     {@const canAlerts = canAccess(user, 'Principal', 'Teacher', 'Staff', 'Accountant')}
     {@const isPrincipal = canAccess(user, 'Principal')}
+
+    {#if loadError && !loading}
+      <ErrorState message={loadError} onRetry={() => loadAll(user)} />
+    {/if}
 
     <section class="card">
       <div class="card-header">

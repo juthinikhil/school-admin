@@ -1,5 +1,7 @@
 <script lang="ts">
   import SchoolShell from '#lib/components/SchoolShell.svelte';
+  import EmptyState from '#lib/components/EmptyState.svelte';
+  import ErrorState from '#lib/components/ErrorState.svelte';
   import { apiFetch, canAccess, showToast, type UserProfile } from '#lib/school.svelte';
 
   const PRESETS = [
@@ -16,13 +18,18 @@
   let providerInfo = $state('');
   let piiRedacted = $state(false);
   let audit = $state<any[]>([]);
+  let loadError = $state('');
 
   async function loadAudit(u?: UserProfile) {
     if (!u || !canAccess(u, 'Principal')) return;
+    loadError = '';
     try {
       const res = await apiFetch('/api/ai/audit');
       audit = res.logs || [];
-    } catch {}
+    } catch (err: any) {
+      loadError = err?.message || 'Could not load AI activity log';
+      showToast(loadError, true);
+    }
   }
 
   async function runAi(e: Event, user: UserProfile) {
@@ -98,6 +105,9 @@
           <h3>School Helper Activity Log</h3>
           <span class="badge info">{audit.length} requests</span>
         </div>
+        {#if loadError}
+          <ErrorState message={loadError} onRetry={() => loadAudit(user)} />
+        {/if}
         <div class="list">
           {#if audit.length}
             {#each audit.slice(0, 12) as a}
@@ -107,7 +117,7 @@
               </div>
             {/each}
           {:else}
-            <p><small>No AI audit entries recorded yet.</small></p>
+            <EmptyState title="No AI activity yet" hint="Generated drafts and privacy-redaction events will be logged here." />
           {/if}
         </div>
       </section>

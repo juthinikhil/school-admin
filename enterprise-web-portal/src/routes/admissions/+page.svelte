@@ -2,6 +2,8 @@
   import SchoolShell from '#lib/components/SchoolShell.svelte';
   import Drawer from '#lib/components/Drawer.svelte';
   import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
+  import EmptyState from '#lib/components/EmptyState.svelte';
+  import ErrorState from '#lib/components/ErrorState.svelte';
   import { apiFetch, appHref, canAccess, showToast, type UserProfile } from '#lib/school.svelte';
 
   let enrollTarget = $state<any>(null);
@@ -14,6 +16,8 @@
   let pageNum = $state(1);
   const perPage = 12;
 
+  let loading = $state(true);
+  let loadError = $state('');
   let enquiries = $state<any[]>([]);
   let assessments = $state<any[]>([]);
   let admAudit = $state<any[]>([]);
@@ -41,6 +45,8 @@
     const actor = u || lastActor;
     if (u) lastActor = u;
     const isAdmin = actor ? canAccess(actor, 'Principal', 'Staff') : false;
+    loading = true;
+    loadError = '';
     try {
       const qs = new URLSearchParams();
       if (stageFilter) qs.set('stage', stageFilter);
@@ -56,7 +62,10 @@
       admAudit = logRes.logs || [];
       pageNum = 1;
     } catch (err: any) {
-      showToast(err.message, true);
+      loadError = err?.message || 'Could not load admissions data';
+      showToast(loadError, true);
+    } finally {
+      loading = false;
     }
   }
 
@@ -93,6 +102,10 @@
   {#snippet children(user)}
     {@const isAdmin = canAccess(user, 'Principal', 'Staff')}
 
+    {#if loadError && !loading}
+      <ErrorState message={loadError} onRetry={() => loadAll()} />
+    {/if}
+
     <section class="kpi-grid">
       <div class="kpi-card"><div class="kpi-label">Total Applications</div><div class="kpi-value">{summary.total}</div><div class="kpi-sub">{summary.enquiry} new enquiries</div></div>
       <div class="kpi-card"><div class="kpi-label">In Assessment</div><div class="kpi-value">{summary.assessment + summary.docCheck}</div><div class="kpi-sub">{summary.docCheck} doc check</div></div>
@@ -127,6 +140,7 @@
           {/each}
         </div>
 
+        {#if enquiries.length}
         <div class="table-wrap">
           <table class="mob-cards">
             <thead><tr><th>Application #</th><th>Applicant</th><th>Guardian &amp; Prev School</th><th>Stage</th><th>Scholarship</th><th>Actions</th></tr></thead>
@@ -187,7 +201,11 @@
             <button class="btn btn-sm" type="button" disabled={pageNum >= totalPages} onclick={() => (pageNum += 1)}>Next →</button>
           </div>
         </div>
+        {:else if !loading}
+          <EmptyState title="No applications found" hint="New admission enquiries will appear here. Try clearing the search or stage filter." />
+        {/if}
       {:else if tab === 'assessments'}
+        {#if assessments.length}
         <div class="list">
           {#each assessments as a}
             <div class="list-item">
@@ -199,6 +217,9 @@
             </div>
           {/each}
         </div>
+        {:else if !loading}
+          <EmptyState title="No entrance assessments yet" hint="Score an applicant's entrance test from the admissions pipeline." />
+        {/if}
       {:else}
         <div class="list">
           {#if admAudit.length}
@@ -208,8 +229,8 @@
                 <span class="badge info">{log.createdAt?.slice(0, 10) || 'Admissions'}</span>
               </div>
             {/each}
-          {:else}
-            <p><small>No admissions activity recorded yet.</small></p>
+          {:else if !loading}
+            <EmptyState title="No admissions activity yet" hint="Enquiry, assessment, and enrollment actions will be logged here." />
           {/if}
         </div>
       {/if}

@@ -3,6 +3,8 @@
   import Avatar from '#lib/components/Avatar.svelte';
   import Drawer from '#lib/components/Drawer.svelte';
   import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
+  import EmptyState from '#lib/components/EmptyState.svelte';
+  import ErrorState from '#lib/components/ErrorState.svelte';
   import { apiFetch, canAccess, showToast, type UserProfile } from '#lib/school.svelte';
   import { validateEmailOptional, validateFullName, validatePassword, validateUsername } from '#lib/validation';
 
@@ -10,6 +12,7 @@
   let deleteBusy = $state(false);
 
   let teachers = $state<UserProfile[]>([]);
+  let loadError = $state('');
   let courses = $state<any[]>([]);
   let oversight = $state<any[]>([]);
   let leaves = $state<any[]>([]);
@@ -36,6 +39,7 @@
   });
 
   async function loadAll() {
+    loadError = '';
     try {
       const qs = new URLSearchParams({ role: 'Teacher' });
       if (q.trim()) qs.set('q', q.trim());
@@ -50,7 +54,8 @@
       oversight = ovRes.observations || [];
       leaves = lvRes.leaves || [];
     } catch (err: any) {
-      showToast(err.message, true);
+      loadError = err?.message || 'Failed to load teachers';
+      showToast(loadError, true);
     }
   }
 
@@ -100,6 +105,10 @@
     {@const isPrincipal = canAccess(user, 'Principal')}
     {@const canLeave = canAccess(user, 'Principal', 'Teacher')}
 
+    {#if loadError}
+      <ErrorState message={loadError} onRetry={() => loadAll()} />
+    {/if}
+
     <section class="kpi-grid">
       <div class="kpi-card"><div class="kpi-label">Faculty Members</div><div class="kpi-value">{teachers.length}</div><div class="kpi-sub">Active Class 1–10 educators</div></div>
       <div class="kpi-card"><div class="kpi-label">Assigned Subjects</div><div class="kpi-value">{courses.length}</div><div class="kpi-sub">Across primary &amp; secondary</div></div>
@@ -120,6 +129,7 @@
         <table class="mob-cards">
           <thead><tr><th>Educator</th><th>Qualification &amp; Homeroom</th><th>Assigned Courses</th><th>Workload / Office Hours</th>{#if isPrincipal}<th>Actions</th>{/if}</tr></thead>
           <tbody>
+            {#if teachers.length}
             {#each teachers as t}
               {@const last = (t.fullName || '').split(' ').pop()?.toLowerCase() || ''}
               {@const mine = courses.filter((c) => c.teacher?.toLowerCase().includes(last))}
@@ -149,6 +159,9 @@
                 {/if}
               </tr>
             {/each}
+            {:else}
+              <tr><td colspan={isPrincipal ? 5 : 4}><EmptyState title="No faculty found" hint="Try clearing your search or add a new teacher." /></td></tr>
+            {/if}
           </tbody>
         </table>
       </div>
@@ -166,7 +179,7 @@
               </div>
             {/each}
           {:else}
-            <p><small>No teacher leaves logged.</small></p>
+            <EmptyState title="No teacher leaves logged" />
           {/if}
         </div>
       </section>
@@ -182,7 +195,7 @@
               </div>
             {/each}
           {:else}
-            <p><small>All syllabi &amp; lesson plans are up to date.</small></p>
+            <EmptyState title="All syllabi & lesson plans are up to date" />
           {/if}
         </div>
       </section>

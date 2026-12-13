@@ -2,8 +2,11 @@
   import SchoolShell from '#lib/components/SchoolShell.svelte';
   import DonutChart from '#lib/components/DonutChart.svelte';
   import BarChart from '#lib/components/BarChart.svelte';
+  import EmptyState from '#lib/components/EmptyState.svelte';
+  import ErrorState from '#lib/components/ErrorState.svelte';
   import { apiFetch, appHref, canAccess, inr, showToast } from '#lib/school.svelte';
 
+  let loadError = $state('');
   let grades = $state<any[]>([]);
   let attSummary = $state({ rate: 100, present: 0, total: 0 });
   let attRecords = $state<any[]>([]);
@@ -12,6 +15,7 @@
   let courses = $state<any[]>([]);
 
   function loadReports() {
+    loadError = '';
     Promise.all([
       apiFetch('/api/academic/grades'),
       apiFetch('/api/attendance/attendance'),
@@ -26,7 +30,10 @@
         billSummary = bRes.summary || { totalAmount: 0, paidAmount: 0, pendingAmount: 0 };
         courses = cRes.courses || [];
       })
-      .catch((err: any) => showToast(err.message, true));
+      .catch((err: any) => {
+        loadError = err?.message || 'Failed to load reports';
+        showToast(loadError, true);
+      });
   }
 
   const avgScore = $derived(grades.length ? Math.round(grades.reduce((acc, g) => acc + Number(g.score || 0), 0) / grades.length) : 0);
@@ -58,6 +65,10 @@
   {#snippet children(user)}
     {@const showAcad = canAccess(user, 'Principal', 'Teacher', 'Staff')}
     {@const showFin = canAccess(user, 'Principal', 'Accountant', 'Staff')}
+
+    {#if loadError}
+      <ErrorState message={loadError} onRetry={() => loadReports()} />
+    {/if}
 
     <section class="kpi-grid">
       <div class="kpi-card" style="display: flex; align-items: center; gap: 14px;">
@@ -161,7 +172,7 @@
               </div>
             {/each}
           {:else}
-            <p><small>All students are scoring 75% or above.</small></p>
+            <EmptyState title="No support flags" hint="All students are scoring 75% or above." />
           {/if}
         </div>
       </section>

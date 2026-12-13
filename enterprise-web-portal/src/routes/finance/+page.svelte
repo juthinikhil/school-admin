@@ -3,10 +3,14 @@
   import SchoolShell from '#lib/components/SchoolShell.svelte';
   import Drawer from '#lib/components/Drawer.svelte';
   import QrSvg from '#lib/components/QrSvg.svelte';
+  import EmptyState from '#lib/components/EmptyState.svelte';
+  import ErrorState from '#lib/components/ErrorState.svelte';
   import { downloadPdfDocument } from '#lib/pdf-export';
   import { IS_STATIC_DEMO, apiFetch, canAccess, getChildIds, getToken, inr, showToast, type UserProfile } from '#lib/school.svelte';
 
   let tab = $state<'ledger' | 'struct' | 'credit'>('ledger');
+  let loading = $state(true);
+  let loadError = $state('');
   let statusFilter = $state('');
   let invoices = $state<any[]>([]);
   let creditNotes = $state<any[]>([]);
@@ -167,6 +171,8 @@
   }
 
   async function loadAll() {
+    loading = true;
+    loadError = '';
     try {
       const q = statusFilter ? `?status=${encodeURIComponent(statusFilter)}` : '';
       const [res, sRes, fsRes, cnRes] = await Promise.all([
@@ -183,7 +189,10 @@
       if (!invForm.studentId) invForm.studentId = sRes.users?.[0]?.linkedStudentId || '';
       pageNum = 1;
     } catch (err: any) {
-      showToast(err.message, true);
+      loadError = err?.message || 'Could not load fee ledger';
+      showToast(loadError, true);
+    } finally {
+      loading = false;
     }
   }
   const totalPages = $derived(Math.max(1, Math.ceil(invoices.length / perPage)));
@@ -212,6 +221,10 @@
       <div><h2 style="margin: 0;">School OS Enterprise — Institutional Fee Statement</h2><small>Official Tuition &amp; Fee Receipt Statement · Term 2026–27</small></div>
       <div style="text-align: right;"><strong>Enterprise Finance &amp; Accounts Office</strong><br /><small>All amounts in Indian Rupees (₹)</small></div>
     </div>
+
+    {#if loadError && !loading}
+      <ErrorState message={loadError} onRetry={() => loadAll()} />
+    {/if}
 
     <section class="kpi-grid">
       <div class="kpi-card"><div class="kpi-label">Total Billed</div><div class="kpi-value">{inr(summary.totalAmount)}</div></div>
@@ -286,6 +299,7 @@
             </button>
           {/each}
         </div>
+        {#if invoices.length}
         <div class="table-wrap">
           <table class="mob-cards">
             <thead><tr><th>Receipt #</th><th>Student</th><th>Fee Term &amp; Mode</th><th>Amount (₹)</th><th>Status</th><th>Actions</th></tr></thead>
@@ -329,7 +343,11 @@
             <button class="btn btn-sm" type="button" disabled={pageNum >= totalPages} onclick={() => (pageNum += 1)}>Next →</button>
           </div>
         </div>
+        {:else if !loading}
+          <EmptyState title="No fee receipts found" hint="Create a receipt or bulk-generate class fees to start the ledger. Try clearing the status filter." />
+        {/if}
       {:else if tab === 'struct'}
+        {#if structures.length}
         <div class="table-wrap">
           <table class="mob-cards">
             <thead><tr><th>Class Band</th><th>Tuition (₹)</th><th>Transport (₹)</th><th>Exam Fee (₹)</th><th>Lab Fee (₹)</th><th>Total Term Fee (₹)</th></tr></thead>
@@ -347,6 +365,9 @@
             </tbody>
           </table>
         </div>
+        {:else if !loading}
+          <EmptyState title="No fee structures set" hint="Add class fee bands or import them via CSV to bill students." />
+        {/if}
       {:else}
         <div class="list">
           {#if creditNotes.length}
@@ -359,8 +380,8 @@
                 <span class="badge warn">{inr(cn.amount)} Reversed</span>
               </div>
             {/each}
-          {:else}
-            <p><small>No credit notes issued. Paid receipts are immutable for audit compliance—use Credit Note when issuing a reversal.</small></p>
+          {:else if !loading}
+            <EmptyState title="No credit notes issued" hint="Paid receipts are immutable for audit compliance—issue a Credit Note to record a reversal." />
           {/if}
         </div>
       {/if}

@@ -1,11 +1,16 @@
 <script lang="ts">
   import SchoolShell from '#lib/components/SchoolShell.svelte';
   import Drawer from '#lib/components/Drawer.svelte';
+  import EmptyState from '#lib/components/EmptyState.svelte';
+  import ErrorState from '#lib/components/ErrorState.svelte';
   import { apiFetch, appHref, canAccess, getChildIds, inr, showToast, type UserProfile } from '#lib/school.svelte';
 
   let students = $state<UserProfile[]>([]);
   let sid = $state('');
   let tab = $state<'recaps' | 'ptm' | 'teachers' | 'bus' | 'esc'>('recaps');
+  let loading = $state(true);
+  let loadError = $state('');
+  let activeUser = $state<UserProfile | null>(null);
 
   let recaps = $state<any[]>([]);
   let teachers = $state<any[]>([]);
@@ -30,6 +35,8 @@
 
   async function loadPortal(targetSid: string) {
     if (!targetSid) return;
+    loading = true;
+    loadError = '';
     try {
       const [recapRes, tRes, escRes, ptmRes, busRes, holRes, attRes, gRes, bRes, exRes] = await Promise.all([
         apiFetch('/api/academic/recaps'),
@@ -55,24 +62,34 @@
       feeDue = inr(bRes.summary.pendingAmount);
       nextExam = exRes.exams?.[0]?.examDate || 'None';
     } catch (err: any) {
-      showToast(err.message, true);
+      loadError = err?.message || 'Could not load parent desk data';
+      showToast(loadError, true);
+    } finally {
+      loading = false;
     }
   }
 
-  function initPortal(u: UserProfile) {
-    apiFetch<{ users: UserProfile[] }>('/api/auth/users?role=Student')
-      .then((res) => {
-        const childIds = getChildIds(u);
-        const visible =
-          u.role === 'Parent' && childIds.length
-            ? (res.users || []).filter((s) => childIds.includes(s.linkedStudentId || s.username))
-            : res.users || [];
-        students = visible;
-        const firstId = u.linkedStudentId || visible[0]?.linkedStudentId || visible[0]?.username || '';
-        sid = firstId;
-        if (firstId) loadPortal(firstId);
-      })
-      .catch(() => {});
+  async function initPortal(u: UserProfile) {
+    activeUser = u;
+    loading = true;
+    loadError = '';
+    try {
+      const res = await apiFetch<{ users: UserProfile[] }>('/api/auth/users?role=Student');
+      const childIds = getChildIds(u);
+      const visible =
+        u.role === 'Parent' && childIds.length
+          ? (res.users || []).filter((s) => childIds.includes(s.linkedStudentId || s.username))
+          : res.users || [];
+      students = visible;
+      const firstId = u.linkedStudentId || visible[0]?.linkedStudentId || visible[0]?.username || '';
+      sid = firstId;
+      if (firstId) await loadPortal(firstId);
+    } catch (err: any) {
+      loadError = err?.message || 'Could not load parent desk';
+      showToast(loadError, true);
+    } finally {
+      loading = false;
+    }
   }
 
   const activeChild = $derived(students.find((s) => (s.linkedStudentId || s.username) === sid));
@@ -80,6 +97,10 @@
 
 <SchoolShell title="Parent Desk" eyebrow="Daily Class Updates · Marks · PTM Booking" allowedRoles={['Principal', 'Teacher', 'Parent']} onUser={initPortal}>
   {#snippet children(user)}
+    {#if loadError && !loading}
+      <ErrorState message={loadError} onRetry={() => activeUser && initPortal(activeUser)} />
+    {/if}
+
     <section class="kpi-grid">
       <div class="kpi-card">
         <div class="kpi-label">Child Attendance</div>
@@ -144,6 +165,7 @@
       {#key tab}
         <div class="tab-stage">
       {#if tab === 'recaps'}
+        {#if recaps.length}
         <div class="list-stack">
           {#each recaps as r}
             <div class="list-item" style="align-items: flex-start;">
@@ -156,7 +178,11 @@
             </div>
           {/each}
         </div>
+        {:else if !loading}
+          <EmptyState title="No class recaps yet" hint="Daily recaps published by teachers will appear here." />
+        {/if}
       {:else if tab === 'ptm'}
+        {#if ptmSlots.length}
         <div class="list-stack">
           {#each ptmSlots as s}
             <div class="list-item">
@@ -190,7 +216,11 @@
             </div>
           {/each}
         </div>
+        {:else if !loading}
+          <EmptyState title="No PTM slots open" hint="Published parent-teacher meeting slots will appear here for booking." />
+        {/if}
       {:else if tab === 'teachers'}
+        {#if teachers.length}
         <div class="table-wrap">
           <table>
             <thead><tr><th>Teacher</th><th>Subject</th><th>Qualification</th><th>Office Hours</th><th>Action</th></tr></thead>
@@ -207,10 +237,14 @@
             </tbody>
           </table>
         </div>
+        {:else if !loading}
+          <EmptyState title="No teachers listed" hint="Subject teachers will appear here once staff accounts are set up." />
+        {/if}
       {:else if tab === 'bus'}
         <div class="grid-2">
           <div>
             <h3 style="font-size: 0.92rem; margin-bottom: 8px;">School Bus Routes</h3>
+            {#if routes.length}
             <div class="list-stack">
               {#each routes as r}
                 <div class="list-item">
@@ -219,9 +253,13 @@
                 </div>
               {/each}
             </div>
+            {:else if !loading}
+              <EmptyState title="No bus routes" hint="School bus routes and morning status will appear here." />
+            {/if}
           </div>
           <div>
             <h3 style="font-size: 0.92rem; margin-bottom: 8px;">Upcoming School Holidays</h3>
+            {#if holidays.length}
             <div class="list-stack">
               {#each holidays as h}
                 <div class="list-item">
@@ -230,9 +268,13 @@
                 </div>
               {/each}
             </div>
+            {:else if !loading}
+              <EmptyState title="No holidays scheduled" hint="Upcoming school holidays will appear here." />
+            {/if}
           </div>
         </div>
       {:else}
+        {#if escs.length}
         <div class="list-stack">
           {#each escs as e}
             <div class="list-item" style="align-items: flex-start;">
@@ -250,6 +292,9 @@
             </div>
           {/each}
         </div>
+        {:else if !loading}
+          <EmptyState title="No principal tickets" hint="Tickets you raise to the principal will appear here with replies." />
+        {/if}
       {/if}
         </div>
       {/key}

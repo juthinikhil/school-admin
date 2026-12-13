@@ -1,10 +1,13 @@
 <script lang="ts">
   import SchoolShell from '#lib/components/SchoolShell.svelte';
   import Drawer from '#lib/components/Drawer.svelte';
+  import EmptyState from '#lib/components/EmptyState.svelte';
+  import ErrorState from '#lib/components/ErrorState.svelte';
   import { apiFetch, appHref, canAccess, showToast } from '#lib/school.svelte';
 
   const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'];
 
+  let loadError = $state('');
   let tab = $state<'week' | 'exams'>('week');
   let dayFilter = $state('');
   let slots = $state<any[]>([]);
@@ -19,6 +22,7 @@
   let examForm = $state({ courseId: '', examDate: '2026-12-24', examTitle: '', room: 'Main Assembly Hall', duration: '3 Hours' });
 
   async function loadAll() {
+    loadError = '';
     try {
       const [ttRes, exRes, subRes, cRes] = await Promise.all([
         apiFetch('/api/academic/timetables'),
@@ -34,7 +38,8 @@
       if (!slotForm.courseId) slotForm.courseId = first;
       if (!examForm.courseId) examForm.courseId = first;
     } catch (err: any) {
-      showToast(err.message, true);
+      loadError = err?.message || 'Failed to load timetable';
+      showToast(loadError, true);
     }
   }
 
@@ -51,6 +56,10 @@
         <span><strong>{user.role} Schedule:</strong> Weekly periods and exam dates are view-only.</span>
         <span class="badge info">Read-Only</span>
       </div>
+    {/if}
+
+    {#if loadError}
+      <ErrorState message={loadError} onRetry={() => loadAll()} />
     {/if}
 
     <section class="card">
@@ -123,18 +132,22 @@
         </div>
       {:else}
         <div class="list-stack">
-          {#each exams as ex}
-            {@const daysLeft = Math.ceil((new Date(ex.examDate).getTime() - Date.now()) / 86400000)}
-            <div class="list-item">
-              <div><strong>{ex.examTitle}</strong><small>{ex.examDate} · {ex.room} · {ex.duration}</small></div>
-              <div class="chip-row">
-                <span class={`badge ${daysLeft >= 0 ? 'warn' : 'good'}`}>{daysLeft >= 0 ? `In ${daysLeft} days` : 'Completed'}</span>
-                {#if canEdit}
-                  <button class="btn btn-danger btn-sm" type="button" onclick={async () => { await apiFetch(`/api/academic/exams/${ex.id}`, { method: 'DELETE' }); showToast('Removed'); loadAll(); }}>Delete</button>
-                {/if}
+          {#if exams.length}
+            {#each exams as ex}
+              {@const daysLeft = Math.ceil((new Date(ex.examDate).getTime() - Date.now()) / 86400000)}
+              <div class="list-item">
+                <div><strong>{ex.examTitle}</strong><small>{ex.examDate} · {ex.room} · {ex.duration}</small></div>
+                <div class="chip-row">
+                  <span class={`badge ${daysLeft >= 0 ? 'warn' : 'good'}`}>{daysLeft >= 0 ? `In ${daysLeft} days` : 'Completed'}</span>
+                  {#if canEdit}
+                    <button class="btn btn-danger btn-sm" type="button" onclick={async () => { await apiFetch(`/api/academic/exams/${ex.id}`, { method: 'DELETE' }); showToast('Removed'); loadAll(); }}>Delete</button>
+                  {/if}
+                </div>
               </div>
-            </div>
-          {/each}
+            {/each}
+          {:else}
+            <EmptyState title="No upcoming exams" hint="Schedule an exam using the button above." />
+          {/if}
         </div>
       {/if}
     </section>

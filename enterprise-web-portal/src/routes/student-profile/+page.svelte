@@ -3,10 +3,13 @@
   import SchoolShell from '#lib/components/SchoolShell.svelte';
   import Avatar from '#lib/components/Avatar.svelte';
   import QrSvg from '#lib/components/QrSvg.svelte';
+  import EmptyState from '#lib/components/EmptyState.svelte';
+  import ErrorState from '#lib/components/ErrorState.svelte';
   import { downloadPdfDocument } from '#lib/pdf-export';
   import { apiFetch, appHref, canAccess, getChildIds, inr, showToast, type UserProfile } from '#lib/school.svelte';
 
   let currentUser = $state<UserProfile | null>(null);
+  let loadError = $state('');
   let tab = $state<'overview' | 'report' | 'admit' | 'attendance' | 'conduct'>('overview');
   let students = $state<UserProfile[]>([]);
   let studentId = $state('');
@@ -37,6 +40,7 @@
   });
 
   async function initStudentPage(u: UserProfile) {
+    loadError = '';
     currentUser = u;
     const queryId = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('id') || '' : '';
     const children = getChildIds(u);
@@ -48,12 +52,14 @@
       studentId = picked;
       if (picked) await loadProfile(picked, u);
     } catch (err: any) {
-      showToast(err.message, true);
+      loadError = err?.message || 'Failed to load student profile';
+      showToast(loadError, true);
     }
   }
 
   async function loadProfile(sid: string, u = currentUser) {
     if (!sid || !u) return;
+    loadError = '';
     const isStaffEducator = canAccess(u, 'Principal', 'Teacher');
     try {
       const [gRes, bRes, attRes, subRes, condRes, coRes, exRes, trRes] = await Promise.all([
@@ -76,7 +82,8 @@
       exams = exRes.exams || [];
       transcript = trRes;
     } catch (err: any) {
-      showToast(err.message, true);
+      loadError = err?.message || 'Failed to load student profile';
+      showToast(loadError, true);
     }
   }
 
@@ -93,6 +100,10 @@
     {@const isPrincipal = canAccess(user, 'Principal')}
     {@const isScoped = canAccess(user, 'Parent', 'Student')}
     {@const childChoices = isScoped ? students.filter((s) => getChildIds(user).includes(s.linkedStudentId || s.username)) : students}
+
+    {#if loadError}
+      <ErrorState message={loadError} onRetry={() => (studentId ? loadProfile(studentId, user) : initStudentPage(user))} />
+    {/if}
 
     <section class="card no-print">
       <div class="card-header">
@@ -182,7 +193,7 @@
                   </div>
                 {/each}
               {:else}
-                <p><small>No homework submissions recorded yet.</small></p>
+                <EmptyState title="No homework submissions yet" />
               {/if}
             </div>
           </div>

@@ -2,6 +2,8 @@
   import { page } from '$app/state';
   import SchoolShell from '#lib/components/SchoolShell.svelte';
   import Drawer from '#lib/components/Drawer.svelte';
+  import EmptyState from '#lib/components/EmptyState.svelte';
+  import ErrorState from '#lib/components/ErrorState.svelte';
   import { downloadPdfDocument } from '#lib/pdf-export';
   import { IS_STATIC_DEMO, apiFetch, appHref, canAccess, showToast, type UserProfile } from '#lib/school.svelte';
 
@@ -40,6 +42,7 @@
   ];
 
   let tab = $state<'holidays' | 'transport' | 'library' | 'certs' | 'docs' | 'health'>('holidays');
+  let loadError = $state('');
   let holidays = $state<any[]>([]);
   let routes = $state<any[]>([]);
   let books = $state<any[]>([]);
@@ -75,6 +78,7 @@
   }
 
   async function loadAll(u?: UserProfile) {
+    loadError = '';
     if (u?.linkedStudentId && certForm.studentId === 'STU-901') {
       certForm.studentId = u.linkedStudentId;
       certForm.studentName = u.fullName || '';
@@ -104,7 +108,8 @@
         };
       }
     } catch (err: any) {
-      showToast(err.message, true);
+      loadError = err?.message || 'Failed to load campus details';
+      showToast(loadError, true);
     }
     checkMatrix();
   }
@@ -136,6 +141,10 @@
 >
   {#snippet children(user)}
     {@const isAdmin = canAccess(user, 'Principal', 'Staff')}
+
+    {#if loadError}
+      <ErrorState message={loadError} onRetry={() => loadAll(user)} />
+    {/if}
 
     <section class="card">
       <div class="card-header">
@@ -184,7 +193,7 @@
               </div>
             {/each}
           {:else}
-            <p><small>No holidays listed.</small></p>
+            <EmptyState title="No holidays listed" />
           {/if}
         </div>
       {:else if tab === 'transport'}
@@ -224,7 +233,7 @@
                   </tr>
                 {/each}
               {:else}
-                <tr><td colspan={4}><small>No transport routes configured.</small></td></tr>
+                <tr><td colspan={4}><EmptyState title="No transport routes configured" /></td></tr>
               {/if}
             </tbody>
           </table>
@@ -276,7 +285,7 @@
                   </tr>
                 {/each}
               {:else}
-                <tr><td colspan={4}><small>No books loaded in library catalog.</small></td></tr>
+                <tr><td colspan={4}><EmptyState title="No books in library catalog" /></td></tr>
               {/if}
             </tbody>
           </table>
@@ -294,7 +303,7 @@
               </div>
             {/each}
           {:else}
-            <p><small>No Bonafide or Transfer Certificates issued.</small></p>
+            <EmptyState title="No certificates issued" hint="Bonafide and Transfer Certificates appear here once issued." />
           {/if}
         </div>
       {:else if tab === 'docs'}
@@ -336,7 +345,7 @@
               </div>
             {/each}
           {:else}
-            <p><small>No files in the campus document vault yet. Upload admission docs, circulars, or homework PDFs (&lt; 2 MB).</small></p>
+            <EmptyState title="No files in document vault" hint="Upload admission docs, circulars, or homework PDFs (< 2 MB)." />
           {/if}
         </div>
       {:else}

@@ -1,9 +1,13 @@
 <script lang="ts">
   import SchoolShell from '#lib/components/SchoolShell.svelte';
   import Drawer from '#lib/components/Drawer.svelte';
+  import EmptyState from '#lib/components/EmptyState.svelte';
+  import ErrorState from '#lib/components/ErrorState.svelte';
   import { apiFetch, canAccess, inr, showToast, type UserProfile } from '#lib/school.svelte';
 
   let tab = $state<'slips' | 'expenses' | 'structures' | 'audit'>('slips');
+  let loading = $state(true);
+  let loadError = $state('');
   let slips = $state<any[]>([]);
   let paySummary = $state({ totalNet: 0, paidTotal: 0, pendingTotal: 0 });
   let expenses = $state<any[]>([]);
@@ -20,6 +24,8 @@
   async function loadAll(u?: UserProfile) {
     const isFinance = u ? canAccess(u, 'Principal', 'Accountant') : false;
     const canViewExpenses = u ? canAccess(u, 'Principal', 'Accountant', 'Staff') : false;
+    loading = true;
+    loadError = '';
     try {
       const [pRes, eRes, sRes] = await Promise.all([
         apiFetch('/api/hr/payroll'),
@@ -40,7 +46,10 @@
         hrAudit = aRes.logs || [];
       }
     } catch (err: any) {
-      showToast(err.message, true);
+      loadError = err?.message || 'Could not load payroll data';
+      showToast(loadError, true);
+    } finally {
+      loading = false;
     }
   }
 
@@ -63,6 +72,10 @@
         <span><strong>{user.role} Payslips:</strong> Showing personal salary slips for <code>{user.username}</code>.</span>
         <span class="badge info">Personal Scope</span>
       </div>
+    {/if}
+
+    {#if loadError && !loading}
+      <ErrorState message={loadError} onRetry={() => loadAll(user)} />
     {/if}
 
     <section class="kpi-grid">
@@ -100,6 +113,7 @@
       {#key tab}
         <div class="tab-stage">
       {#if tab === 'slips'}
+        {#if slips.length}
         <div class="table-wrap">
           <table class="mob-cards">
             <thead><tr><th>Slip #</th><th>Employee</th><th>Month</th><th>Basic + Allow − PF</th><th>Net Pay (₹)</th><th>Status</th>{#if isFinance}<th>Action</th>{/if}</tr></thead>
@@ -131,7 +145,11 @@
             </tbody>
           </table>
         </div>
+        {:else if !loading}
+          <EmptyState title="No payslips generated" hint="Monthly salary slips will appear here after a payroll run." />
+        {/if}
       {:else if tab === 'expenses'}
+        {#if expenses.length}
         <div class="table-wrap">
           <table class="mob-cards">
             <thead><tr><th>Expense Item</th><th>Category &amp; Vendor</th><th>Date</th><th>Amount (₹)</th><th>Status</th>{#if isFinance}<th>Action</th>{/if}</tr></thead>
@@ -158,7 +176,11 @@
             </tbody>
           </table>
         </div>
+        {:else if !loading}
+          <EmptyState title="No expenses logged" hint="Log operational expenses to track approvals and payouts." />
+        {/if}
       {:else if tab === 'structures'}
+        {#if structures.length}
         <div class="table-wrap">
           <table>
             <thead><tr><th>Role Band</th><th>Basic Pay (₹)</th><th>HRA (₹)</th><th>DA (₹)</th><th>PF Deduction (₹)</th><th>Net Monthly (₹)</th></tr></thead>
@@ -176,6 +198,9 @@
             </tbody>
           </table>
         </div>
+        {:else if !loading}
+          <EmptyState title="No pay bands configured" hint="Salary structures define basic pay, HRA, DA, and PF for each role." />
+        {/if}
       {:else}
         <div class="list">
           {#if hrAudit.length}
@@ -185,8 +210,8 @@
                 <span class="badge info">{log.createdAt?.slice(0, 10) || 'HR'}</span>
               </div>
             {/each}
-          {:else}
-            <p><small>No salary or expense activity recorded yet.</small></p>
+          {:else if !loading}
+            <EmptyState title="No payroll activity yet" hint="Salary and expense actions will be logged here." />
           {/if}
         </div>
       {/if}

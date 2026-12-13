@@ -3,12 +3,16 @@
   import Avatar from '#lib/components/Avatar.svelte';
   import Drawer from '#lib/components/Drawer.svelte';
   import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
+  import EmptyState from '#lib/components/EmptyState.svelte';
+  import ErrorState from '#lib/components/ErrorState.svelte';
   import { apiFetch, appHref, canAccess, getChildIds, showToast, type UserProfile } from '#lib/school.svelte';
   import { validateEmailOptional, validateFullName, validatePassword, validatePhoneDigits, validateUsername } from '#lib/validation';
 
   let deleteTarget = $state<UserProfile | null>(null);
   let deleteBusy = $state(false);
 
+  let loading = $state(true);
+  let loadError = $state('');
   let parents = $state<UserProfile[]>([]);
   let students = $state<UserProfile[]>([]);
   let q = $state('');
@@ -27,6 +31,8 @@
   });
 
   async function loadAll() {
+    loading = true;
+    loadError = '';
     try {
       const qs = new URLSearchParams({ role: 'Parent' });
       if (q.trim()) qs.set('q', q.trim());
@@ -35,7 +41,10 @@
       students = sRes.users || [];
       pageNum = 1;
     } catch (err: any) {
-      showToast(err.message, true);
+      loadError = err?.message || 'Could not load parent accounts';
+      showToast(loadError, true);
+    } finally {
+      loading = false;
     }
   }
 
@@ -93,6 +102,10 @@
   {#snippet children(user)}
     {@const isPrincipal = canAccess(user, 'Principal')}
 
+    {#if loadError && !loading}
+      <ErrorState message={loadError} onRetry={() => loadAll()} />
+    {/if}
+
     <section class="card">
       <div class="card-header">
         <div><h3>Parents &amp; Linked Children ({parents.length})</h3><small>Supports multi-child family linking (siblings share one parent login)</small></div>
@@ -102,51 +115,51 @@
         </div>
       </div>
 
+      {#if pagedParents.length}
       <div class="table-wrap">
         <table>
           <thead><tr><th>Parent / Guardian</th><th>Contact</th><th>Linked Children</th>{#if isPrincipal}<th>Actions</th>{/if}</tr></thead>
           <tbody>
-            {#if pagedParents.length}
-              {#each pagedParents as p}
-                {@const ids = getChildIds(p)}
-                <tr>
-                  <td>
-                    <div style="display: flex; align-items: center; gap: 10px;">
-                      <Avatar name={p.fullName || p.username} />
-                      <div><strong>{p.fullName}</strong><br /><small>{p.username}</small></div>
-                    </div>
-                  </td>
-                  <td><small>{p.email || '—'}</small><br /><small>{p.guardianPhone || '—'}</small></td>
+            {#each pagedParents as p}
+              {@const ids = getChildIds(p)}
+              <tr>
+                <td>
+                  <div style="display: flex; align-items: center; gap: 10px;">
+                    <Avatar name={p.fullName || p.username} />
+                    <div><strong>{p.fullName}</strong><br /><small>{p.username}</small></div>
+                  </div>
+                </td>
+                <td><small>{p.email || '—'}</small><br /><small>{p.guardianPhone || '—'}</small></td>
+                <td>
+                  <div class="chip-row">
+                    {#if ids.length}
+                      {#each ids as cid}
+                        {@const st = studentById.get(cid)}
+                        <a class="badge info" href={appHref(`/student-profile?id=${encodeURIComponent(cid)}`)}>
+                          {st ? `${st.fullName} (${st.grade})` : cid}
+                        </a>
+                      {/each}
+                    {:else}
+                      <small>No children linked</small>
+                    {/if}
+                  </div>
+                </td>
+                {#if isPrincipal}
                   <td>
                     <div class="chip-row">
-                      {#if ids.length}
-                        {#each ids as cid}
-                          {@const st = studentById.get(cid)}
-                          <a class="badge info" href={appHref(`/student-profile?id=${encodeURIComponent(cid)}`)}>
-                            {st ? `${st.fullName} (${st.grade})` : cid}
-                          </a>
-                        {/each}
-                      {:else}
-                        <small>No children linked</small>
-                      {/if}
+                      <button class="btn btn-sm" type="button" onclick={() => openEdit(p)}>Edit</button>
+                      <button class="btn btn-danger btn-sm" type="button" onclick={() => (deleteTarget = p)}>Remove</button>
                     </div>
                   </td>
-                  {#if isPrincipal}
-                    <td>
-                      <div class="chip-row">
-                        <button class="btn btn-sm" type="button" onclick={() => openEdit(p)}>Edit</button>
-                        <button class="btn btn-danger btn-sm" type="button" onclick={() => (deleteTarget = p)}>Remove</button>
-                      </div>
-                    </td>
-                  {/if}
-                </tr>
-              {/each}
-            {:else}
-              <tr><td colspan={4}><small>No parents found.</small></td></tr>
-            {/if}
+                {/if}
+              </tr>
+            {/each}
           </tbody>
         </table>
       </div>
+      {:else if !loading}
+        <EmptyState title="No parents found" hint="Add a parent account or clear the search to see family accounts." />
+      {/if}
 
       {#if totalPages > 1}
         <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 12px; gap: 8px; flex-wrap: wrap;">

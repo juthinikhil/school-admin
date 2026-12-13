@@ -3,6 +3,8 @@
   import Avatar from '#lib/components/Avatar.svelte';
   import Drawer from '#lib/components/Drawer.svelte';
   import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
+  import EmptyState from '#lib/components/EmptyState.svelte';
+  import ErrorState from '#lib/components/ErrorState.svelte';
   import { apiFetch, appHref, canAccess, showToast, type UserProfile } from '#lib/school.svelte';
   import { validateEmailOptional, validateFullName, validatePassword, validatePhoneDigits, validateUsername } from '#lib/validation';
 
@@ -109,6 +111,7 @@
   const GRADES = ['Class 1', 'Class 2', 'Class 3', 'Class 4', 'Class 5', 'Class 6', 'Class 7', 'Class 8', 'Class 9', 'Class 10'];
 
   let students = $state<UserProfile[]>([]);
+  let loadError = $state('');
   let q = $state('');
   let gradeFilter = $state('');
   let pageNum = $state(1);
@@ -135,13 +138,15 @@
   let toGrade = $state('Class 8');
 
   async function loadStudents() {
+    loadError = '';
     try {
       const qs = new URLSearchParams({ role: 'Student' });
       if (q.trim()) qs.set('q', q.trim());
       const res = await apiFetch(`/api/auth/users?${qs.toString()}`);
       students = res.users || [];
     } catch (err: any) {
-      showToast(err.message, true);
+      loadError = err?.message || 'Failed to load students';
+      showToast(loadError, true);
     }
   }
 
@@ -238,6 +243,10 @@
     {@const isPrincipal = canAccess(user, 'Principal')}
     {@const canEdit = canAccess(user, 'Principal', 'Staff')}
 
+    {#if loadError}
+      <ErrorState message={loadError} onRetry={() => loadStudents()} />
+    {/if}
+
     <section class="kpi-grid">
       <div class="kpi-card"><div class="kpi-label">Total Enrolled</div><div class="kpi-value">{students.length}</div><div class="kpi-sub">Active Class 1–10 students</div></div>
       <div class="kpi-card"><div class="kpi-label">Filtered View</div><div class="kpi-value">{filtered.length}</div><div class="kpi-sub">{gradeFilter || 'All classes'}</div></div>
@@ -314,7 +323,7 @@
                 </tr>
               {/each}
             {:else}
-              <tr><td colspan={5}><small>No students match the current filter.</small></td></tr>
+              <tr><td colspan={5}><EmptyState title="No students found" hint="Adjust the class filter or enroll a new student." /></td></tr>
             {/if}
           </tbody>
         </table>

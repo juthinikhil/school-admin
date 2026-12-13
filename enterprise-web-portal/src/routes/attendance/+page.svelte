@@ -2,6 +2,8 @@
   import { page } from '$app/state';
   import SchoolShell from '#lib/components/SchoolShell.svelte';
   import Drawer from '#lib/components/Drawer.svelte';
+  import EmptyState from '#lib/components/EmptyState.svelte';
+  import ErrorState from '#lib/components/ErrorState.svelte';
   import { apiFetch, canAccess, getChildIds, showToast, type UserProfile } from '#lib/school.svelte';
 
   let currentUser = $state<UserProfile | null>(null);
@@ -11,6 +13,8 @@
     const t = page.url.searchParams.get('tab');
     if (t === 'bulk' || t === 'roll' || t === 'leaves') tab = t;
   });
+  let loading = $state(true);
+  let loadError = $state('');
   let classes = $state<any[]>([]);
   let classId = $state('');
   let students = $state<UserProfile[]>([]);
@@ -32,6 +36,8 @@
     if (canAccess(u, 'Principal', 'Teacher') && tab === 'roll' && !records.length) {
       tab = 'bulk';
     }
+    loading = true;
+    loadError = '';
     try {
       const [sumRes, lvRes, stuRes, clsRes] = await Promise.all([
         apiFetch('/api/attendance/attendance'),
@@ -72,7 +78,10 @@
         cached = Boolean(cAtt.cached);
       }
     } catch (err: any) {
-      showToast(err.message, true);
+      loadError = err?.message || 'Could not load attendance data';
+      showToast(loadError, true);
+    } finally {
+      loading = false;
     }
   }
 </script>
@@ -90,6 +99,10 @@
         <span><strong>{user.role} View:</strong> Showing attendance &amp; leaves for student ID <code>{childIds.join(', ') || user.username}</code>.</span>
         <span class="badge info">Read-Only Register</span>
       </div>
+    {/if}
+
+    {#if loadError && !loading}
+      <ErrorState message={loadError} onRetry={() => loadBase(user)} />
     {/if}
 
     <section class="kpi-grid">
@@ -186,6 +199,7 @@
               </button>
             </div>
           </div>
+          {#if students.length}
           <div class="table-wrap">
             <table>
               <thead><tr><th>Student</th><th>ID</th><th>Class</th><th>Status</th></tr></thead>
@@ -209,8 +223,12 @@
               </tbody>
             </table>
           </div>
+          {:else if !loading}
+            <EmptyState title="No students in this class" hint="Enroll students to start marking class attendance." />
+          {/if}
         </div>
       {:else if tab === 'roll'}
+        {#if records.length}
         <div class="table-wrap">
           <table>
             <thead><tr><th>Student</th><th>Status</th><th>Date</th><th>Marked By</th>{#if canWrite}<th>Actions</th>{/if}</tr></thead>
@@ -232,7 +250,11 @@
             </tbody>
           </table>
         </div>
+        {:else if !loading}
+          <EmptyState title="No attendance recorded" hint="Marked check-ins for this class will appear in the register." />
+        {/if}
       {:else}
+        {#if leaves.length}
         <div class="table-wrap">
           <table>
             <thead><tr><th>Student</th><th>Class</th><th>Date</th><th>Reason</th><th>Status</th><th>Review</th></tr></thead>
@@ -257,6 +279,9 @@
             </tbody>
           </table>
         </div>
+        {:else if !loading}
+          <EmptyState title="No leave requests" hint="Submitted leave applications will appear here for review." />
+        {/if}
       {/if}
         </div>
       {/key}

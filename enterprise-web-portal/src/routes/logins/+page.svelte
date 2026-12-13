@@ -4,6 +4,8 @@
   import Avatar from '#lib/components/Avatar.svelte';
   import Drawer from '#lib/components/Drawer.svelte';
   import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
+  import EmptyState from '#lib/components/EmptyState.svelte';
+  import ErrorState from '#lib/components/ErrorState.svelte';
   import { ALL_ROLES, ROLE_META, apiFetch, appHref, getLandingPage, getToken, setSession, showToast, type Role, type UserProfile } from '#lib/school.svelte';
   import {
     getRoleFieldPolicy,
@@ -17,6 +19,8 @@
   let deleteTarget = $state<UserProfile | null>(null);
   let deleteBusy = $state(false);
 
+  let loading = $state(true);
+  let loadError = $state('');
   let roleFilter = $state('');
   let users = $state<UserProfile[]>([]);
   let audit = $state<any[]>([]);
@@ -33,13 +37,18 @@
   });
 
   async function loadAll() {
+    loading = true;
+    loadError = '';
     try {
       const qs = roleFilter ? `?role=${encodeURIComponent(roleFilter)}` : '';
       const [uRes, aRes] = await Promise.all([apiFetch(`/api/auth/users${qs}`), apiFetch('/api/auth/audit').catch(() => ({ logs: [] }))]);
       users = uRes.users || [];
       audit = aRes.logs || [];
     } catch (err: any) {
-      showToast(err.message, true);
+      loadError = err?.message || 'Could not load school accounts';
+      showToast(loadError, true);
+    } finally {
+      loading = false;
     }
   }
 
@@ -154,6 +163,10 @@
 
 <SchoolShell title="School Logins & Passwords" eyebrow="Principal Access · Manage School Accounts" allowedRoles={['Principal']} onUser={loadAll}>
   {#snippet children(user)}
+    {#if loadError && !loading}
+      <ErrorState message={loadError} onRetry={() => loadAll()} />
+    {/if}
+
     <section class="card">
       <div class="card-header">
         <div><h3>School Accounts ({users.length})</h3><small>All 6 school roles · Principal can create, edit, remove, or preview any login</small></div>
@@ -167,6 +180,7 @@
         {/each}
       </div>
 
+      {#if users.length}
       <div class="table-wrap">
         <table>
           <thead><tr><th>User</th><th>Role</th><th>Class / Scope</th><th>Actions</th></tr></thead>
@@ -195,6 +209,9 @@
           </tbody>
         </table>
       </div>
+      {:else if !loading}
+        <EmptyState title="No accounts found" hint="Create a login account or clear the role filter to see school accounts." />
+      {/if}
     </section>
 
     <div class="two-col">
@@ -208,8 +225,8 @@
                 <span class="badge">{a.role || 'auth'}</span>
               </div>
             {/each}
-          {:else}
-            <p><small>No recent auth events.</small></p>
+          {:else if !loading}
+            <EmptyState title="No recent auth events" hint="Logins and account changes will be recorded here." />
           {/if}
         </div>
       </section>

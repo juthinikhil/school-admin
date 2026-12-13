@@ -2,6 +2,8 @@
   import { page } from '$app/state';
   import SchoolShell from '#lib/components/SchoolShell.svelte';
   import Drawer from '#lib/components/Drawer.svelte';
+  import EmptyState from '#lib/components/EmptyState.svelte';
+  import ErrorState from '#lib/components/ErrorState.svelte';
   import { apiFetch, canAccess, showToast, type UserProfile } from '#lib/school.svelte';
 
   let tab = $state<'courses' | 'asgn' | 'recaps' | 'subs' | 'grades' | 'quizzes' | 'syl' | 'cosch'>('courses');
@@ -12,6 +14,8 @@
       tab = t as any;
     }
   });
+  let loading = $state(true);
+  let loadError = $state('');
   let courses = $state<any[]>([]);
   let assignments = $state<any[]>([]);
   let submissions = $state<any[]>([]);
@@ -31,6 +35,8 @@
   let bulkScores = $state<Record<string, number>>({});
 
   async function loadAll() {
+    loading = true;
+    loadError = '';
     try {
       const [cRes, aRes, sRes, gRes, rRes, stuRes, syRes, coRes, qzRes] = await Promise.all([
         apiFetch('/api/academic/courses'),
@@ -59,7 +65,10 @@
       });
       bulkScores = bMap;
     } catch (err: any) {
-      showToast(err.message, true);
+      loadError = err?.message || 'Could not load academics data';
+      showToast(loadError, true);
+    } finally {
+      loading = false;
     }
   }
 
@@ -75,6 +84,10 @@
     {@const isTeacher = canAccess(user, 'Teacher')}
     {@const canRecap = canAccess(user, 'Teacher', 'Principal')}
     {@const canSubmit = canAccess(user, 'Student', 'Teacher')}
+
+    {#if loadError && !loading}
+      <ErrorState message={loadError} onRetry={() => loadAll()} />
+    {/if}
 
     <section class="card">
       <div class="card-header">
@@ -112,6 +125,7 @@
       {#key tab}
         <div class="tab-stage">
       {#if tab === 'courses'}
+        {#if courses.length}
         <div class="table-wrap">
           <table>
             <thead><tr><th>Subject</th><th>Teacher</th><th>Schedule</th><th>Students</th><th>Actions</th></tr></thead>
@@ -135,7 +149,11 @@
             </tbody>
           </table>
         </div>
+        {:else if !loading}
+          <EmptyState title="No subjects yet" hint="Add a subject to start planning lessons, homework, and marks." />
+        {/if}
       {:else if tab === 'asgn'}
+        {#if assignments.length}
         <div class="table-wrap">
           <table>
             <thead><tr><th>Homework</th><th>Subject</th><th>Due Date</th><th>Max Marks</th><th>Actions</th></tr></thead>
@@ -161,7 +179,11 @@
             </tbody>
           </table>
         </div>
+        {:else if !loading}
+          <EmptyState title="No homework assigned" hint="Post homework for your classes to track submissions and grading." />
+        {/if}
       {:else if tab === 'recaps'}
+        {#if recaps.length}
         <div class="list-stack">
           {#each recaps as r}
             <div class="list-item" style="align-items: flex-start;">
@@ -178,7 +200,11 @@
             </div>
           {/each}
         </div>
+        {:else if !loading}
+          <EmptyState title="No daily recaps yet" hint="Publish a daily recap so parents can see what was taught in class." />
+        {/if}
       {:else if tab === 'subs'}
+        {#if submissions.length}
         <div class="table-wrap">
           <table>
             <thead><tr><th>Student</th><th>Homework</th><th>Work &amp; Feedback</th><th>Score</th><th>Action</th></tr></thead>
@@ -204,7 +230,11 @@
             </tbody>
           </table>
         </div>
+        {:else if !loading}
+          <EmptyState title="No submissions yet" hint="Student homework submissions will appear here for grading." />
+        {/if}
       {:else if tab === 'grades'}
+        {#if grades.length}
         <div class="table-wrap">
           <table>
             <thead><tr><th>Student</th><th>Subject</th><th>Marks</th><th>Grade</th><th>Actions</th></tr></thead>
@@ -239,8 +269,12 @@
             <button class="btn btn-sm" type="button" disabled={gradePage >= gradeTotalPages} onclick={() => (gradePage += 1)}>Next →</button>
           </div>
         </div>
+        {:else if !loading}
+          <EmptyState title="No marks recorded" hint="Record FA / SA exam marks or use Bulk Marks to grade a whole class." />
+        {/if}
       {:else if tab === 'quizzes'}
         <div class="list-stack">
+          {#if quizzes.length}
           {#each quizzes as qz}
             <div class="card" style="padding: 14px;">
               <div class="card-header" style="margin-bottom: 8px;">
@@ -282,6 +316,9 @@
               </div>
             </div>
           {/each}
+          {:else if !loading}
+            <EmptyState title="No quizzes published" hint="Create an MCQ quiz for students to practice online." />
+          {/if}
           <h4 style="margin-top: 8px;">Recent Practice Attempts ({quizAttempts.length})</h4>
           {#each quizAttempts.slice(0, 8) as att}
             <div class="list-item">
@@ -291,6 +328,7 @@
           {/each}
         </div>
       {:else if tab === 'syl'}
+        {#if syllabus.length}
         <div class="list-stack">
           {#each syllabus as t}
             <div class="list-item" style="align-items: flex-start;">
@@ -311,7 +349,11 @@
             </div>
           {/each}
         </div>
+        {:else if !loading}
+          <EmptyState title="No syllabus chapters tracked" hint="Add chapters to monitor syllabus completion across subjects." />
+        {/if}
       {:else}
+        {#if coSch.length}
         <div class="list-stack">
           {#each coSch as cs}
             <div class="list-item">
@@ -323,6 +365,9 @@
             </div>
           {/each}
         </div>
+        {:else if !loading}
+          <EmptyState title="No co-scholastic records" hint="Record art, sports, discipline, and work education grades for the holistic card." />
+        {/if}
       {/if}
         </div>
       {/key}

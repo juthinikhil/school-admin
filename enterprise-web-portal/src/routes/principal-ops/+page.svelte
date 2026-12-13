@@ -1,9 +1,13 @@
 <script lang="ts">
   import SchoolShell from '#lib/components/SchoolShell.svelte';
   import Drawer from '#lib/components/Drawer.svelte';
+  import EmptyState from '#lib/components/EmptyState.svelte';
+  import ErrorState from '#lib/components/ErrorState.svelte';
   import { apiFetch, showToast } from '#lib/school.svelte';
 
   let tab = $state<'reg' | 'abs' | 'hw' | 'subs' | 'tl' | 'esc' | 'audit'>('reg');
+  let loading = $state(true);
+  let loadError = $state('');
   let reg = $state<{ date: string; compliance: any[] }>({ date: '', compliance: [] });
   let uninformed = $state<any[]>([]);
   let sla = $state<any[]>([]);
@@ -27,6 +31,8 @@
   let escReply = $state('');
 
   async function loadAll() {
+    loading = true;
+    loadError = '';
     try {
       const [regRes, absRes, slaRes, subRes, tlRes, escRes, acA, atA, tRes, cRes] = await Promise.all([
         apiFetch('/api/attendance/compliance/registry'),
@@ -61,7 +67,10 @@
         .sort((a, b) => new Date(b.ts).getTime() - new Date(a.ts).getTime())
         .slice(0, 30);
     } catch (err: any) {
-      showToast(err.message, true);
+      loadError = err?.message || 'Could not load principal desk data';
+      showToast(loadError, true);
+    } finally {
+      loading = false;
     }
   }
 
@@ -122,6 +131,10 @@
 
 <SchoolShell title="Principal Desk" eyebrow="Morning Attendance · Homework Check · Parent Requests" allowedRoles={['Principal']} onUser={loadAll}>
   {#snippet children(_user)}
+    {#if loadError && !loading}
+      <ErrorState message={loadError} onRetry={() => loadAll()} />
+    {/if}
+
     <section class="kpi-grid">
       <div class="kpi-card">
         <div class="kpi-label">Morning Attendance</div>
@@ -165,6 +178,7 @@
       {#key tab}
         <div class="tab-stage">
       {#if tab === 'reg'}
+        {#if reg.compliance.length}
         <div class="table-wrap">
           <table>
             <thead><tr><th>Class</th><th>Teacher</th><th>Period</th><th>Marked</th><th>Status</th></tr></thead>
@@ -181,6 +195,9 @@
             </tbody>
           </table>
         </div>
+        {:else if !loading}
+          <EmptyState title="No classes registered" hint="Class attendance compliance will appear here once classes are set up." />
+        {/if}
       {:else if tab === 'abs'}
         <div class="list-stack">
           {#if uninformed.length}
@@ -201,6 +218,7 @@
           {/if}
         </div>
       {:else if tab === 'hw'}
+        {#if sla.length}
         <div class="table-wrap">
           <table>
             <thead><tr><th>Subject</th><th>Teacher</th><th>Homework</th><th>Submissions</th><th>Ungraded</th><th>Status</th></tr></thead>
@@ -218,7 +236,11 @@
             </tbody>
           </table>
         </div>
+        {:else if !loading}
+          <EmptyState title="No homework tracked" hint="Homework grading SLAs will appear here once teachers post assignments." />
+        {/if}
       {:else if tab === 'subs'}
+        {#if subs.length}
         <div class="table-wrap">
           <table>
             <thead><tr><th>Absent Teacher</th><th>Substitute</th><th>Class &amp; Period</th><th>Date</th><th>Action</th></tr></thead>
@@ -247,7 +269,11 @@
             </tbody>
           </table>
         </div>
+        {:else if !loading}
+          <EmptyState title="No substitutes assigned" hint="Assign a substitute to cover an absent teacher's class." />
+        {/if}
       {:else if tab === 'tl'}
+        {#if teacherLeaves.length}
         <div class="list-stack">
           {#each teacherLeaves as tl}
             <div class="list-item">
@@ -277,7 +303,11 @@
             </div>
           {/each}
         </div>
+        {:else if !loading}
+          <EmptyState title="No teacher leave requests" hint="Teacher leave applications will appear here for approval." />
+        {/if}
       {:else if tab === 'esc'}
+        {#if escs.length}
         <div class="list-stack">
           {#each escs as e}
             <div class="list-item" style="align-items: flex-start;">
@@ -308,7 +338,11 @@
             </div>
           {/each}
         </div>
+        {:else if !loading}
+          <EmptyState title="No parent requests" hint="Escalations raised by parents will appear here for review." />
+        {/if}
       {:else}
+        {#if audits.length}
         <div class="table-wrap">
           <table>
             <thead><tr><th>Staff</th><th>Area</th><th>Action</th><th>Details</th></tr></thead>
@@ -324,6 +358,9 @@
             </tbody>
           </table>
         </div>
+        {:else if !loading}
+          <EmptyState title="No activity recorded" hint="Academic and attendance actions will be logged here." />
+        {/if}
       {/if}
         </div>
       {/key}
