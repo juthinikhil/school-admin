@@ -2,7 +2,7 @@ const fs = require('fs');
 const express = require('express');
 const jwt = require('jsonwebtoken');
 const { Pool } = require('pg');
-const { applyCors, applyObservability, createRateLimiter, createAuthHelpers } = require(
+const { applyCors, applyObservability, createRateLimiter, createAuthHelpers, resolveTenantId } = require(
   fs.existsSync('./shared/express-base.js') ? './shared/express-base.js' : '../shared/express-base.js'
 );
 
@@ -75,6 +75,7 @@ async function initDb(retries = 10) {
         );
         CREATE INDEX IF NOT EXISTS idx_payroll_user ON payroll_slips(staff_username);
         CREATE INDEX IF NOT EXISTS idx_payroll_month ON payroll_slips(month_label);
+        ALTER TABLE payroll_slips ADD COLUMN IF NOT EXISTS tenant_id TEXT NOT NULL DEFAULT 'TS-WARANGAL-01';
       `);
       console.log('HR & Payroll DB schema ready');
       return;
@@ -159,10 +160,11 @@ app.post('/salary-structures', requireRole(['Principal', 'Accountant']), async (
 
 app.get('/payroll', requireRole(['Principal', 'Accountant', 'Teacher', 'Staff']), async (req, res) => {
   try {
+    const tenantId = resolveTenantId(req);
     const decoded = req.user;
     const { month, staffUsername, status } = req.query;
-    const clauses = [];
-    const params = [];
+    const clauses = [`COALESCE(tenant_id, 'TS-WARANGAL-01') = $1`];
+    const params = [tenantId];
 
     if (decoded && !['Principal', 'Accountant'].includes(decoded.role)) {
       if (staffUsername && staffUsername !== decoded.username) {
@@ -233,12 +235,13 @@ app.post('/payroll/generate', requireRole(['Principal', 'Accountant']), async (r
       const allowances = st.hra + st.da;
       const net = st.base + allowances - st.pf;
       const id = `PAY-${month.slice(0, 7).replace(/[^0-9A-Za-z]/g, '')}-${s.username.slice(0, 6).toUpperCase()}-${Math.floor(100 + Math.random() * 900)}`;
+      const tenantId = resolveTenantId(req);
       const ins = await pool.query(
-        `INSERT INTO payroll_slips (id, staff_username, staff_name, staff_role, month_label, base_salary, allowances, deductions, net_pay, status)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'Pending')
+        `INSERT INTO payroll_slips (id, staff_username, staff_name, staff_role, month_label, base_salary, allowances, deductions, net_pay, status, tenant_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'Pending', $10)
          RETURNING id, staff_username AS "staffUsername", staff_name AS "staffName", staff_role AS "staffRole",
                    month_label AS "monthLabel", net_pay::float AS "netPay", status`,
-        [id, s.username, s.fullName || s.username, s.role || 'Staff', month, st.base, allowances, st.pf, net]
+        [id, s.username, s.fullName || s.username, s.role || 'Staff', month, st.base, allowances, st.pf, net, tenantId]
       );
       created.push(ins.rows[0]);
     }

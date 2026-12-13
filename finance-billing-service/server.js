@@ -3,7 +3,7 @@ const crypto = require('crypto');
 const express = require('express');
 const jwt = require('jsonwebtoken');
 const { Pool } = require('pg');
-const { applyCors, applyObservability, createRateLimiter, createAuthHelpers } = require(
+const { applyCors, applyObservability, createRateLimiter, createAuthHelpers, resolveTenantId } = require(
   fs.existsSync('./shared/express-base.js') ? './shared/express-base.js' : '../shared/express-base.js'
 );
 
@@ -78,6 +78,7 @@ async function initDb(retries = 10) {
         );
       `);
       await pool.query('CREATE INDEX IF NOT EXISTS idx_invoices_student ON invoices(student_id)');
+      await pool.query("ALTER TABLE invoices ADD COLUMN IF NOT EXISTS tenant_id TEXT NOT NULL DEFAULT 'TS-WARANGAL-01'");
       console.log('Billing DB schema ready');
       return;
     } catch (err) {
@@ -109,11 +110,12 @@ app.get('/health', async (req, res) => {
 
 app.get('/invoices', async (req, res) => {
   try {
+    const tenantId = resolveTenantId(req);
     const { studentId, status } = req.query;
     const scope = resolveStudentScope(req, res, studentId);
     if (!scope) return;
-    const clauses = [];
-    const params = [];
+    const clauses = [`COALESCE(tenant_id, 'TS-WARANGAL-01') = $1`];
+    const params = [tenantId];
     if (scope.restricted) {
       params.push(scope.allowedIds);
       clauses.push(`student_id = ANY($${params.length}::text[])`);
@@ -165,13 +167,14 @@ app.post('/invoices', requireRole(['Principal', 'Accountant']), async (req, res)
     const id = `RCPT-${Date.now().toString().slice(-6)}${Math.floor(10 + Math.random() * 90)}`;
     const sId = (studentId && studentId.trim()) || `STU-${Date.now().toString().slice(-3)}`;
 
+    const tenantId = resolveTenantId(req);
     const result = await pool.query(
-      `INSERT INTO invoices (id, student_id, student_name, term, amount, status, payment_mode, payment_ref, discount_amount, late_fee, concession_note, paid_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, CASE WHEN $6 = 'Paid' THEN NOW() ELSE NULL END)
+      `INSERT INTO invoices (id, student_id, student_name, term, amount, status, payment_mode, payment_ref, discount_amount, late_fee, concession_note, paid_at, tenant_id)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, CASE WHEN $6 = 'Paid' THEN NOW() ELSE NULL END, $12)
        RETURNING id, student_id AS "studentId", student_name AS "studentName", term, amount::float AS amount, status,
                  payment_mode AS "paymentMode", payment_ref AS "paymentRef", discount_amount::float AS "discountAmount",
                  late_fee::float AS "lateFee", concession_note AS "concessionNote", paid_at AS "paidAt", created_at AS "createdAt"`,
-      [id, sId, studentName.trim(), (term && term.trim()) || 'Term 3 Tuition', numericAmount, cleanStatus, paymentMode || '', paymentRef || '', Number(discountAmount) || 0, Number(lateFee) || 0, concessionNote || '']
+      [id, sId, studentName.trim(), (term && term.trim()) || 'Term 3 Tuition', numericAmount, cleanStatus, paymentMode || '', paymentRef || '', Number(discountAmount) || 0, Number(lateFee) || 0, concessionNote || '', tenantId]
     );
     const createdInv = result.rows[0];
     notifyFeeEvent(req.user.username, {

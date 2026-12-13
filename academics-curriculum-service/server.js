@@ -2,7 +2,7 @@ const fs = require('fs');
 const express = require('express');
 const jwt = require('jsonwebtoken');
 const { Pool } = require('pg');
-const { applyCors, applyObservability, createRateLimiter, createAuthHelpers } = require(
+const { applyCors, applyObservability, createRateLimiter, createAuthHelpers, resolveTenantId } = require(
   fs.existsSync('./shared/express-base.js') ? './shared/express-base.js' : '../shared/express-base.js'
 );
 
@@ -196,6 +196,7 @@ async function initDb(retries = 10) {
         CREATE INDEX IF NOT EXISTS idx_grades_student ON grades(student_id);
         CREATE INDEX IF NOT EXISTS idx_submissions_student ON submissions(student_id);
         CREATE INDEX IF NOT EXISTS idx_recaps_date ON daily_recaps(recap_date);
+        ALTER TABLE courses ADD COLUMN IF NOT EXISTS tenant_id TEXT NOT NULL DEFAULT 'TS-WARANGAL-01';
       `);
       console.log('Academic DB schema ready');
       return;
@@ -219,12 +220,13 @@ app.get('/health', async (req, res) => {
 
 app.get('/courses', async (req, res) => {
   try {
+    const tenantId = resolveTenantId(req);
     const { q } = req.query;
-    let query = 'SELECT id, title, teacher, department, schedule, students_count AS "studentsCount", created_at AS "createdAt" FROM courses';
-    const params = [];
+    let query = 'SELECT id, title, teacher, department, schedule, students_count AS "studentsCount", created_at AS "createdAt" FROM courses WHERE COALESCE(tenant_id, \'TS-WARANGAL-01\') = $1';
+    const params = [tenantId];
     if (q && q.trim()) {
       params.push(`%${q.trim().toLowerCase()}%`);
-      query += ' WHERE LOWER(title) LIKE $1 OR LOWER(id) LIKE $1 OR LOWER(department) LIKE $1';
+      query += ' AND (LOWER(title) LIKE $2 OR LOWER(id) LIKE $2 OR LOWER(department) LIKE $2)';
     }
     query += ' ORDER BY created_at ASC';
     const result = await pool.query(query, params);
@@ -240,13 +242,14 @@ app.post('/courses', requireRole(['Teacher']), async (req, res) => {
     if (!title || typeof title !== 'string' || !title.trim()) {
       return res.status(400).json({ error: 'Course title is required' });
     }
+    const tenantId = resolveTenantId(req);
     const courseId = (id && id.trim().toLowerCase()) || `c-${Date.now().toString().slice(-5)}`;
     const teacherName = (teacher && teacher.trim()) || req.user.fullName || req.user.username;
     const result = await pool.query(
-      `INSERT INTO courses (id, title, teacher, department, schedule, students_count)
-       VALUES ($1, $2, $3, $4, $5, $6)
+      `INSERT INTO courses (id, title, teacher, department, schedule, students_count, tenant_id)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)
        RETURNING id, title, teacher, department, schedule, students_count AS "studentsCount", created_at AS "createdAt"`,
-      [courseId, title.trim(), teacherName, department || 'General', schedule || 'TBD', Number(studentsCount) || 0]
+      [courseId, title.trim(), teacherName, department || 'General', schedule || 'TBD', Number(studentsCount) || 0, tenantId]
     );
     await logAudit(req.user.username, req.user.role, 'Course', 'CREATE', `Created course ${courseId}: ${title.trim()}`);
     res.status(201).json(result.rows[0]);

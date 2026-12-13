@@ -3,7 +3,7 @@ const express = require('express');
 const jwt = require('jsonwebtoken');
 const { Pool } = require('pg');
 const { createClient } = require('redis');
-const { applyCors, applyObservability, createRateLimiter, createAuthHelpers } = require(
+const { applyCors, applyObservability, createRateLimiter, createAuthHelpers, resolveTenantId } = require(
   fs.existsSync('./shared/express-base.js') ? './shared/express-base.js' : '../shared/express-base.js'
 );
 
@@ -151,6 +151,7 @@ async function initConnections(retries = 10) {
         );
         CREATE INDEX IF NOT EXISTS idx_att_class_date ON attendance_logs(class_id, date);
         CREATE INDEX IF NOT EXISTS idx_att_student ON attendance_logs(student_id);
+        ALTER TABLE attendance_logs ADD COLUMN IF NOT EXISTS tenant_id TEXT NOT NULL DEFAULT 'TS-WARANGAL-01';
       `);
       console.log('Attendance DB & Redis ready');
       return;
@@ -175,18 +176,19 @@ app.get('/health', async (req, res) => {
 
 app.get('/attendance', async (req, res) => {
   try {
+    const tenantId = resolveTenantId(req);
     const { studentId } = req.query;
     const scope = resolveStudentScope(req, res, studentId);
     if (!scope) return;
     let query = `SELECT id, class_id AS "classId", student_id AS "studentId", student_name AS "studentName", status, date, marked_by AS "markedBy", created_at AS "createdAt"
-                 FROM attendance_logs`;
-    const params = [];
+                 FROM attendance_logs WHERE COALESCE(tenant_id, 'TS-WARANGAL-01') = $1`;
+    const params = [tenantId];
     if (scope.restricted) {
       params.push(scope.allowedIds);
-      query += ' WHERE student_id = ANY($1::text[])';
+      query += ` AND student_id = ANY($${params.length}::text[])`;
     } else if (scope.studentId) {
       params.push(scope.studentId);
-      query += ' WHERE student_id = $1';
+      query += ` AND student_id = $${params.length}`;
     }
     query += ' ORDER BY date DESC, id DESC LIMIT 150';
     const result = await pool.query(query, params);
@@ -238,12 +240,13 @@ app.post('/attendance/mark', requireRole(['Teacher', 'Principal']), async (req, 
     const cleanStatus = status.trim().toLowerCase();
     if (!VALID_STATUSES.includes(cleanStatus)) return res.status(400).json({ error: `status must be one of: ${VALID_STATUSES.join(', ')}` });
 
+    const tenantId = resolveTenantId(req);
     const logDate = (date && date.trim()) || new Date().toISOString().split('T')[0];
     const result = await pool.query(
-      `INSERT INTO attendance_logs (class_id, student_id, student_name, status, date, marked_by)
-       VALUES ($1, $2, $3, $4, $5, $6)
+      `INSERT INTO attendance_logs (class_id, student_id, student_name, status, date, marked_by, tenant_id)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)
        RETURNING id, class_id AS "classId", student_id AS "studentId", student_name AS "studentName", status, date, marked_by AS "markedBy", created_at AS "createdAt"`,
-      [classId.trim(), studentId.trim(), studentName || studentId, cleanStatus, logDate, req.user.username]
+      [classId.trim(), studentId.trim(), studentName || studentId, cleanStatus, logDate, req.user.username, tenantId]
     );
 
     await clearClassCache(classId.trim(), logDate);

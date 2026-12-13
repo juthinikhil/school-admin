@@ -33,6 +33,7 @@
 
   let { redirectIfSignedIn = false }: { redirectIfSignedIn?: boolean } = $props();
 
+  const PUBLIC_SIGNUP_ROLES: Role[] = ['Student', 'Parent'];
   const SAVED_USER_KEY = 'school_os_enterprise_saved_username';
 
   let tab = $state<'login' | 'otp' | 'reg'>('login');
@@ -150,11 +151,13 @@
         })
         .catch(() => clearSession());
     }
-    apiFetch<{ users: UserProfile[] }>('/api/auth/users')
-      .then((res) => {
-        users = res.users || [];
-      })
-      .catch(() => (users = []));
+    if (demoOpen) {
+      apiFetch<{ users: UserProfile[] }>('/api/auth/demo-accounts')
+        .then((res) => {
+          users = res.users || [];
+        })
+        .catch(() => (users = []));
+    }
   });
 
   async function submitLogin(userToLogin: string, passToUse: string) {
@@ -496,7 +499,7 @@
             <label class="field">
               Role
               <select value={regRole} onchange={(e) => handleRegRoleChange((e.target as HTMLSelectElement).value as Role)}>
-                {#each ALL_ROLES as r}
+                {#each PUBLIC_SIGNUP_ROLES as r}
                   <option value={r}>{ROLE_META[r].label}</option>
                 {/each}
               </select>

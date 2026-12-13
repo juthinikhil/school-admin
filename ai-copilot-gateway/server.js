@@ -3,7 +3,7 @@ const express = require('express');
 const http = require('http');
 const jwt = require('jsonwebtoken');
 const { Pool } = require('pg');
-const { applyCors, applyObservability, createRateLimiter } = require(
+const { applyCors, applyObservability, createRateLimiter, resolveTenantId } = require(
   fs.existsSync('./shared/express-base.js') ? './shared/express-base.js' : '../shared/express-base.js'
 );
 
@@ -50,6 +50,7 @@ async function initDb(retries = 10) {
           risk_flag TEXT DEFAULT 'None',
           created_at TIMESTAMPTZ DEFAULT NOW()
         );
+        ALTER TABLE ai_audit_logs ADD COLUMN IF NOT EXISTS tenant_id TEXT NOT NULL DEFAULT 'TS-WARANGAL-01';
       `);
       console.log('AI Audit DB initialized');
       return;
@@ -165,11 +166,12 @@ app.post('/generate', aiLimiter, async (req, res) => {
       options: { temperature: 0.3, num_predict: 512 }
     });
 
+    const tenantId = resolveTenantId(req);
     const reply = result.json?.response || 'No response generated.';
     await pool.query(
-      `INSERT INTO ai_audit_logs (username, role, sanitized_prompt, model, reply, risk_flag)
-       VALUES ($1, $2, $3, $4, $5, $6)`,
-      [actor.username || 'anonymous', cleanRole, sanitizedPrompt, MODEL, reply, riskFlag]
+      `INSERT INTO ai_audit_logs (username, role, sanitized_prompt, model, reply, risk_flag, tenant_id)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+      [actor.username || 'anonymous', cleanRole, sanitizedPrompt, MODEL, reply, riskFlag, tenantId]
     );
 
     res.json({
@@ -186,9 +188,11 @@ app.post('/generate', aiLimiter, async (req, res) => {
 
 app.get('/audit', async (req, res) => {
   try {
+    const tenantId = resolveTenantId(req);
     const result = await pool.query(
       `SELECT id, username, role, sanitized_prompt AS "sanitizedPrompt", model, reply, risk_flag AS "riskFlag", created_at AS "createdAt"
-       FROM ai_audit_logs ORDER BY id DESC LIMIT 40`
+       FROM ai_audit_logs WHERE COALESCE(tenant_id, 'TS-WARANGAL-01') = $1 ORDER BY id DESC LIMIT 40`,
+      [tenantId]
     );
     res.json({ logs: result.rows });
   } catch (err) {

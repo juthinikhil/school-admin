@@ -1,9 +1,10 @@
 const fs = require('fs');
+const crypto = require('crypto');
 const express = require('express');
 const jwt = require('jsonwebtoken');
 const bcrypt = require('bcryptjs');
 const { Pool } = require('pg');
-const { applyCors, applyObservability, createRateLimiter } = require(
+const { applyCors, applyObservability, createRateLimiter, resolveTenantId } = require(
   fs.existsSync('./shared/express-base.js') ? './shared/express-base.js' : '../shared/express-base.js'
 );
 
@@ -16,6 +17,7 @@ if (!JWT_SECRET || JWT_SECRET === 'school-os-enterprise-dev-jwt-secret') {
 const DATABASE_URL = process.env.DATABASE_URL || 'postgresql://user:password@postgres-database:5432/identity_db';
 const ENABLE_DEMO_MODE = String(process.env.ENABLE_DEMO_MODE ?? 'true').toLowerCase() !== 'false';
 const VALID_ROLES = ['Principal', 'Teacher', 'Parent', 'Student', 'Accountant', 'Staff'];
+const PUBLIC_SIGNUP_ROLES = ['Student', 'Parent'];
 const USERNAME_REGEX = /^[a-z0-9][a-z0-9._-]{1,38}[a-z0-9]$/;
 const FULLNAME_REGEX = /^[A-Za-z][A-Za-z\s.'-]{1,59}$/;
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
@@ -30,6 +32,34 @@ function normalizeRoleFields(role, grade, linkedStudentId) {
 }
 
 const pool = new Pool({ connectionString: DATABASE_URL });
+
+const revokedJtis = new Map();
+const userRevokedBefore = new Map();
+
+function isTokenRevoked(decoded) {
+  if (!decoded) return false;
+  if (decoded.jti) {
+    const expMs = revokedJtis.get(decoded.jti);
+    if (expMs) {
+      if (expMs > Date.now()) return true;
+      revokedJtis.delete(decoded.jti);
+    }
+  }
+  if (decoded.username) {
+    const cutoff = userRevokedBefore.get(String(decoded.username).toLowerCase()) || 0;
+    if (cutoff > 0 && Number(decoded.iat || 0) < cutoff) return true;
+  }
+  return false;
+}
+
+app.locals.checkTokenRevoked = isTokenRevoked;
+const cleanupRevokedTimer = setInterval(() => {
+  const now = Date.now();
+  for (const [jti, expMs] of revokedJtis.entries()) {
+    if (expMs <= now) revokedJtis.delete(jti);
+  }
+}, 60_000);
+if (typeof cleanupRevokedTimer.unref === 'function') cleanupRevokedTimer.unref();
 
 applyCors(app);
 applyObservability(app, 'identity-access-service');
@@ -128,7 +158,24 @@ async function initDb(retries = 10) {
         CREATE INDEX IF NOT EXISTS idx_users_role ON users(role);
         CREATE INDEX IF NOT EXISTS idx_users_linked_student ON users(linked_student_id);
         CREATE INDEX IF NOT EXISTS idx_parent_links ON parent_student_links(parent_username);
+
+        CREATE TABLE IF NOT EXISTS revoked_tokens (
+          jti TEXT PRIMARY KEY,
+          username TEXT NOT NULL,
+          expires_at TIMESTAMPTZ NOT NULL,
+          created_at TIMESTAMPTZ DEFAULT NOW()
+        );
+        CREATE INDEX IF NOT EXISTS idx_revoked_tokens_expires ON revoked_tokens(expires_at);
+        ALTER TABLE users ADD COLUMN IF NOT EXISTS token_valid_after BIGINT NOT NULL DEFAULT 0;
       `);
+      const revRows = await pool.query('SELECT jti, EXTRACT(EPOCH FROM expires_at)::BIGINT AS exp FROM revoked_tokens WHERE expires_at > NOW()');
+      for (const r of revRows.rows) {
+        if (r.jti) revokedJtis.set(r.jti, Number(r.exp) * 1000);
+      }
+      const uRevRows = await pool.query('SELECT username, token_valid_after FROM users WHERE token_valid_after > 0');
+      for (const r of uRevRows.rows) {
+        userRevokedBefore.set(String(r.username).toLowerCase(), Number(r.token_valid_after));
+      }
       console.log('Auth DB schema ready');
       return;
     } catch (err) {
@@ -147,10 +194,17 @@ function extractToken(req) {
 }
 
 function authenticateToken(req, res, next) {
+  if (req.verifiedUser) {
+    req.user = req.verifiedUser;
+    return next();
+  }
   const token = extractToken(req);
   if (!token) return res.status(401).json({ error: 'No token provided' });
   jwt.verify(token, JWT_SECRET, (err, decoded) => {
     if (err) return res.status(403).json({ error: 'Invalid or expired token' });
+    if (isTokenRevoked(decoded)) {
+      return res.status(401).json({ error: 'Session has been logged out or revoked. Please sign in again.' });
+    }
     req.user = decoded;
     next();
   });
@@ -182,6 +236,7 @@ async function attachChildrenAndSignToken(profile) {
   };
   const token = jwt.sign(
     {
+      jti: crypto.randomUUID(),
       id: enriched.id,
       username: enriched.username,
       fullName: enriched.fullName,
@@ -196,6 +251,14 @@ async function attachChildrenAndSignToken(profile) {
   );
   return { profile: enriched, token };
 }
+
+app.get('/internal/token-check', (req, res) => {
+  const jti = String(req.query.jti || '');
+  const username = String(req.query.username || '').toLowerCase();
+  const iat = Number(req.query.iat || 0);
+  const revoked = isTokenRevoked({ jti, username, iat });
+  res.json({ revoked });
+});
 
 app.get('/health', async (req, res) => {
   try {
@@ -213,6 +276,30 @@ app.post('/register', async (req, res) => {
       admissionNo, section, bloodGroup, guardianPhone, medicalNotes,
       qualification, homeroomClass, weeklyHours, officeHours, campusId, tenantId
     } = req.body || {};
+
+    let caller = req.verifiedUser || null;
+    if (!caller) {
+      const tok = extractToken(req);
+      if (tok) {
+        try {
+          const dec = jwt.verify(tok, JWT_SECRET);
+          if (!isTokenRevoked(dec)) caller = dec;
+        } catch {}
+      }
+    }
+
+    if (!VALID_ROLES.includes(role)) {
+      return res.status(400).json({ error: `Role must be one of: ${VALID_ROLES.join(', ')}` });
+    }
+    if (!PUBLIC_SIGNUP_ROLES.includes(role)) {
+      if (!caller) {
+        return res.status(401).json({ error: `Authentication required to register role: ${role}` });
+      }
+      if (caller.role !== 'Principal') {
+        return res.status(403).json({ error: `Only Principal can register role: ${role}` });
+      }
+    }
+
     if (!username || typeof username !== 'string') {
       return res.status(400).json({ error: 'Valid username is required' });
     }
@@ -223,9 +310,6 @@ app.post('/register', async (req, res) => {
     if (!password || typeof password !== 'string' || /[\x00-\x1F\x7F]/.test(password) || password.trim().length < 6) {
       return res.status(400).json({ error: 'Password must be at least 6 characters without control characters' });
     }
-    if (!VALID_ROLES.includes(role)) {
-      return res.status(400).json({ error: `Role must be one of: ${VALID_ROLES.join(', ')}` });
-    }
     const displayName = (fullName && fullName.trim()) || cleanUsername;
     if (fullName && !FULLNAME_REGEX.test(fullName.trim())) {
       return res.status(400).json({ error: 'Full name may only contain letters, spaces, dots, apostrophes, and hyphens' });
@@ -233,6 +317,10 @@ app.post('/register', async (req, res) => {
     if (email && String(email).trim() && !EMAIL_REGEX.test(String(email).trim())) {
       return res.status(400).json({ error: 'Please enter a valid email address' });
     }
+
+    const effectiveTenantId = (caller && caller.role === 'Principal' && tenantId && String(tenantId).trim())
+      ? String(tenantId).trim()
+      : (caller?.tenantId || 'TS-WARANGAL-01');
 
     const passwordHash = await bcrypt.hash(password, 10);
     const normalized = normalizeRoleFields(role, grade, linkedStudentId);
@@ -246,7 +334,7 @@ app.post('/register', async (req, res) => {
         admissionNo || null, section || null, bloodGroup || null, guardianPhone || null, medicalNotes || null,
         qualification || null, homeroomClass || null, weeklyHours ? Number(weeklyHours) : 18, officeHours || null,
         (campusId && String(campusId).trim()) || 'main-campus',
-        (tenantId && String(tenantId).trim()) || String(req.headers['x-tenant-id'] || 'TS-WARANGAL-01').trim()
+        effectiveTenantId
       ]
     );
 
@@ -311,20 +399,53 @@ app.get('/me', authenticateToken, async (req, res) => {
   }
 });
 
+app.post('/logout', authenticateToken, async (req, res) => {
+  try {
+    const jti = req.user.jti;
+    const expSec = Number(req.user.exp || Math.floor(Date.now() / 1000) + 8 * 3600);
+    if (jti) {
+      revokedJtis.set(jti, expSec * 1000);
+      await pool.query(
+        `INSERT INTO revoked_tokens (jti, username, expires_at)
+         VALUES ($1, $2, to_timestamp($3))
+         ON CONFLICT (jti) DO NOTHING`,
+        [jti, req.user.username, expSec]
+      );
+    }
+    await pool.query('INSERT INTO auth_audit_logs (username, role, action) VALUES ($1, $2, $3)', [req.user.username, req.user.role, 'LOGOUT']);
+    res.json({ loggedOut: true });
+  } catch (err) {
+    res.status(500).json({ error: 'Logout failed', details: err.message });
+  }
+});
+
 app.post('/change-password', authenticateToken, async (req, res) => {
   try {
     const { currentPassword, newPassword } = req.body || {};
     if (!currentPassword || !newPassword || String(newPassword).length < 4) {
       return res.status(400).json({ error: 'currentPassword and newPassword (min 4 chars) are required' });
     }
-    const result = await pool.query('SELECT id, username, role, password_hash FROM users WHERE username = $1', [req.user.username]);
+    const result = await pool.query(`SELECT ${USER_SELECT}, password_hash FROM users WHERE username = $1`, [req.user.username]);
     if (result.rows.length === 0) return res.status(404).json({ error: 'User not found' });
-    const valid = await bcrypt.compare(currentPassword, result.rows[0].password_hash);
+    const row = result.rows[0];
+    const valid = await bcrypt.compare(currentPassword, row.password_hash);
     if (!valid) return res.status(401).json({ error: 'Current password is incorrect' });
     const nextHash = await bcrypt.hash(String(newPassword), 10);
-    await pool.query('UPDATE users SET password_hash = $1 WHERE id = $2', [nextHash, result.rows[0].id]);
+    const nowSec = Math.floor(Date.now() / 1000);
+    await pool.query('UPDATE users SET password_hash = $1, token_valid_after = $2 WHERE id = $3', [nextHash, nowSec, row.id]);
+    userRevokedBefore.set(String(row.username).toLowerCase(), nowSec);
+    if (req.user.jti) {
+      const expSec = Number(req.user.exp || nowSec + 8 * 3600);
+      revokedJtis.set(req.user.jti, expSec * 1000);
+      await pool.query(
+        'INSERT INTO revoked_tokens (jti, username, expires_at) VALUES ($1, $2, to_timestamp($3)) ON CONFLICT (jti) DO NOTHING',
+        [req.user.jti, row.username, expSec]
+      );
+    }
     await pool.query('INSERT INTO auth_audit_logs (username, role, action) VALUES ($1, $2, $3)', [req.user.username, req.user.role, 'CHANGE_OWN_PASSWORD']);
-    res.json({ updated: true, message: 'Password updated successfully' });
+    delete row.password_hash;
+    const signed = await attachChildrenAndSignToken(row);
+    res.json({ updated: true, token: signed.token, message: 'Password updated successfully' });
   } catch (err) {
     res.status(500).json({ error: 'Failed to update password', details: err.message });
   }
@@ -346,12 +467,33 @@ app.post('/parent-links', requirePrincipal, async (req, res) => {
   }
 });
 
-app.get('/users', async (req, res) => {
+app.get('/demo-accounts', async (req, res) => {
+  try {
+    if (!ENABLE_DEMO_MODE) {
+      return res.status(403).json({ error: 'Demo directory is disabled when ENABLE_DEMO_MODE=false' });
+    }
+    const activeTenant = String(req.headers['x-tenant-id'] || req.query?.tenantId || 'TS-WARANGAL-01').trim();
+    const result = await pool.query(
+      `SELECT id, username, full_name AS "fullName", role, grade, linked_student_id AS "linkedStudentId", COALESCE(tenant_id, 'TS-WARANGAL-01') AS "tenantId"
+       FROM users
+       WHERE COALESCE(tenant_id, 'TS-WARANGAL-01') = $1
+       ORDER BY id ASC`,
+      [activeTenant]
+    );
+    res.json({ users: result.rows });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to load demo accounts', details: err.message });
+  }
+});
+
+app.get('/users', authenticateToken, async (req, res) => {
   try {
     const { role, q, studentId, tenantId } = req.query;
     const clauses = [];
     const params = [];
-    const activeTenant = tenantId || req.headers['x-tenant-id'];
+    const activeTenant = req.user.role === 'Principal'
+      ? (tenantId || req.headers['x-tenant-id'] || req.user.tenantId)
+      : (req.user.tenantId || 'TS-WARANGAL-01');
     if (activeTenant && String(activeTenant).trim()) {
       params.push(String(activeTenant).trim());
       clauses.push(`COALESCE(tenant_id, 'TS-WARANGAL-01') = $${params.length}`);
@@ -388,15 +530,47 @@ app.get('/users', async (req, res) => {
         }
       }
     }
-    res.json({ users: result.rows });
+    const isPrivileged = ['Principal', 'Teacher', 'Staff', 'Accountant'].includes(req.user.role);
+    const allowedSelfIds = new Set([
+      req.user.username,
+      ...(Array.isArray(req.user.linkedStudentIds) ? req.user.linkedStudentIds : []),
+      ...(req.user.linkedStudentId ? [req.user.linkedStudentId] : [])
+    ]);
+    const sanitized = isPrivileged
+      ? result.rows
+      : result.rows.map((u) => {
+          if (allowedSelfIds.has(u.username) || (u.linkedStudentId && allowedSelfIds.has(u.linkedStudentId))) {
+            return u;
+          }
+          return {
+            id: u.id,
+            username: u.username,
+            fullName: u.fullName,
+            role: u.role,
+            grade: u.grade,
+            section: u.section,
+            officeHours: u.officeHours,
+            campusId: u.campusId,
+            tenantId: u.tenantId
+          };
+        });
+    res.json({ users: sanitized });
   } catch (err) {
     res.status(500).json({ error: 'Failed to fetch users', details: err.message });
   }
 });
 
-app.get('/contacts', async (req, res) => {
+app.get('/contacts', authenticateToken, async (req, res) => {
   try {
     const { studentId, username, role } = req.query;
+    const isRestricted = req.user.role === 'Student' || req.user.role === 'Parent';
+    const allowedIds = Array.isArray(req.user.linkedStudentIds) && req.user.linkedStudentIds.length
+      ? req.user.linkedStudentIds
+      : (req.user.linkedStudentId ? [req.user.linkedStudentId] : [req.user.username]);
+    if (isRestricted && studentId && !allowedIds.includes(String(studentId).trim())) {
+      return res.status(403).json({ error: 'Access denied: cannot view contacts for another student' });
+    }
+    const activeTenant = resolveTenantId(req);
     const contacts = [];
     const seen = new Set();
     const pushRows = (rows) => {
@@ -407,31 +581,32 @@ app.get('/contacts', async (req, res) => {
       }
     };
 
-    if (username) {
+    if (username && !isRestricted) {
       const uRes = await pool.query(
-        `SELECT ${USER_SELECT} FROM users WHERE username = $1`,
-        [String(username).trim().toLowerCase()]
+        `SELECT ${USER_SELECT} FROM users WHERE username = $1 AND COALESCE(tenant_id, 'TS-WARANGAL-01') = $2`,
+        [String(username).trim().toLowerCase(), activeTenant]
       );
       pushRows(uRes.rows);
     }
 
-    if (studentId) {
-      const sid = String(studentId).trim();
+    const effectiveSid = studentId ? String(studentId).trim() : (isRestricted ? allowedIds[0] : '');
+    if (effectiveSid) {
       const sRes = await pool.query(
         `SELECT ${USER_SELECT}
          FROM users
-         WHERE linked_student_id = $1
-            OR username IN (SELECT parent_username FROM parent_student_links WHERE student_id = $1)
+         WHERE COALESCE(tenant_id, 'TS-WARANGAL-01') = $2
+           AND (linked_student_id = $1
+            OR username IN (SELECT parent_username FROM parent_student_links WHERE student_id = $1))
          ORDER BY CASE WHEN role = 'Parent' THEN 0 ELSE 1 END, id ASC`,
-        [sid]
+        [effectiveSid, activeTenant]
       );
       pushRows(sRes.rows);
     }
 
-    if (role && VALID_ROLES.includes(String(role))) {
+    if (role && VALID_ROLES.includes(String(role)) && (!isRestricted || role === 'Teacher' || role === 'Staff')) {
       const rRes = await pool.query(
-        `SELECT ${USER_SELECT} FROM users WHERE role = $1 ORDER BY id ASC LIMIT 50`,
-        [String(role)]
+        `SELECT ${USER_SELECT} FROM users WHERE role = $1 AND COALESCE(tenant_id, 'TS-WARANGAL-01') = $2 ORDER BY id ASC LIMIT 50`,
+        [String(role), activeTenant]
       );
       pushRows(rRes.rows);
     }
@@ -538,6 +713,8 @@ app.delete('/users/:id', requirePrincipal, async (req, res) => {
   try {
     const result = await pool.query('DELETE FROM users WHERE id = $1 RETURNING id, username', [req.params.id]);
     if (result.rows.length === 0) return res.status(404).json({ error: 'User not found' });
+    const nowSec = Math.floor(Date.now() / 1000) + 1;
+    userRevokedBefore.set(String(result.rows[0].username).toLowerCase(), nowSec);
     res.json({ deleted: true, user: result.rows[0] });
   } catch (err) {
     res.status(500).json({ error: 'Failed to delete user', details: err.message });
@@ -712,7 +889,7 @@ app.post('/otp/request', loginLimiter, async (req, res) => {
     );
     if (uRes.rows.length === 0) return res.status(404).json({ error: 'No school account linked to this mobile number' });
     const user = uRes.rows[0];
-    const code = String(Math.floor(100000 + Math.random() * 900000));
+    const code = String(crypto.randomInt(100000, 1000000));
     await pool.query(
       `INSERT INTO otp_challenges (username, phone, code, expires_at) VALUES ($1, $2, $3, NOW() + INTERVAL '5 minutes')`,
       [user.username, tail, code]
@@ -720,10 +897,8 @@ app.post('/otp/request', loginLimiter, async (req, res) => {
     res.json({
       sent: true,
       maskedPhone: `******${tail.slice(-4)}`,
-      accountName: user.fullName,
-      role: user.role,
       expiresInSec: 300,
-      ...(ENABLE_DEMO_MODE ? { demoOtp: code } : {})
+      ...(ENABLE_DEMO_MODE ? { accountName: user.fullName, role: user.role, demoOtp: code } : {})
     });
   } catch (err) {
     res.status(500).json({ error: 'Failed to request OTP', details: err.message });

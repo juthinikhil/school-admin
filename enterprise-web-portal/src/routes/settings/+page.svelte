@@ -12,6 +12,7 @@
     getTheme,
     refreshTenantBranding,
     setActiveTenantId,
+    setSession,
     showToast,
     tenantState,
     type TenantConfig,
@@ -35,6 +36,7 @@
     academicYear: tenantState.value.academicYear
   });
   let tenants = $state<TenantConfig[]>([]);
+  let activeUser = $state<UserProfile | null>(null);
   let activeTid = $state(getActiveTenantId());
   let newTenant = $state({ id: '', schoolName: '', city: 'Hyderabad', board: 'CBSE (Classes 1-10)', udiseCode: '' });
 
@@ -44,6 +46,7 @@
   });
 
   async function loadSettings(user: UserProfile) {
+    activeUser = user;
     const cur = await refreshTenantBranding();
     if (cur) {
       brandForm = {
@@ -134,10 +137,13 @@
     e.preventDefault();
     saving = true;
     try {
-      await apiFetch('/api/auth/change-password', {
+      const res = await apiFetch<{ updated?: boolean; token?: string }>('/api/auth/change-password', {
         method: 'POST',
         body: JSON.stringify({ currentPassword, newPassword })
       });
+      if (res?.token && activeUser) {
+        setSession(res.token, activeUser);
+      }
       currentPassword = '';
       newPassword = '';
       showToast('Password updated successfully');

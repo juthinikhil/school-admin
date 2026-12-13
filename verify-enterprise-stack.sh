@@ -15,9 +15,11 @@ assert_http() {
   local method="${4:-GET}"
   local data="${5:-}"
   local auth="${6:-}"
+  local extra_hdr="${7:-}"
 
   local args=(-s -o /tmp/school_os_enterprise_test_body -w "%{http_code}" -X "$method")
   [ -n "$auth" ] && args+=(-H "Authorization: Bearer $auth")
+  [ -n "$extra_hdr" ] && args+=(-H "$extra_hdr")
   [ -n "$data" ] && args+=(-H "Content-Type: application/json" -d "$data")
 
   local status
@@ -51,19 +53,32 @@ STUDENT_TOKEN=$(curl -s -X POST http://localhost:4100/login -H "Content-Type: ap
 ACCOUNTANT_TOKEN=$(curl -s -X POST http://localhost:4100/login -H "Content-Type: application/json" -d '{"username":"meena.accounts","password":"password123"}' | node -e "const d=JSON.parse(require('fs').readFileSync(0,'utf8'));console.log(d.token||'')")
 STAFF_TOKEN=$(curl -s -X POST http://localhost:4100/login -H "Content-Type: application/json" -d '{"username":"suresh.clerk","password":"password123"}' | node -e "const d=JSON.parse(require('fs').readFileSync(0,'utf8'));console.log(d.token||'')")
 PARENT_TOKEN=$(curl -s -X POST http://localhost:4100/login -H "Content-Type: application/json" -d '{"username":"rajesh.kumar","password":"password123"}' | node -e "const d=JSON.parse(require('fs').readFileSync(0,'utf8'));console.log(d.token||'')")
-AARAV_ID=$(curl -s "http://localhost:4100/users?role=Student&q=aarav" | node -e "const d=JSON.parse(require('fs').readFileSync(0,'utf8'));console.log(d.users?.[0]?.id||10)")
+AARAV_ID=$(curl -s "http://localhost:4100/users?role=Student&q=aarav" -H "Authorization: Bearer $PRINCIPAL_TOKEN" | node -e "const d=JSON.parse(require('fs').readFileSync(0,'utf8'));console.log(d.users?.[0]?.id||10)")
 
 assert_http "Auth /me (Bearer JWT)"   "http://localhost:4100/me" "200" "GET" "" "$TEACHER_TOKEN"
 assert_http "Auth /me (Parent Kids)"  "http://localhost:4100/me" "200" "GET" "" "$PARENT_TOKEN"
 assert_http "Auth /me (Accountant)"   "http://localhost:4100/me" "200" "GET" "" "$ACCOUNTANT_TOKEN"
 assert_http "Auth /me (School Staff)" "http://localhost:4100/me" "200" "GET" "" "$STAFF_TOKEN"
-assert_http "Auth /change-password"   "http://localhost:4100/change-password" "200" "POST" '{"currentPassword":"password123","newPassword":"password123"}' "$STUDENT_TOKEN"
+OLD_STUDENT_TOKEN="$STUDENT_TOKEN"
+assert_http "Auth /change-password"   "http://localhost:4100/change-password" "200" "POST" '{"currentPassword":"password123","newPassword":"password123"}' "$OLD_STUDENT_TOKEN"
+STUDENT_TOKEN=$(node -e "const d=JSON.parse(require('fs').readFileSync('/tmp/school_os_enterprise_test_body','utf8'));console.log(d.token||'')" 2>/dev/null || echo "$OLD_STUDENT_TOKEN")
+assert_http "Revoked Old Token (/me)" "http://localhost:4100/me" "401" "GET" "" "$OLD_STUDENT_TOKEN"
+assert_http "Revoked Old Token (/acad)" "http://localhost:4101/courses" "401" "GET" "" "$OLD_STUDENT_TOKEN"
+DISPOSABLE_TOKEN=$(curl -s -X POST http://localhost:4100/login -H "Content-Type: application/json" -d '{"username":"aarav.kumar","password":"password123"}' | node -e "const d=JSON.parse(require('fs').readFileSync(0,'utf8'));console.log(d.token||'')")
+assert_http "Auth /logout"            "http://localhost:4100/logout" "200" "POST" '{}' "$DISPOSABLE_TOKEN"
+assert_http "Logged-out Token (/me)"  "http://localhost:4100/me" "401" "GET" "" "$DISPOSABLE_TOKEN"
+assert_http "Logged-out Token (/acad)" "http://localhost:4101/courses" "401" "GET" "" "$DISPOSABLE_TOKEN"
 assert_http "Auth /login bad pass"    "http://localhost:4100/login" "401" "POST" '{"username":"enterprise.principal","password":"wrong"}'
 assert_http "Auth /login bad chars 400" "http://localhost:4100/login" "400" "POST" '{"username":"bad user!@#","password":"password123"}'
+assert_http "Auth /reg unauth Admin 401" "http://localhost:4100/register" "401" "POST" '{"username":"rogue.admin","password":"password123","role":"Principal","fullName":"Rogue Admin"}'
+assert_http "Auth /reg Student->Admin 403" "http://localhost:4100/register" "403" "POST" '{"username":"rogue.admin","password":"password123","role":"Principal","fullName":"Rogue Admin"}' "$STUDENT_TOKEN"
 assert_http "Auth /reg bad user 400"  "http://localhost:4100/register" "400" "POST" '{"username":"invalid!@#","password":"password123","role":"Student","fullName":"Test User"}'
 assert_http "Auth /reg bad name 400"  "http://localhost:4100/register" "400" "POST" '{"username":"valid.user99","password":"password123","role":"Student","fullName":"Bad123@Name"}'
 assert_http "Auth PUT bad name 400"   "http://localhost:4100/users/$AARAV_ID" "400" "PUT" '{"fullName":"Bad123@Edit"}' "$PRINCIPAL_TOKEN"
-assert_http "Auth /users search"      "http://localhost:4100/users?role=Student&q=aarav" "200"
+assert_http "Auth /users unauth 401"  "http://localhost:4100/users?role=Student&q=aarav" "401"
+assert_http "Auth /users search"      "http://localhost:4100/users?role=Student&q=aarav" "200" "GET" "" "$PRINCIPAL_TOKEN"
+assert_http "Auth /demo-accounts"     "http://localhost:4100/demo-accounts" "200"
+assert_http "Cross-Tenant Spoof 403"  "http://localhost:4101/courses" "403" "GET" "" "$STUDENT_TOKEN" "X-Tenant-Id: TS-HYD-02"
 assert_http "Auth /impersonate"       "http://localhost:4100/impersonate" "200" "POST" '{"username":"rajesh.kumar"}' "$PRINCIPAL_TOKEN"
 assert_http "Auth /audit (Principal)" "http://localhost:4100/audit" "200" "GET" "" "$PRINCIPAL_TOKEN"
 assert_http "Bulk Promote Students"   "http://localhost:4100/users/promote" "200" "POST" "{\"userIds\":[$AARAV_ID],\"grade\":\"Class 9\",\"section\":\"Section A\"}" "$PRINCIPAL_TOKEN"
@@ -148,7 +163,8 @@ assert_http "POST /assessments"         "http://localhost:4106/assessments" "201
 assert_http "Enroll -> Auth+Bill+Notify" "http://localhost:4106/enquiries/${ENQ_ID:-1}/enroll" "201" "POST" '{}' "$PRINCIPAL_TOKEN"
 assert_http "GET /notifications"        "http://localhost:4107/notifications" "200" "GET" "" "$PRINCIPAL_TOKEN"
 assert_http "POST /notify/publish"      "http://localhost:4107/notifications/publish" "201" "POST" '{"title":"Automated Alert","message":"Health verification event","severity":"good","targetRole":"All"}' "$PRINCIPAL_TOKEN"
-assert_http "GET /auth/contacts"        "http://localhost:4100/contacts?studentId=STU-901" "200"
+assert_http "GET /auth/contacts unauth" "http://localhost:4100/contacts?studentId=STU-901" "401"
+assert_http "GET /auth/contacts"        "http://localhost:4100/contacts?studentId=STU-901" "200" "GET" "" "$PRINCIPAL_TOKEN"
 assert_http "GET /notify/channels/cfg"  "http://localhost:4107/channels/config" "200" "GET" "" "$PRINCIPAL_TOKEN"
 assert_http "POST /notify/test (WA)"    "http://localhost:4107/channels/test" "201" "POST" '{"channel":"whatsapp","recipient":"+919849020001","title":"Test WA","message":"Test WhatsApp"}' "$PRINCIPAL_TOKEN"
 assert_http "POST /notify/test (SMS)"   "http://localhost:4107/channels/test" "201" "POST" '{"channel":"sms","recipient":"+919849020001","title":"Test SMS","message":"Test SMS"}' "$PRINCIPAL_TOKEN"
@@ -182,7 +198,7 @@ WEBHOOK_INV_ID=$(curl -s "http://localhost:4103/invoices" -H "Authorization: Bea
 if [ -n "$WEBHOOK_INV_ID" ]; then
   assert_http "POST /webhooks/payment"  "http://localhost:4103/webhooks/payment" "200" "POST" "{\"invoiceId\":\"${WEBHOOK_INV_ID}\",\"transactionRef\":\"UTR-VERIFY-01\",\"paymentMode\":\"UPI Gateway\",\"status\":\"Paid\"}"
 fi
-RL_HEADER=$(curl -sI "http://localhost:4100/users?role=Student" | tr -d '\r' | awk -F': ' 'tolower($1)=="x-ratelimit-limit"{print $2}' | head -n 1)
+RL_HEADER=$(curl -sI "http://localhost:4100/users?role=Student" -H "Authorization: Bearer $PRINCIPAL_TOKEN" | tr -d '\r' | awk -F': ' 'tolower($1)=="x-ratelimit-limit"{print $2}' | head -n 1)
 if [ -n "$RL_HEADER" ]; then
   printf "  ✔ [%-32s] X-RateLimit-Limit: %s\n" "Shared Rate-Limit Header" "$RL_HEADER"
   PASS=$((PASS + 1))
@@ -206,6 +222,8 @@ assert_http "SvelteKit /api/admit"    "http://localhost:3300/api/admissions/heal
 assert_http "SvelteKit /api/notify"   "http://localhost:3300/api/notify/health" "200"
 assert_http "Swagger UI"              "http://localhost:8181" "200"
 assert_http "Edge Gateway (:8088)"    "http://localhost:8088/" "200"
+assert_http "Block Internal via Portal" "http://localhost:3300/api/auth/internal/token-check" "403"
+assert_http "Block Internal via Edge"   "http://localhost:8088/api/auth/internal/token-check" "403"
 assert_http "GET /tenants/current"    "http://localhost:4100/tenants/current" "200"
 assert_http "GET /tenants (Principal)" "http://localhost:4100/tenants" "200" "GET" "" "$PRINCIPAL_TOKEN"
 OTP_REQ=$(curl -s -X POST http://localhost:4100/otp/request -H "Content-Type: application/json" -d '{"phone":"+91-98490-20001"}')

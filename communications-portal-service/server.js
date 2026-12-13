@@ -2,7 +2,7 @@ const fs = require('fs');
 const express = require('express');
 const jwt = require('jsonwebtoken');
 const { Pool } = require('pg');
-const { applyCors, applyObservability, createRateLimiter, createAuthHelpers } = require(
+const { applyCors, applyObservability, createRateLimiter, createAuthHelpers, resolveTenantId } = require(
   fs.existsSync('./shared/express-base.js') ? './shared/express-base.js' : '../shared/express-base.js'
 );
 
@@ -96,6 +96,8 @@ async function initDb(retries = 10) {
           uploaded_by TEXT DEFAULT 'system',
           created_at TIMESTAMPTZ DEFAULT NOW()
         );
+        ALTER TABLE notices ADD COLUMN IF NOT EXISTS tenant_id TEXT NOT NULL DEFAULT 'TS-WARANGAL-01';
+        ALTER TABLE messages ADD COLUMN IF NOT EXISTS tenant_id TEXT NOT NULL DEFAULT 'TS-WARANGAL-01';
       `);
       console.log('Comms DB schema ready');
       const docCountRes = await pool.query('SELECT COUNT(*)::int AS cnt FROM campus_documents');
@@ -137,14 +139,15 @@ app.get('/health', async (req, res) => {
 
 app.get('/notices', async (req, res) => {
   try {
+    const tenantId = resolveTenantId(req);
     const { target } = req.query;
-    let query = 'SELECT id, title, target, message, author, date, created_at AS "createdAt" FROM notices';
-    const params = [];
+    let query = `SELECT id, title, target, message, author, date, created_at AS "createdAt" FROM notices WHERE COALESCE(tenant_id, 'TS-WARANGAL-01') = $1`;
+    const params = [tenantId];
     if (target && VALID_TARGETS.includes(target) && target !== 'All') {
-      query += " WHERE target = $1 OR target = 'All'";
       params.push(target);
+      query += ` AND (target = $${params.length} OR target = 'All')`;
     } else if (target === 'All') {
-      query += " WHERE target = 'All'";
+      query += " AND target = 'All'";
     }
     query += ' ORDER BY id DESC';
     const result = await pool.query(query, params);
@@ -158,14 +161,15 @@ app.post('/notices', requireRole(['Principal', 'Teacher', 'Staff']), async (req,
   try {
     const { title, target, message } = req.body || {};
     if (!title || !message) return res.status(400).json({ error: 'title and message are required' });
+    const tenantId = resolveTenantId(req);
     const cleanTarget = VALID_TARGETS.includes(target) ? target : 'All';
     const today = new Date().toISOString().split('T')[0];
 
     const result = await pool.query(
-      `INSERT INTO notices (title, target, message, author, date)
-       VALUES ($1, $2, $3, $4, $5)
+      `INSERT INTO notices (title, target, message, author, date, tenant_id)
+       VALUES ($1, $2, $3, $4, $5, $6)
        RETURNING id, title, target, message, author, date, created_at AS "createdAt"`,
-      [title.trim(), cleanTarget, message.trim(), req.user.fullName || req.user.username, today]
+      [title.trim(), cleanTarget, message.trim(), req.user.fullName || req.user.username, today, tenantId]
     );
     res.status(201).json(result.rows[0]);
   } catch (err) {
@@ -203,13 +207,14 @@ app.delete('/notices/:id', requireRole(['Principal', 'Teacher']), async (req, re
 
 app.get('/messages', requireRole(['Principal', 'Teacher', 'Parent', 'Student', 'Accountant', 'Staff']), async (req, res) => {
   try {
+    const tenantId = resolveTenantId(req);
     let query = `SELECT id, sender_username AS "senderUsername", sender_name AS "senderName", sender_role AS "senderRole",
                         recipient_role AS "recipientRole", recipient_username AS "recipientUsername", subject, body, created_at AS "createdAt"
-                 FROM messages`;
-    const params = [];
+                 FROM messages WHERE COALESCE(tenant_id, 'TS-WARANGAL-01') = $1`;
+    const params = [tenantId];
     if (req.user.role !== 'Principal') {
       params.push(req.user.username, req.user.role);
-      query += ` WHERE sender_username = $1 OR recipient_username = $1 OR recipient_username = 'all' OR recipient_role = $2`;
+      query += ` AND (sender_username = $2 OR recipient_username = $2 OR recipient_username = 'all' OR recipient_role = $3)`;
     }
     query += ' ORDER BY id DESC LIMIT 100';
     const result = await pool.query(query, params);
@@ -223,12 +228,13 @@ app.post('/messages', requireRole(['Principal', 'Teacher', 'Parent', 'Student', 
   try {
     const { recipientRole, recipientUsername, subject, body } = req.body || {};
     if (!subject || !body) return res.status(400).json({ error: 'subject and body are required' });
+    const tenantId = resolveTenantId(req);
     const result = await pool.query(
-      `INSERT INTO messages (sender_username, sender_name, sender_role, recipient_role, recipient_username, subject, body)
-       VALUES ($1, $2, $3, $4, $5, $6, $7)
+      `INSERT INTO messages (sender_username, sender_name, sender_role, recipient_role, recipient_username, subject, body, tenant_id)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
        RETURNING id, sender_username AS "senderUsername", sender_name AS "senderName", sender_role AS "senderRole",
                  recipient_role AS "recipientRole", recipient_username AS "recipientUsername", subject, body, created_at AS "createdAt"`,
-      [req.user.username, req.user.fullName || req.user.username, req.user.role, recipientRole || 'Teacher', recipientUsername || 'all', subject.trim(), body.trim()]
+      [req.user.username, req.user.fullName || req.user.username, req.user.role, recipientRole || 'Teacher', recipientUsername || 'all', subject.trim(), body.trim(), tenantId]
     );
     res.status(201).json(result.rows[0]);
   } catch (err) {

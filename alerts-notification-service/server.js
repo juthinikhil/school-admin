@@ -4,7 +4,7 @@ const jwt = require('jsonwebtoken');
 const nodemailer = require('nodemailer');
 const { Pool } = require('pg');
 const { createClient } = require('redis');
-const { applyCors, applyObservability, createRateLimiter, createAuthHelpers } = require(
+const { applyCors, applyObservability, createRateLimiter, createAuthHelpers, resolveTenantId } = require(
   fs.existsSync('./shared/express-base.js') ? './shared/express-base.js' : '../shared/express-base.js'
 );
 
@@ -652,6 +652,7 @@ async function initConnections(retries = 10) {
           updated_by TEXT DEFAULT 'system',
           updated_at TIMESTAMPTZ DEFAULT NOW()
         );
+        ALTER TABLE notifications ADD COLUMN IF NOT EXISTS tenant_id TEXT NOT NULL DEFAULT 'TS-WARANGAL-01';
       `);
 
       const defaultRules = [
@@ -746,14 +747,15 @@ app.get('/health', async (req, res) => {
 
 app.get('/notifications', async (req, res) => {
   try {
+    const tenantId = resolveTenantId(req);
     const decoded = extractUser(req);
-    const clauses = [];
-    const params = [];
+    const clauses = [`COALESCE(tenant_id, 'TS-WARANGAL-01') = $1`];
+    const params = [tenantId];
 
     if (decoded) {
       params.push(decoded.role);
       params.push(decoded.username);
-      clauses.push(`(target_role = 'All' OR target_role = $1) AND (COALESCE(target_username,'') = '' OR target_username = $2)`);
+      clauses.push(`(target_role = 'All' OR target_role = $2) AND (COALESCE(target_username,'') = '' OR target_username = $3)`);
     }
     const where = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
     const result = await pool.query(
@@ -786,13 +788,14 @@ app.post('/notifications/publish', requireRole(['Principal', 'Teacher', 'Staff',
     } = req.body || {};
     if (!title || !message) return res.status(400).json({ error: 'title and message are required' });
     const cleanSev = ['info', 'good', 'warn', 'bad'].includes(severity) ? severity : 'info';
+    const tenantId = resolveTenantId(req);
 
     const result = await pool.query(
-      `INSERT INTO notifications (title, message, category, severity, target_role, target_username, link_href, is_read, created_by)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, FALSE, $8)
+      `INSERT INTO notifications (title, message, category, severity, target_role, target_username, link_href, is_read, created_by, tenant_id)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, FALSE, $8, $9)
        RETURNING id, title, message, category, severity, target_role AS "targetRole", target_username AS "targetUsername",
                  link_href AS "linkHref", is_read AS "isRead", created_by AS "createdBy", created_at AS "createdAt"`,
-      [title.trim(), message.trim(), category.trim(), cleanSev, targetRole, targetUsername, linkHref, req.user.username]
+      [title.trim(), message.trim(), category.trim(), cleanSev, targetRole, targetUsername, linkHref, req.user.username, tenantId]
     );
     const row = result.rows[0];
     if (pubClient.isOpen) await pubClient.publish(CHANNEL, JSON.stringify(row));

@@ -35,7 +35,7 @@ services:
       retries: 3
       start_period: 30s
     ports:
-      - "8181:8080"
+      - "127.0.0.1:8181:8080"
     environment:
       - SWAGGER_JSON=/spec/swagger.json
     volumes:
@@ -53,7 +53,7 @@ services:
       retries: 3
       start_period: 30s
     ports:
-      - "8282:80"
+      - "127.0.0.1:8282:80"
     depends_on:
       - identity-access-service
       - academics-curriculum-service
@@ -78,7 +78,7 @@ services:
       retries: 3
       start_period: 30s
     ports:
-      - "4100:4000"
+      - "127.0.0.1:4100:4000"
     environment:
       - PORT=4000
       - DATABASE_URL=postgresql://${POSTGRES_USER:-user}:${POSTGRES_PASSWORD:-password}@postgres-database:5432/identity_db
@@ -102,9 +102,10 @@ services:
       retries: 3
       start_period: 30s
     ports:
-      - "4101:4001"
+      - "127.0.0.1:4101:4001"
     environment:
       - PORT=4001
+      - IDENTITY_URL=http://identity-access-service:4000
       - DATABASE_URL=postgresql://${POSTGRES_USER:-user}:${POSTGRES_PASSWORD:-password}@postgres-database:5432/academic_db
       - JWT_SECRET=${JWT_SECRET:?JWT_SECRET must be set in .env}
       - CORS_ORIGIN=${CORS_ORIGIN:-*}
@@ -125,9 +126,10 @@ services:
       retries: 3
       start_period: 30s
     ports:
-      - "4102:4002"
+      - "127.0.0.1:4102:4002"
     environment:
       - PORT=4002
+      - IDENTITY_URL=http://identity-access-service:4000
       - DATABASE_URL=postgresql://${POSTGRES_USER:-user}:${POSTGRES_PASSWORD:-password}@postgres-database:5432/attendance_db
       - REDIS_URL=redis://redis-event-cache:6379
       - NOTIFY_URL=http://alerts-notification-service:4007
@@ -152,9 +154,10 @@ services:
       retries: 3
       start_period: 30s
     ports:
-      - "4103:4003"
+      - "127.0.0.1:4103:4003"
     environment:
       - PORT=4003
+      - IDENTITY_URL=http://identity-access-service:4000
       - DATABASE_URL=postgresql://${POSTGRES_USER:-user}:${POSTGRES_PASSWORD:-password}@postgres-database:5432/billing_db
       - NOTIFY_URL=http://alerts-notification-service:4007
       - JWT_SECRET=${JWT_SECRET:?JWT_SECRET must be set in .env}
@@ -177,9 +180,10 @@ services:
       retries: 3
       start_period: 30s
     ports:
-      - "4104:4004"
+      - "127.0.0.1:4104:4004"
     environment:
       - PORT=4004
+      - IDENTITY_URL=http://identity-access-service:4000
       - DATABASE_URL=postgresql://${POSTGRES_USER:-user}:${POSTGRES_PASSWORD:-password}@postgres-database:5432/comms_db
       - JWT_SECRET=${JWT_SECRET:?JWT_SECRET must be set in .env}
       - CORS_ORIGIN=${CORS_ORIGIN:-*}
@@ -200,9 +204,10 @@ services:
       retries: 3
       start_period: 30s
     ports:
-      - "5102:5002"
+      - "127.0.0.1:5102:5002"
     environment:
       - PORT=5002
+      - IDENTITY_URL=http://identity-access-service:4000
       - DATABASE_URL=postgresql://${POSTGRES_USER:-user}:${POSTGRES_PASSWORD:-password}@postgres-database:5432/ai_db
       - JWT_SECRET=${JWT_SECRET:?JWT_SECRET must be set in .env}
       - OLLAMA_HOST=172.17.0.1
@@ -228,9 +233,10 @@ services:
       retries: 3
       start_period: 30s
     ports:
-      - "4105:4005"
+      - "127.0.0.1:4105:4005"
     environment:
       - PORT=4005
+      - IDENTITY_URL=http://identity-access-service:4000
       - DATABASE_URL=postgresql://${POSTGRES_USER:-user}:${POSTGRES_PASSWORD:-password}@postgres-database:5432/hr_db
       - JWT_SECRET=${JWT_SECRET:?JWT_SECRET must be set in .env}
       - CORS_ORIGIN=${CORS_ORIGIN:-*}
@@ -251,7 +257,7 @@ services:
       retries: 3
       start_period: 30s
     ports:
-      - "4106:4006"
+      - "127.0.0.1:4106:4006"
     environment:
       - PORT=4006
       - DATABASE_URL=postgresql://${POSTGRES_USER:-user}:${POSTGRES_PASSWORD:-password}@postgres-database:5432/admissions_db
@@ -277,7 +283,7 @@ services:
       retries: 3
       start_period: 30s
     ports:
-      - "4107:4007"
+      - "127.0.0.1:4107:4007"
     environment:
       - PORT=4007
       - DATABASE_URL=postgresql://${POSTGRES_USER:-user}:${POSTGRES_PASSWORD:-password}@postgres-database:5432/notify_db

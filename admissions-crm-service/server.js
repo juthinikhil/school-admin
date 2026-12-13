@@ -1,8 +1,9 @@
 const fs = require('fs');
+const crypto = require('crypto');
 const express = require('express');
 const jwt = require('jsonwebtoken');
 const { Pool } = require('pg');
-const { applyCors, applyObservability, createRateLimiter, createAuthHelpers } = require(
+const { applyCors, applyObservability, createRateLimiter, createAuthHelpers, resolveTenantId } = require(
   fs.existsSync('./shared/express-base.js') ? './shared/express-base.js' : '../shared/express-base.js'
 );
 
@@ -64,6 +65,7 @@ async function initDb(retries = 10) {
           created_at TIMESTAMPTZ DEFAULT NOW()
         );
         CREATE INDEX IF NOT EXISTS idx_adm_stage ON admission_enquiries(stage);
+        ALTER TABLE admission_enquiries ADD COLUMN IF NOT EXISTS tenant_id TEXT NOT NULL DEFAULT 'TS-WARANGAL-01';
       `);
       console.log('Admissions DB schema ready');
       return;
@@ -96,8 +98,8 @@ async function logAudit(actor, action, details) {
   } catch {}
 }
 
-function mintInternalToken(role = 'Principal', username = 'admissions-crm-service') {
-  return jwt.sign({ id: 0, username, fullName: 'Admissions Orchestrator', role }, JWT_SECRET, { expiresIn: '2m' });
+function mintInternalToken(role = 'Principal', username = 'admissions-crm-service', tenantId = 'TS-WARANGAL-01') {
+  return jwt.sign({ jti: crypto.randomUUID(), id: 0, username, fullName: 'Admissions Orchestrator', role, tenantId }, JWT_SECRET, { expiresIn: '2m' });
 }
 
 app.get('/health', async (req, res) => {
@@ -111,9 +113,10 @@ app.get('/health', async (req, res) => {
 
 app.get('/enquiries', async (req, res) => {
   try {
+    const tenantId = resolveTenantId(req);
     const { stage, targetGrade, q } = req.query;
-    const clauses = [];
-    const params = [];
+    const clauses = [`COALESCE(tenant_id, 'TS-WARANGAL-01') = $1`];
+    const params = [tenantId];
     if (stage && VALID_STAGES.includes(stage)) {
       params.push(stage);
       clauses.push(`stage = $${params.length}`);
@@ -136,7 +139,7 @@ app.get('/enquiries', async (req, res) => {
       params
     );
 
-    const allRes = await pool.query('SELECT stage, COUNT(*)::int AS cnt FROM admission_enquiries GROUP BY stage');
+    const allRes = await pool.query(`SELECT stage, COUNT(*)::int AS cnt FROM admission_enquiries WHERE COALESCE(tenant_id, 'TS-WARANGAL-01') = $1 GROUP BY stage`, [tenantId]);
     const summary = { total: 0, enquiry: 0, docCheck: 0, assessment: 0, offered: 0, enrolled: 0, waitlisted: 0 };
     for (const row of allRes.rows) {
       summary.total += row.cnt;
@@ -170,13 +173,14 @@ app.post('/enquiries', async (req, res) => {
     if (!studentName || !targetGrade || !guardianName || !guardianPhone) {
       return res.status(400).json({ error: 'studentName, targetGrade, guardianName, and guardianPhone are required' });
     }
+    const tenantId = resolveTenantId(req);
     const appNo = `ADM-${new Date().getFullYear()}-${Date.now().toString().slice(-5)}`;
     const result = await pool.query(
-      `INSERT INTO admission_enquiries (application_no, student_name, target_grade, guardian_name, guardian_phone, guardian_email, previous_school, stage, concession_pct, notes)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, 'Enquiry', $8, $9)
+      `INSERT INTO admission_enquiries (application_no, student_name, target_grade, guardian_name, guardian_phone, guardian_email, previous_school, stage, concession_pct, notes, tenant_id)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, 'Enquiry', $8, $9, $10)
        RETURNING id, application_no AS "applicationNo", student_name AS "studentName", target_grade AS "targetGrade",
                  guardian_name AS "guardianName", guardian_phone AS "guardianPhone", stage, concession_pct::float AS "concessionPct", created_at AS "createdAt"`,
-      [appNo, studentName.trim(), targetGrade.trim(), guardianName.trim(), guardianPhone.trim(), guardianEmail.trim(), previousSchool.trim(), Number(concessionPct) || 0, notes.trim()]
+      [appNo, studentName.trim(), targetGrade.trim(), guardianName.trim(), guardianPhone.trim(), guardianEmail.trim(), previousSchool.trim(), Number(concessionPct) || 0, notes.trim(), tenantId]
     );
     await logAudit(actor?.username || guardianName, 'CREATE_ENQUIRY', `${appNo} for ${studentName.trim()} (${targetGrade.trim()})`);
     res.status(201).json(result.rows[0]);
@@ -295,7 +299,8 @@ app.post('/enquiries/:id/enroll', requireRole(['Principal', 'Staff']), async (re
     }
     const studentId = saga.student_id;
     const username = saga.username;
-    const internalJwt = mintInternalToken('Principal', req.user.username);
+    const tenantId = resolveTenantId(req);
+    const internalJwt = mintInternalToken('Principal', req.user.username, tenantId);
     const setSaga = (status, extra = {}) => client.query(
       `UPDATE enrollment_sagas
        SET status = $1, auth_user_id = COALESCE($2, auth_user_id), invoice_id = COALESCE($3, invoice_id),
@@ -310,7 +315,11 @@ app.post('/enquiries/:id/enroll', requireRole(['Principal', 'Staff']), async (re
       try {
         const authRes = await fetch(`${AUTH_URL}/register`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${internalJwt}`,
+            'X-Tenant-Id': tenantId
+          },
           body: JSON.stringify({
             username,
             password: 'password123',
@@ -319,7 +328,8 @@ app.post('/enquiries/:id/enroll', requireRole(['Principal', 'Staff']), async (re
             grade: enq.target_grade,
             linkedStudentId: studentId,
             guardianPhone: enq.guardian_phone,
-            email: enq.guardian_email || `${username}@schoolos-enterprise.edu`
+            email: enq.guardian_email || `${username}@schoolos-enterprise.edu`,
+            tenantId
           })
         });
         authResult = await authRes.json().catch(() => ({}));

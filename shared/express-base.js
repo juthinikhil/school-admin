@@ -1,9 +1,52 @@
-const fs = require('fs');
-const path = require('path');
 const crypto = require('crypto');
+const path = require('path');
+
+let _cachedJwt = null;
+function getJwtLib() {
+  if (_cachedJwt) return _cachedJwt;
+  try {
+    _cachedJwt = require(path.resolve(process.cwd(), 'node_modules/jsonwebtoken'));
+  } catch {
+    try {
+      _cachedJwt = require('jsonwebtoken');
+    } catch {
+      _cachedJwt = null;
+    }
+  }
+  return _cachedJwt;
+}
+
+const IDENTITY_URL = (process.env.IDENTITY_URL || process.env.AUTH_URL || 'http://identity-access-service:4000').replace(/\/$/, '');
+
+async function verifyRemoteRevocation(decoded) {
+  if (!decoded || (!decoded.jti && !decoded.username)) return false;
+  if (process.env.DISABLE_REMOTE_REVOCATION_CHECK === 'true') return false;
+  try {
+    const qs = new URLSearchParams({
+      jti: String(decoded.jti || ''),
+      username: String(decoded.username || ''),
+      iat: String(decoded.iat || 0)
+    });
+    const res = await fetch(`${IDENTITY_URL}/internal/token-check?${qs.toString()}`, {
+      signal: AbortSignal.timeout(1500)
+    });
+    if (!res.ok) return false;
+    const data = await res.json();
+    return Boolean(data && data.revoked);
+  } catch {
+    return false;
+  }
+}
+
+function extractRawToken(req) {
+  const header = req.headers['authorization'];
+  const qTok = req.query && req.query.token ? String(req.query.token) : '';
+  if (!header && !qTok) return null;
+  return header ? (header.startsWith('Bearer ') ? header.slice(7).trim() : header.trim()) : qTok;
+}
 
 /**
- * Request IDs, structured JSON access logs, and a dependency-free Prometheus /metrics endpoint.
+ * Request IDs, structured JSON access logs, security context (revocation + tenant guard), and /metrics.
  */
 function applyObservability(app, serviceName) {
   const requestCounts = new Map();
@@ -20,7 +63,7 @@ function applyObservability(app, serviceName) {
       requestCounts.set(key, (requestCounts.get(key) || 0) + 1);
       durations.push(ms);
       if (durations.length > 1000) durations.shift();
-      if (req.path !== '/health' && req.path !== '/metrics') {
+      if (req.path !== '/health' && req.path !== '/metrics' && req.path !== '/internal/token-check') {
         console.log(JSON.stringify({
           ts: new Date().toISOString(),
           level: res.statusCode >= 500 ? 'error' : 'info',
@@ -33,6 +76,47 @@ function applyObservability(app, serviceName) {
         }));
       }
     });
+    next();
+  });
+
+  // Global token revocation & cross-tenant enforcement across all services
+  app.use(async (req, res, next) => {
+    if (req.path === '/health' || req.path === '/metrics' || req.path === '/internal/token-check') {
+      return next();
+    }
+    const headerTenant = req.headers['x-tenant-id'] ? String(req.headers['x-tenant-id']).trim() : '';
+    const queryTenant = req.query && req.query.tenantId ? String(req.query.tenantId).trim() : '';
+    const requestedTenant = headerTenant || queryTenant;
+
+    const raw = extractRawToken(req);
+    const secret = process.env.JWT_SECRET;
+    const jwtLib = getJwtLib();
+
+    if (raw && secret && jwtLib) {
+      try {
+        const decoded = jwtLib.verify(raw, secret);
+        let revoked = false;
+        if (typeof app.locals.checkTokenRevoked === 'function') {
+          revoked = Boolean(app.locals.checkTokenRevoked(decoded));
+        } else if (serviceName !== 'identity-access-service') {
+          revoked = await verifyRemoteRevocation(decoded);
+        }
+        if (revoked) {
+          return res.status(401).json({ error: 'Session has been logged out or revoked. Please sign in again.' });
+        }
+        const userTenant = String(decoded.tenantId || 'TS-WARANGAL-01').trim() || 'TS-WARANGAL-01';
+        if (requestedTenant && requestedTenant !== userTenant && decoded.role !== 'Principal') {
+          return res.status(403).json({ error: 'Access denied: cross-tenant request blocked' });
+        }
+        req.verifiedUser = decoded;
+        req.tenantId = (decoded.role === 'Principal' && requestedTenant) ? requestedTenant : userTenant;
+        return next();
+      } catch {
+        // Invalid/expired token is left to route-level requireRole/authenticateToken so public routes keep working
+      }
+    }
+
+    req.tenantId = requestedTenant || 'TS-WARANGAL-01';
     next();
   });
 
@@ -93,7 +177,7 @@ function createRateLimiter({ windowMs = 60_000, max = 300, message = 'Too many r
   if (typeof timer.unref === 'function') timer.unref();
 
   return (req, res, next) => {
-    if (req.path === '/health') return next();
+    if (req.path === '/health' || req.path === '/internal/token-check') return next();
     const ip = req.headers['x-forwarded-for']?.split(',')[0]?.trim() || req.ip || req.socket?.remoteAddress || 'local';
     const key = `${ip}:${req.baseUrl || ''}`;
     const now = Date.now();
@@ -120,9 +204,8 @@ function createRateLimiter({ windowMs = 60_000, max = 300, message = 'Too many r
  */
 function createAuthHelpers(jwt, jwtSecret) {
   function extractUser(req) {
-    const header = req.headers['authorization'];
-    const qTok = req.query && req.query.token ? String(req.query.token) : '';
-    const raw = header ? (header.startsWith('Bearer ') ? header.slice(7).trim() : header.trim()) : qTok;
+    if (req && req.verifiedUser) return req.verifiedUser;
+    const raw = extractRawToken(req);
     if (!raw) return null;
     try {
       return jwt.verify(raw, jwtSecret);
@@ -133,13 +216,18 @@ function createAuthHelpers(jwt, jwtSecret) {
 
   function requireRole(allowedRoles = []) {
     return (req, res, next) => {
-      const authHeader = req.headers['authorization'];
-      const qTok = req.query && req.query.token ? String(req.query.token) : '';
-      if (!authHeader && !qTok) return res.status(401).json({ error: 'Authorization token required' });
-      const raw = authHeader ? (authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : authHeader.trim()) : qTok;
+      if (req.verifiedUser) {
+        if (Array.isArray(allowedRoles) && allowedRoles.length && !allowedRoles.includes(req.verifiedUser.role)) {
+          return res.status(403).json({ error: `Access denied. Required role: ${allowedRoles.join(' or ')}` });
+        }
+        req.user = req.verifiedUser;
+        return next();
+      }
+      const raw = extractRawToken(req);
+      if (!raw) return res.status(401).json({ error: 'Authorization token required' });
       jwt.verify(raw, jwtSecret, (err, decoded) => {
         if (err) return res.status(403).json({ error: 'Invalid or expired token' });
-        if (allowedRoles.length && !allowedRoles.includes(decoded.role)) {
+        if (Array.isArray(allowedRoles) && allowedRoles.length && !allowedRoles.includes(decoded.role)) {
           return res.status(403).json({ error: `Access denied. Required role: ${allowedRoles.join(' or ')}` });
         }
         req.user = decoded;
@@ -169,6 +257,7 @@ function createAuthHelpers(jwt, jwtSecret) {
 }
 
 function resolveTenantId(req) {
+  if (req && req.tenantId) return req.tenantId;
   const fromJwt = req?.user?.tenantId;
   const fromHeader = req?.headers?.['x-tenant-id'];
   const fromQuery = req?.query?.tenantId;

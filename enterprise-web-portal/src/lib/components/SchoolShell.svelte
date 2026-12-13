@@ -222,7 +222,10 @@
     } catch {}
   }
 
-  function handleLogout() {
+  async function handleLogout() {
+    if (getToken()) {
+      await apiFetch('/api/auth/logout', { method: 'POST' }).catch(() => {});
+    }
     user = null;
     clearSession();
     goto(appHref('/login'), { replaceState: true });

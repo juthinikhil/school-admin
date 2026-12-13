@@ -44,6 +44,9 @@ jobs:
           docker compose logs --tail 60
           exit 1
 
+      - name: Apply database migrations
+        run: ./database/migrate.sh --stamp-baseline
+
       - name: Run enterprise verification suite
         run: bash verify-enterprise-stack.sh
 

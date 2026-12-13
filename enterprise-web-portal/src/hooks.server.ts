@@ -16,6 +16,8 @@ function applySecurityHeaders(headers: Headers) {
   headers.set('X-Frame-Options', 'DENY');
   headers.set('X-Content-Type-Options', 'nosniff');
   headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
+  headers.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  headers.set('Cross-Origin-Opener-Policy', 'same-origin');
 }
 
 export const handle: Handle = async ({ event, resolve }) => {
@@ -27,6 +29,13 @@ export const handle: Handle = async ({ event, resolve }) => {
   if (pathname.endsWith('.html')) {
     const clean = pathname.slice(0, -5) || '/';
     return new Response(null, { status: 307, headers: { Location: `${clean}${event.url.search}` } });
+  }
+
+  if (pathname.startsWith('/api/auth/internal')) {
+    return new Response(JSON.stringify({ error: 'Forbidden' }), {
+      status: 403,
+      headers: { 'content-type': 'application/json' }
+    });
   }
 
   for (const [prefix, target] of PROXY_MAP) {
