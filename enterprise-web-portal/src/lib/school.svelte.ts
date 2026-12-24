@@ -76,7 +76,7 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
   officialEmail: 'office@jananvarta.edu',
   campusAddress: 'Subedari Road, Hanamkonda, Warangal Urban, Telangana 506001',
   accentTheme: 'indigo',
-  themeMode: 'dark',
+  themeMode: 'light',
   defaultLang: 'en',
   enableAttendance: true,
   enableAcademics: true,
@@ -472,8 +472,8 @@ export function clearSession() {
 }
 
 export function getTheme(): 'light' | 'dark' {
-  if (typeof window === 'undefined') return 'dark';
-  return localStorage.getItem(STORAGE_THEME) === 'light' ? 'light' : 'dark';
+  if (typeof window === 'undefined') return 'light';
+  return localStorage.getItem(STORAGE_THEME) === 'dark' ? 'dark' : 'light';
 }
 
 export function applyTheme(theme: 'light' | 'dark') {

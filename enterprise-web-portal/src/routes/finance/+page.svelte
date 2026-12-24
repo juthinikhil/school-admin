@@ -304,7 +304,7 @@
           {/each}
         </div>
         {#if invoices.length}
-        <div class="table-wrap">
+        <div class="table-wrap table-desktop">
           <table class="mob-cards">
             <thead><tr><th>Receipt #</th><th>Student</th><th>Fee Term &amp; Mode</th><th>Amount (₹)</th><th>Status</th><th>Actions</th></tr></thead>
             <tbody>
@@ -339,6 +339,47 @@
             </tbody>
           </table>
         </div>
+        <div class="record-cards" aria-label="Fee receipt cards">
+          {#each pagedInvoices as inv}
+            <article class="record-card">
+              <div class="record-card-head">
+                <div style="min-width: 0;">
+                  <strong class="record-card-title">{inv.studentName}</strong>
+                  <small class="record-card-sub"><code>{inv.id}</code> · {inv.studentId}</small>
+                </div>
+                <span class={`badge ${inv.status === 'Paid' ? 'good' : inv.status === 'Pending' ? 'warn' : 'bad'}`}>{inv.status}</span>
+              </div>
+              <div class="record-card-fields">
+                <div>
+                  <span class="record-label">Fee Term</span>
+                  <span>{inv.term}</span>
+                </div>
+                <div>
+                  <span class="record-label">Amount</span>
+                  <strong class="tabular">{inr(inv.amount)}</strong>
+                </div>
+              </div>
+              <div class="chip-row no-print">
+                {#if canPay && inv.status !== 'Paid'}
+                  <button class="btn btn-soft btn-sm" type="button" onclick={() => { payInv = inv; payRef = `UTR-${Date.now().toString().slice(-6)}`; }}>
+                    {isFinanceAdmin ? 'Record Payment' : 'Pay Fee'}
+                  </button>
+                {/if}
+                <button class="btn btn-soft btn-sm" type="button" onclick={() => downloadReceiptPdf(inv)}>PDF ↓</button>
+                {#if isFinanceAdmin}
+                  {#if inv.status === 'Paid'}
+                    <button class="btn btn-sm" type="button" onclick={() => { cnTarget = inv; cnReason = 'Fee concession / billing correction'; }}>Credit Note</button>
+                  {:else if inv.status !== 'Cancelled'}
+                    <button class="btn btn-sm" type="button" onclick={() => { invForm = { ...inv, _editing: inv.id }; invOpen = true; }}>Edit</button>
+                    <button class="btn btn-danger btn-sm" type="button" onclick={async () => { try { await apiFetch(`/api/billing/invoices/${encodeURIComponent(inv.id)}`, { method: 'DELETE' }); showToast('Deleted'); loadAll(); } catch (err: any) { showToast(err.message, true); } }}>Delete</button>
+                  {/if}
+                {:else}
+                  <button class="btn btn-sm" type="button" onclick={() => window.print()}>Print</button>
+                {/if}
+              </div>
+            </article>
+          {/each}
+        </div>
         <div class="card-header" style="margin-top: 12px; margin-bottom: 0;">
           <small>Showing {pagedInvoices.length} of {invoices.length} fee receipts</small>
           <div class="chip-row">
@@ -352,7 +393,7 @@
         {/if}
       {:else if tab === 'struct'}
         {#if structures.length}
-        <div class="table-wrap">
+        <div class="table-wrap table-desktop">
           <table class="mob-cards">
             <thead><tr><th>Class Band</th><th>Tuition (₹)</th><th>Transport (₹)</th><th>Exam Fee (₹)</th><th>Lab Fee (₹)</th><th>Total Term Fee (₹)</th></tr></thead>
             <tbody>
@@ -368,6 +409,26 @@
               {/each}
             </tbody>
           </table>
+        </div>
+        <div class="record-cards" aria-label="Fee structure cards">
+          {#each structures as fs}
+            <article class="record-card">
+              <div class="record-card-head">
+                <strong class="record-card-title">{fs.classGrade}</strong>
+                <span class="badge info tabular">{inr(fs.totalFee)}</span>
+              </div>
+              <div class="record-card-fields">
+                <div>
+                  <span class="record-label">Tuition</span>
+                  <span class="tabular">{inr(fs.tuitionFee)}</span>
+                </div>
+                <div>
+                  <span class="record-label">Transport / Exam / Lab</span>
+                  <span class="tabular">{inr(fs.transportFee)} · {inr(fs.examFee)} · {inr(fs.labFee)}</span>
+                </div>
+              </div>
+            </article>
+          {/each}
         </div>
         {:else if !loading}
           <EmptyState title="No fee structures set" hint="Add class fee bands or import them via CSV to bill students." />
@@ -566,3 +627,63 @@
     </Drawer>
   {/snippet}
 </SchoolShell>
+
+<style>
+  .record-cards {
+    display: none;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .record-card {
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--surface);
+    padding: 12px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .record-card-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 10px;
+  }
+  .record-card-title {
+    display: block;
+    color: var(--text-strong);
+    font-size: 0.9rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .record-card-sub {
+    color: var(--muted);
+    font-size: 0.76rem;
+  }
+  .record-card-fields {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    padding-top: 8px;
+    border-top: 1px solid var(--border);
+    font-size: 0.82rem;
+    color: var(--text);
+  }
+  .record-label {
+    display: block;
+    font-size: 0.68rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--muted);
+  }
+  @media (max-width: 767px) {
+    .table-desktop {
+      display: none;
+    }
+    .record-cards {
+      display: flex;
+    }
+  }
+</style>

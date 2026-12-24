@@ -155,7 +155,7 @@
 <div class="section-title" style="margin-bottom:14px;">
   <div>
     <div class="mono" style="font-size:0.68rem;letter-spacing:0.1em;text-transform:uppercase;color:var(--accent);font-weight:600;">
-      Family Daybook · Student {activeChildId}
+      Family Dashboard · Student {activeChildId}
     </div>
     <h2 style="font-size:clamp(1.3rem,2.2vw,1.65rem);margin-top:2px;">{tr('Namaste', 'నమస్తే')}, {user.fullName}</h2>
     <small>Attendance is {attSummary.rate}%. {pendingInv ? `${inr(pendingInv.amount)} fee due for ${pendingInv.term}.` : 'All fee terms are paid.'}</small>

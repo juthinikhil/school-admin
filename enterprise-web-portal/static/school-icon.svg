@@ -1,8 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
-  <rect width="64" height="64" rx="4" fill="#0A0A0A"/>
-  <rect x="6" y="6" width="52" height="52" stroke="#FAF9F6" stroke-opacity="0.22" stroke-width="1"/>
-  <line x1="32" y1="6" x2="32" y2="58" stroke="#FAF9F6" stroke-opacity="0.18" stroke-width="1"/>
-  <line x1="6" y1="32" x2="58" y2="32" stroke="#FAF9F6" stroke-opacity="0.18" stroke-width="1"/>
-  <path d="M18 18H44V24H35V42C35 45.3137 32.3137 48 29 48H21V42H27C28.1046 42 29 41.1046 29 40V24H18V18Z" fill="#FAF9F6"/>
-  <rect x="44" y="40" width="8" height="8" fill="#E11D48"/>
+  <rect width="64" height="64" rx="14" fill="#0F5132"/>
+  <rect x="1" y="1" width="62" height="62" rx="13" stroke="#FFFFFF" stroke-opacity="0.14" stroke-width="1"/>
+  <path d="M32 13l2.6 5.4L40 21l-5.4 2.6L32 29l-2.6-5.4L24 21l5.4-2.6L32 13z" fill="#FBBF24"/>
+  <path d="M14 30c5-2.6 11-2.6 16 0v20c-5-2.6-11-2.6-16 0V30z" fill="#FFFFFF"/>
+  <path d="M50 30c-5-2.6-11-2.6-16 0v20c5-2.6 11-2.6 16 0V30z" fill="#FFFFFF" fill-opacity="0.86"/>
+  <line x1="32" y1="30" x2="32" y2="50" stroke="#0F5132" stroke-width="2" stroke-linecap="round"/>
+  <path d="M19 35c3-1 6-1 9 0M19 40c3-1 6-1 9 0" stroke="#0F5132" stroke-opacity="0.35" stroke-width="1.6" stroke-linecap="round"/>
+  <path d="M45 35c-3-1-6-1-9 0M45 40c-3-1-6-1-9 0" stroke="#0F5132" stroke-opacity="0.3" stroke-width="1.6" stroke-linecap="round"/>
 </svg>

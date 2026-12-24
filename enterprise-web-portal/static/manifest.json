@@ -1,14 +1,14 @@
 {
   "id": "./",
-  "name": "Jananvarta — Campus Intelligence & School Ledger",
+  "name": "Jananvarta — School Operating System",
   "short_name": "Jananvarta",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "any",
-  "background_color": "#f7f3ea",
-  "theme_color": "#1b4332",
-  "description": "Handcrafted Class 1–10 school operations ledger, admissions CRM, HR payroll, INR fee accounting, parent portal, and local AI desk for Jananvarta.",
+  "background_color": "#f8fafc",
+  "theme_color": "#0f5132",
+  "description": "Self-hosted Class 1–10 school operations: attendance, admissions CRM, HR payroll, INR fee accounting with UPI, hostel & transport, parent portal, and a local AI desk.",
   "icons": [
     {
       "src": "./icon-192.png",

@@ -296,7 +296,7 @@
         {/each}
       </div>
 
-      <div class="table-wrap">
+      <div class="table-wrap table-desktop">
         <table class="mob-cards">
           <thead><tr><th>Student</th><th>Admission #</th><th>Class &amp; Sec</th><th>Guardian &amp; Health</th><th>Actions</th></tr></thead>
           <tbody>
@@ -332,6 +332,45 @@
             {/if}
           </tbody>
         </table>
+      </div>
+
+      <div class="record-cards" aria-label="Student cards">
+        {#if pagedStudents.length}
+          {#each pagedStudents as s}
+            {@const sid = s.linkedStudentId || s.username}
+            <article class="record-card">
+              <div class="record-card-head">
+                <div style="display: flex; align-items: center; gap: 10px; min-width: 0;">
+                  <Avatar name={s.fullName || s.username} />
+                  <div style="min-width: 0;">
+                    <strong class="record-card-title">{s.fullName}</strong>
+                    <small class="record-card-sub"><code>{s.admissionNo || sid}</code></small>
+                  </div>
+                </div>
+                <span class="badge info">{s.grade || '—'}</span>
+              </div>
+              <div class="record-card-fields">
+                <div>
+                  <span class="record-label">Section</span>
+                  <span>{s.section || '—'}</span>
+                </div>
+                <div>
+                  <span class="record-label">Guardian</span>
+                  <span>{s.guardianPhone || '—'}</span>
+                </div>
+              </div>
+              <div class="chip-row">
+                <a class="btn btn-primary btn-sm" href={appHref(`/student-profile?id=${encodeURIComponent(sid)}`)}>360° Profile</a>
+                {#if isPrincipal}
+                  <button class="btn btn-sm" type="button" onclick={() => openEdit(s)}>Edit</button>
+                  <button class="btn btn-danger btn-sm" type="button" onclick={() => (deleteTarget = s)}>Remove</button>
+                {/if}
+              </div>
+            </article>
+          {/each}
+        {:else}
+          <EmptyState title="No students found" hint="Adjust the class filter or enroll a new student." />
+        {/if}
       </div>
 
       <div class="card-header" style="margin-top: 12px; margin-bottom: 0;">
@@ -458,3 +497,63 @@
     </Drawer>
   {/snippet}
 </SchoolShell>
+
+<style>
+  .record-cards {
+    display: none;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .record-card {
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--surface);
+    padding: 12px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .record-card-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 10px;
+  }
+  .record-card-title {
+    display: block;
+    color: var(--text-strong);
+    font-size: 0.9rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .record-card-sub {
+    color: var(--muted);
+    font-size: 0.76rem;
+  }
+  .record-card-fields {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    padding-top: 8px;
+    border-top: 1px solid var(--border);
+    font-size: 0.82rem;
+    color: var(--text);
+  }
+  .record-label {
+    display: block;
+    font-size: 0.68rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--muted);
+  }
+  @media (max-width: 767px) {
+    .table-desktop {
+      display: none;
+    }
+    .record-cards {
+      display: flex;
+    }
+  }
+</style>

@@ -10,7 +10,7 @@
 </script>
 
 <SchoolShell
-  title={tr("Today's Daybook", 'నేటి డైబుక్')}
+  title={tr("Today's Overview", 'నేటి అవలోకనం')}
   eyebrow={tr('Action queue & daily register tailored to your role.', 'మీ పాత్రకు తగిన రోజువారీ పనులు మరియు వివరాలు.')}
 >
   {#snippet children(user)}

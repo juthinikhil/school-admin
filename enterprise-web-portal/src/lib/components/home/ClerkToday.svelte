@@ -118,7 +118,7 @@
 <div class="section-title" style="margin-bottom:14px;">
   <div>
     <div class="mono" style="font-size:0.68rem;letter-spacing:0.1em;text-transform:uppercase;color:var(--accent);font-weight:600;">
-      Front Desk &amp; Gate Daybook · {user.fullName}
+      Front Desk &amp; Gate · {user.fullName}
     </div>
     <h2 style="font-size:clamp(1.3rem,2.2vw,1.65rem);margin-top:2px;">Tickets, Gate OTP &amp; Campus Ops</h2>
     <small>{hostelSummary.activeOutpasses} active outpass(es) · {hostelSummary.occupiedBeds}/{hostelSummary.totalBeds} hostel beds occupied.</small>

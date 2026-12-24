@@ -116,7 +116,7 @@
       </div>
 
       {#if pagedParents.length}
-      <div class="table-wrap">
+      <div class="table-wrap table-desktop">
         <table>
           <thead><tr><th>Parent / Guardian</th><th>Contact</th><th>Linked Children</th>{#if isPrincipal}<th>Actions</th>{/if}</tr></thead>
           <tbody>
@@ -156,6 +156,49 @@
             {/each}
           </tbody>
         </table>
+      </div>
+      <div class="record-cards" aria-label="Parent cards">
+        {#each pagedParents as p}
+          {@const ids = getChildIds(p)}
+          <article class="record-card">
+            <div class="record-card-head">
+              <div style="display: flex; align-items: center; gap: 10px; min-width: 0;">
+                <Avatar name={p.fullName || p.username} />
+                <div style="min-width: 0;">
+                  <strong class="record-card-title">{p.fullName}</strong>
+                  <small class="record-card-sub">{p.username}</small>
+                </div>
+              </div>
+              <span class={`badge ${ids.length ? 'good' : 'warn'}`}>{ids.length ? `${ids.length} linked` : 'Unlinked'}</span>
+            </div>
+            <div class="record-card-fields">
+              <div>
+                <span class="record-label">Phone</span>
+                <span>{p.guardianPhone || '—'}</span>
+              </div>
+              <div>
+                <span class="record-label">Email</span>
+                <span style="word-break: break-all;">{p.email || '—'}</span>
+              </div>
+            </div>
+            {#if ids.length}
+              <div class="chip-row">
+                {#each ids as cid}
+                  {@const st = studentById.get(cid)}
+                  <a class="badge info" href={appHref(`/student-profile?id=${encodeURIComponent(cid)}`)}>
+                    {st ? `${st.fullName} (${st.grade})` : cid}
+                  </a>
+                {/each}
+              </div>
+            {/if}
+            {#if isPrincipal}
+              <div class="chip-row">
+                <button class="btn btn-sm" type="button" onclick={() => openEdit(p)}>Edit</button>
+                <button class="btn btn-danger btn-sm" type="button" onclick={() => (deleteTarget = p)}>Remove</button>
+              </div>
+            {/if}
+          </article>
+        {/each}
       </div>
       {:else if !loading}
         <EmptyState title="No parents found" hint="Add a parent account or clear the search to see family accounts." />
@@ -215,3 +258,63 @@
     />
   {/snippet}
 </SchoolShell>
+
+<style>
+  .record-cards {
+    display: none;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .record-card {
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--surface);
+    padding: 12px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .record-card-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 10px;
+  }
+  .record-card-title {
+    display: block;
+    color: var(--text-strong);
+    font-size: 0.9rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .record-card-sub {
+    color: var(--muted);
+    font-size: 0.76rem;
+  }
+  .record-card-fields {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    padding-top: 8px;
+    border-top: 1px solid var(--border);
+    font-size: 0.82rem;
+    color: var(--text);
+  }
+  .record-label {
+    display: block;
+    font-size: 0.68rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--muted);
+  }
+  @media (max-width: 767px) {
+    .table-desktop {
+      display: none;
+    }
+    .record-cards {
+      display: flex;
+    }
+  }
+</style>

@@ -22,6 +22,7 @@
     Menu,
     MessageSquare,
     Moon,
+    MoreHorizontal,
     Search,
     Settings,
     ShieldAlert,
@@ -45,7 +46,6 @@
     getSiteSettings,
     getTheme,
     getToken,
-    inferModuleKey,
     initLang,
     langState,
     refreshTenantBranding,
@@ -58,89 +58,137 @@
     type UserProfile
   } from '#lib/school.svelte';
 
-  type VerbId = 'today' | 'people' | 'classes' | 'money' | 'campus';
-
-  interface VerbDef {
-    id: VerbId;
+  interface FlatNavItem {
+    href: string;
     label: string;
     teLabel: string;
-    href: (role: Role) => string;
-    tabs: { label: string; href: string; roles?: Role[] }[];
+    roles?: Role[];
+    adminOnly?: boolean;
+    matchPrefixes?: string[];
   }
 
-  const VERBS: VerbDef[] = [
+  const PRIMARY_NAV: FlatNavItem[] = [
+    { href: '/overview', label: 'Today', teLabel: 'ఈరోజు' },
     {
-      id: 'today',
-      label: 'Today',
-      teLabel: 'ఈరోజు',
-      href: () => '/overview',
-      tabs: [
-        { label: 'Overview', href: '/overview' },
-        { label: 'Morning Check', href: '/principal-ops', roles: ['Principal'] },
-        { label: 'Class Recap & PTM', href: '/parent-portal', roles: ['Teacher', 'Parent'] }
-      ]
-    },
-    {
-      id: 'people',
-      label: 'People',
+      href: '/students',
+      label: 'Students',
       teLabel: 'విద్యార్థులు',
-      href: (r) => (r === 'Parent' || r === 'Student' ? '/student-profile' : r === 'Accountant' ? '/teachers' : '/students'),
-      tabs: [
-        { label: 'Students', href: '/students', roles: ['Principal', 'Teacher', 'Staff'] },
-        { label: 'My Profile', href: '/student-profile', roles: ['Parent', 'Student'] },
-        { label: 'Parents', href: '/parents', roles: ['Principal', 'Teacher', 'Staff'] },
-        { label: 'Teachers', href: '/teachers', roles: ['Principal', 'Teacher', 'Parent', 'Staff'] },
-        { label: 'Admissions', href: '/admissions', roles: ['Principal', 'Teacher', 'Staff'] },
-        { label: 'Logins & Roles', href: '/logins', roles: ['Principal'] }
-      ]
+      roles: ['Principal', 'Teacher', 'Staff'],
+      matchPrefixes: ['/students', '/student-profile']
     },
     {
-      id: 'classes',
-      label: 'Classes',
-      teLabel: 'తరగతులు',
-      href: (r) => (r === 'Accountant' ? '/timetable' : '/attendance'),
-      tabs: [
-        { label: 'Attendance', href: '/attendance', roles: ['Principal', 'Teacher', 'Parent', 'Student', 'Staff'] },
-        { label: 'Marks & Homework', href: '/academics', roles: ['Principal', 'Teacher', 'Parent', 'Student'] },
-        { label: 'Timetable', href: '/timetable', roles: ['Principal', 'Teacher', 'Parent', 'Student', 'Staff'] },
-        { label: 'AI Helper', href: '/ai', roles: ['Principal', 'Teacher', 'Parent', 'Student'] }
-      ]
+      href: '/student-profile',
+      label: 'My Profile',
+      teLabel: 'నా ప్రొఫైల్',
+      roles: ['Parent', 'Student'],
+      matchPrefixes: ['/student-profile']
     },
     {
-      id: 'money',
-      label: 'Money',
+      href: '/academics',
+      label: 'Academics',
+      teLabel: 'విద్యా విషయాలు',
+      roles: ['Principal', 'Teacher', 'Parent', 'Student']
+    },
+    {
+      href: '/attendance',
+      label: 'Attendance',
+      teLabel: 'హాజరు',
+      matchPrefixes: ['/attendance', '/attendance-class']
+    },
+    {
+      href: '/finance',
+      label: 'Finance',
       teLabel: 'ఫీజులు',
-      href: (r) => (r === 'Teacher' || r === 'Staff' ? '/payroll' : '/finance'),
-      tabs: [
-        { label: 'Fees & UPI', href: '/finance', roles: ['Principal', 'Accountant', 'Parent', 'Student'] },
-        { label: 'Payroll', href: '/payroll', roles: ['Principal', 'Accountant', 'Teacher', 'Staff'] },
-        { label: 'Reports', href: '/reports', roles: ['Principal', 'Teacher', 'Accountant', 'Staff'] }
-      ]
+      roles: ['Principal', 'Accountant', 'Parent', 'Student']
     },
     {
-      id: 'campus',
-      label: 'Campus',
-      teLabel: 'క్యాంపస్',
-      href: () => '/hostel',
-      tabs: [
-        { label: 'Hostel & Mess', href: '/hostel' },
-        { label: 'Telangana Ops', href: '/telangana' },
-        { label: 'Bus & Certs', href: '/schoolinfo' },
-        { label: 'Notices', href: '/communication' },
-        { label: 'Principal Setup', href: '/settings' },
-        { label: 'Admin Console', href: '/admin', roles: ['Admin'] }
-      ]
+      href: '/hostel',
+      label: 'Hostel & Bus',
+      teLabel: 'హాస్టల్ & బస్సు'
+    },
+    {
+      href: '/communication',
+      label: 'Notices',
+      teLabel: 'ప్రకటనలు'
+    },
+    {
+      href: '/reports',
+      label: 'Reports',
+      teLabel: 'నివేదికలు',
+      roles: ['Principal', 'Teacher', 'Accountant', 'Staff']
     }
   ];
 
-  function inferVerb(pathname: string): VerbId {
-    const p = pathname.replace(/\/$/, '') || '/overview';
-    if (['/students', '/parents', '/student-profile', '/teachers', '/admissions', '/logins'].some((x) => p.endsWith(x))) return 'people';
-    if (['/attendance', '/attendance-class', '/academics', '/timetable', '/ai'].some((x) => p.endsWith(x))) return 'classes';
-    if (['/finance', '/payroll', '/reports'].some((x) => p.endsWith(x))) return 'money';
-    if (['/hostel', '/telangana', '/schoolinfo', '/communication', '/settings', '/admin'].some((x) => p.endsWith(x))) return 'campus';
-    return 'today';
-  }
+  const SECONDARY_NAV: FlatNavItem[] = [
+    { href: '/timetable', label: 'Timetable', teLabel: 'టైమ్‌టేబుల్' },
+    {
+      href: '/ai',
+      label: 'Marks helper',
+      teLabel: 'AI సహాయకుడు',
+      roles: ['Principal', 'Teacher', 'Parent', 'Student']
+    },
+    {
+      href: '/admissions',
+      label: 'Admissions',
+      teLabel: 'ప్రవేశాలు',
+      roles: ['Principal', 'Teacher', 'Staff']
+    },
+    {
+      href: '/parents',
+      label: 'Parents',
+      teLabel: 'తల్లిదండ్రులు',
+      roles: ['Principal', 'Teacher', 'Staff']
+    },
+    {
+      href: '/teachers',
+      label: 'Teachers',
+      teLabel: 'ఉపాధ్యాయులు',
+      roles: ['Principal', 'Teacher', 'Parent', 'Staff']
+    },
+    {
+      href: '/payroll',
+      label: 'Payroll',
+      teLabel: 'జీతాలు',
+      roles: ['Principal', 'Accountant', 'Teacher', 'Staff']
+    },
+    {
+      href: '/principal-ops',
+      label: 'Morning Check',
+      teLabel: 'ఉదయపు తనిఖీ',
+      roles: ['Principal']
+    },
+    {
+      href: '/parent-portal',
+      label: 'Class Recap',
+      teLabel: 'క్లాస్ రీక్యాప్',
+      roles: ['Teacher', 'Parent']
+    },
+    {
+      href: '/logins',
+      label: 'Logins',
+      teLabel: 'లాగిన్లు',
+      roles: ['Principal']
+    },
+    {
+      href: '/telangana',
+      label: 'Telangana Ops',
+      teLabel: 'తెలంగాణ సేవలు',
+      roles: ['Principal', 'Staff', 'Accountant']
+    },
+    {
+      href: '/schoolinfo',
+      label: 'Bus & Certs',
+      teLabel: 'బస్సు & ధృవీకరణలు'
+    },
+    {
+      href: '/admin',
+      label: 'Admin Console',
+      teLabel: 'అడ్మిన్ కన్సోల్',
+      roles: ['Admin'],
+      adminOnly: true
+    },
+    { href: '/settings', label: 'Settings', teLabel: 'సెట్టింగులు' }
+  ];
 
   let {
     title,
@@ -164,8 +212,6 @@
   let alertRef = $state<any>(null);
 
   const pathname = $derived(page.url.pathname);
-  const activeVerbId = $derived(inferVerb(pathname));
-  const activeVerb = $derived(VERBS.find((v) => v.id === activeVerbId) || VERBS[0]);
   const site = $derived(getSiteSettings(tenantState.value));
 
   function isTabEnabledByPrincipal(href: string): boolean {
@@ -184,21 +230,33 @@
   }
 
   // Admin is a group-level super-role: it sees every Principal tab and bypasses
-  // module switches, plus its own Admin Console.
-  function tabVisible(t: { roles?: Role[]; href: string }): boolean {
+  // module switches, plus its own Admin Console (while avoiding duplicate My Profile row).
+  function tabVisible(t: FlatNavItem): boolean {
     if (!user) return false;
-    if (user.role === 'Admin') return true;
+    if (t.adminOnly) return user.role === 'Admin';
+    if (user.role === 'Admin') {
+      if (t.href === '/student-profile') return false;
+      return true;
+    }
     if (t.roles && !t.roles.includes(user.role)) return false;
     if (user.role !== 'Principal' && !isTabEnabledByPrincipal(t.href)) return false;
     return true;
   }
 
-  const visibleVerbs = $derived(
-    user ? VERBS.filter((v) => v.tabs.some((t) => tabVisible(t))) : []
-  );
+  const visiblePrimary = $derived(user ? PRIMARY_NAV.filter((t) => tabVisible(t)) : []);
+  const visibleSecondary = $derived(user ? SECONDARY_NAV.filter((t) => tabVisible(t)) : []);
 
-  const visibleVerbTabs = $derived(
-    user ? activeVerb.tabs.filter((t) => tabVisible(t)) : []
+  const mobileStudentsHref = $derived(
+    user?.role === 'Parent' || user?.role === 'Student' ? '/student-profile' : user?.role === 'Accountant' ? '/teachers' : '/students'
+  );
+  const mobileStudentsLabel = $derived(
+    user?.role === 'Parent' || user?.role === 'Student' ? tr('Profile', 'ప్రొఫైల్') : user?.role === 'Accountant' ? tr('Teachers', 'ఉపాధ్యాయులు') : tr('Students', 'విద్యార్థులు')
+  );
+  const mobileFinanceHref = $derived(
+    user && user.role !== 'Admin' && (user.role === 'Teacher' || user.role === 'Staff') ? '/payroll' : '/finance'
+  );
+  const mobileFinanceLabel = $derived(
+    user && user.role !== 'Admin' && (user.role === 'Teacher' || user.role === 'Staff') ? tr('Payroll', 'జీతాలు') : tr('Finance', 'ఫీజులు')
   );
 
   function resolveHref(href: string) {
@@ -208,9 +266,21 @@
     return appHref(href);
   }
 
-  function isVerbTabActive(href: string): boolean {
-    const clean = appHref(href);
-    return pathname === clean || pathname === `${clean}/`;
+  function isNavActive(item: FlatNavItem): boolean {
+    const cleanPath = pathname.replace(/\/$/, '') || '/';
+    const targets = item.matchPrefixes && item.matchPrefixes.length ? item.matchPrefixes : [item.href];
+    return targets.some((t) => {
+      const cleanTarget = appHref(t).replace(/\/$/, '');
+      return cleanPath === cleanTarget || cleanPath.startsWith(`${cleanTarget}/`);
+    });
+  }
+
+  function isDockActive(href: string, extra: string[] = []): boolean {
+    const cleanPath = pathname.replace(/\/$/, '') || '/';
+    return [href, ...extra].some((t) => {
+      const cleanTarget = appHref(t).replace(/\/$/, '');
+      return cleanPath === cleanTarget || cleanPath.startsWith(`${cleanTarget}/`);
+    });
   }
 
   $effect(() => {
@@ -279,6 +349,7 @@
       cmdOpen = true;
     } else if (e.key === 'Escape') {
       cmdOpen = false;
+      mobileMenu = false;
     }
   }
 </script>
@@ -289,38 +360,29 @@
 
 <svelte:window onkeydown={handleWindowKeydown} />
 
-{#snippet verbIcon(id: VerbId)}
-  {#if id === 'today'}<CalendarCheck2 size={16} />
-  {:else if id === 'people'}<Users size={16} />
-  {:else if id === 'classes'}<BookOpen size={16} />
-  {:else if id === 'money'}<IndianRupee size={16} />
-  {:else}<Building2 size={16} />
-  {/if}
-{/snippet}
-
 {#snippet navIcon(href: string)}
   {#if href === '/overview'}<LayoutDashboard size={16} />
-  {:else if href === '/principal-ops'}<ShieldCheck size={16} />
-  {:else if href === '/parent-portal'}<ClipboardCheck size={16} />
+  {:else if href === '/principal-ops'}<ShieldCheck size={15} />
+  {:else if href === '/parent-portal'}<ClipboardCheck size={15} />
   {:else if href === '/students'}<Users size={16} />
   {:else if href === '/student-profile'}<User size={16} />
-  {:else if href === '/parents'}<Users size={16} />
-  {:else if href === '/teachers'}<GraduationCap size={16} />
-  {:else if href === '/admissions'}<UserPlus size={16} />
-  {:else if href === '/logins'}<KeyRound size={16} />
+  {:else if href === '/parents'}<Users size={15} />
+  {:else if href === '/teachers'}<GraduationCap size={15} />
+  {:else if href === '/admissions'}<UserPlus size={15} />
+  {:else if href === '/logins'}<KeyRound size={15} />
   {:else if href === '/attendance'}<CalendarCheck2 size={16} />
   {:else if href === '/academics'}<BookOpen size={16} />
-  {:else if href === '/timetable'}<Calendar size={16} />
-  {:else if href === '/ai'}<Sparkles size={16} />
+  {:else if href === '/timetable'}<Calendar size={15} />
+  {:else if href === '/ai'}<Sparkles size={15} />
   {:else if href === '/finance'}<Wallet size={16} />
-  {:else if href === '/payroll'}<IndianRupee size={16} />
+  {:else if href === '/payroll'}<IndianRupee size={15} />
   {:else if href === '/reports'}<BarChart3 size={16} />
   {:else if href === '/hostel'}<Building2 size={16} />
-  {:else if href === '/telangana'}<MapPin size={16} />
-  {:else if href === '/schoolinfo'}<Bus size={16} />
+  {:else if href === '/telangana'}<MapPin size={15} />
+  {:else if href === '/schoolinfo'}<Bus size={15} />
   {:else if href === '/communication'}<MessageSquare size={16} />
-  {:else if href === '/settings'}<Settings size={16} />
-  {:else if href === '/admin'}<ShieldAlert size={16} />
+  {:else if href === '/settings'}<Settings size={15} />
+  {:else if href === '/admin'}<ShieldAlert size={15} />
   {:else}<LayoutDashboard size={16} />
   {/if}
 {/snippet}
@@ -345,25 +407,36 @@
       </a>
 
       <nav class="sidebar-nav">
-        {#each visibleVerbs as verb}
-          {@const items = verb.tabs.filter(tabVisible)}
-          {#if items.length > 0}
-            <div class="nav-group">
-              <div class="nav-group-title">{tr(verb.label, verb.teLabel)}</div>
-              {#each items as t}
-                <a
-                  class="nav-item"
-                  class:active={isVerbTabActive(t.href)}
-                  href={resolveHref(t.href)}
-                  onclick={() => (mobileMenu = false)}
-                >
-                  {@render navIcon(t.href)}
-                  <span>{t.label}</span>
-                </a>
-              {/each}
-            </div>
-          {/if}
-        {/each}
+        <div class="nav-group">
+          {#each visiblePrimary as item}
+            <a
+              class="nav-item"
+              class:active={isNavActive(item)}
+              href={resolveHref(item.href)}
+              onclick={() => (mobileMenu = false)}
+            >
+              {@render navIcon(item.href)}
+              <span>{tr(item.label, item.teLabel)}</span>
+            </a>
+          {/each}
+        </div>
+
+        {#if visibleSecondary.length > 0}
+          <div class="nav-group nav-secondary">
+            <div class="nav-group-title">{tr('More tools', 'ఇతర విభాగాలు')}</div>
+            {#each visibleSecondary as item}
+              <a
+                class="nav-item nav-item-sm"
+                class:active={isNavActive(item)}
+                href={resolveHref(item.href)}
+                onclick={() => (mobileMenu = false)}
+              >
+                {@render navIcon(item.href)}
+                <span>{tr(item.label, item.teLabel)}</span>
+              </a>
+            {/each}
+          </div>
+        {/if}
       </nav>
 
       <div class="sidebar-foot">
@@ -439,24 +512,13 @@
       </header>
 
       <main class="content" id="main-content">
-        {#if user.role === 'Principal' || user.role === 'Admin'}
-          <div class="crumb-bar">
-            <div class="crumb-trail">
-              <span>{tr(activeVerb.label, activeVerb.teLabel)}</span>
-              <ChevronRight size={13} />
-              <strong>{title}</strong>
-            </div>
-            {#if visibleVerbTabs.length > 1}
-              <div class="crumb-tabs" aria-label="Section tabs">
-                {#each visibleVerbTabs as t}
-                  <a href={resolveHref(t.href)} class="crumb-tab" class:active={isVerbTabActive(t.href)}>
-                    {t.label}
-                  </a>
-                {/each}
-              </div>
-            {/if}
+        <div class="crumb-bar" aria-label="Breadcrumb">
+          <div class="crumb-trail">
+            <a href={appHref('/overview')}>{tr('Home', 'హోమ్')}</a>
+            <ChevronRight size={13} />
+            <strong>{title}</strong>
           </div>
-        {/if}
+        </div>
 
         {#if emergencyAlert}
           <div class="emergency-banner" role="status">
@@ -474,17 +536,77 @@
     </div>
 
     <nav class="mobile-dock" aria-label="Mobile navigation">
-      {#each visibleVerbs as v}
-        <a
-          href={resolveHref(v.href(user.role))}
-          class:active={v.id === activeVerbId}
-        >
-          {@render verbIcon(v.id)}
-          <span>{tr(v.label, v.teLabel)}</span>
-        </a>
-      {/each}
+      <a href={appHref('/overview')} class:active={isDockActive('/overview')}>
+        <LayoutDashboard size={17} />
+        <span>{tr('Today', 'ఈరోజు')}</span>
+      </a>
+      <a
+        href={resolveHref(mobileStudentsHref)}
+        class:active={isDockActive(mobileStudentsHref, mobileStudentsHref === '/students' ? ['/student-profile'] : [])}
+      >
+        <Users size={17} />
+        <span>{mobileStudentsLabel}</span>
+      </a>
+      <a href={appHref(mobileFinanceHref)} class:active={isDockActive(mobileFinanceHref)}>
+        <Wallet size={17} />
+        <span>{mobileFinanceLabel}</span>
+      </a>
+      <a href={appHref('/communication')} class:active={isDockActive('/communication')}>
+        <MessageSquare size={17} />
+        <span>{tr('Notices', 'ప్రకటనలు')}</span>
+      </a>
+      <button
+        type="button"
+        class="dock-more-btn"
+        class:active={mobileMenu}
+        onclick={() => (mobileMenu = true)}
+        aria-label="Open full navigation"
+        aria-expanded={mobileMenu}
+      >
+        <MoreHorizontal size={17} />
+        <span>{tr('More', 'మరిన్ని')}</span>
+      </button>
     </nav>
 
     <CommandBar {user} bind:open={cmdOpen} />
   </div>
 {/if}
+
+<style>
+  .nav-secondary {
+    padding-top: 12px;
+    border-top: 1px solid var(--border);
+  }
+  .nav-item-sm {
+    padding: 7px 12px;
+    font-size: 0.8rem;
+    color: var(--muted);
+  }
+  .nav-item-sm:hover {
+    color: var(--text-strong);
+  }
+  .nav-item-sm.active {
+    color: var(--primary-soft-text);
+  }
+  .dock-more-btn {
+    appearance: none;
+    border: none;
+    background: transparent;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+    padding: 6px 4px;
+    font-family: var(--font-sans);
+    font-size: 0.66rem;
+    font-weight: 600;
+    color: var(--muted);
+    min-width: 54px;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+  }
+  .dock-more-btn.active {
+    color: var(--primary);
+    background: var(--primary-soft);
+  }
+</style>

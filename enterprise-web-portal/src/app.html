@@ -3,17 +3,17 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="color-scheme" content="dark light" />
-    <meta name="theme-color" content="#0B0E14" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#F3F4F8" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="Jananvarta" />
-    <title>Jananvarta · Campus Intelligence &amp; School Ledger</title>
+    <title>Jananvarta · Campus Intelligence &amp; School Operating System</title>
     <link rel="icon" type="image/svg+xml" href="%sveltekit.assets%/school-icon.svg" />
     <link rel="apple-touch-icon" href="%sveltekit.assets%/icon-192.png" />
     <link rel="manifest" href="%sveltekit.assets%/manifest.json" />
-    <link rel="preload" href="%sveltekit.assets%/fonts/space-grotesk-latin-var.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="preload" href="%sveltekit.assets%/fonts/dm-sans-latin-var.woff2" as="font/woff2" crossorigin />
+    <link rel="preload" href="%sveltekit.assets%/fonts/sora-latin-var.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="%sveltekit.assets%/fonts/inter-latin-var.woff2" as="font/woff2" crossorigin />
     %sveltekit.head%
   </head>
   <body>
@@ -22,7 +22,7 @@
         if (window.location.hostname.endsWith('.ts.net')) {
           document.documentElement.style.setProperty('--banner-offset', '28px');
         }
-        if (localStorage.getItem('jananvarta_theme') !== 'light') {
+        if (localStorage.getItem('jananvarta_theme') === 'dark') {
           document.body.classList.add('theme-dark');
         }
       } catch {}
