@@ -4,6 +4,7 @@
   import Drawer from '#lib/components/Drawer.svelte';
   import EmptyState from '#lib/components/EmptyState.svelte';
   import ErrorState from '#lib/components/ErrorState.svelte';
+  import SeatingMap from '#lib/components/charts/SeatingMap.svelte';
   import { apiFetch, canAccess, getChildIds, showToast, type UserProfile } from '#lib/school.svelte';
 
   let currentUser = $state<UserProfile | null>(null);
@@ -23,6 +24,17 @@
   let cached = $state(false);
   let summary = $state({ rate: 100, total: 0 });
   let leaves = $state<any[]>([]);
+
+  const seatingStudents = $derived.by(() => {
+    const byId = new Map<string, string>();
+    for (const r of records) byId.set(String(r.studentId), String(r.status || '').toLowerCase());
+    return students.map((u) => {
+      const sid = String(u.linkedStudentId || u.username);
+      const raw = byId.get(sid) || 'unmarked';
+      const status = raw === 'present' || raw === 'absent' || raw === 'late' ? raw : raw === 'excused' ? 'late' : 'unmarked';
+      return { id: sid, name: u.fullName, status: status as 'present' | 'absent' | 'late' | 'unmarked' };
+    });
+  });
 
   let drawer = $state<'mark' | 'leave' | 'qr' | null>(null);
   let markForm = $state<Record<string, any>>({ id: '', classId: '', studentId: '', status: 'present', date: new Date().toISOString().split('T')[0] });
@@ -228,6 +240,12 @@
           {/if}
         </div>
       {:else if tab === 'roll'}
+        {#if seatingStudents.length}
+          <div class="chart-card" style="margin-bottom:14px;">
+            <div class="chart-head"><div><h3>Class Seating Map</h3><small>Live attendance at a glance — tap a seat to inspect</small></div></div>
+            <SeatingMap students={seatingStudents} columns={8} />
+          </div>
+        {/if}
         {#if records.length}
         <div class="table-wrap">
           <table>

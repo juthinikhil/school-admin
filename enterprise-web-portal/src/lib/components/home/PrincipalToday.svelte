@@ -109,15 +109,21 @@
   }
 </script>
 
-<section class="day-masthead">
-  <div>
-    <div class="day-kicker">{tenantState.value.schoolName} · Command Dashboard</div>
-    <h2>{tr('Namaste', 'నమస్తే')}, {user.fullName}</h2>
-    <p>{risks.length} item(s) need attention today. Collection stands at {feePct}% of billed fees.</p>
+<section class="gradient-hero" style="display:flex;justify-content:space-between;align-items:center;gap:24px;flex-wrap:wrap;margin-bottom:16px;">
+  <div style="min-width:0;">
+    <small style="text-transform:uppercase;letter-spacing:0.1em;font-weight:600;">{tenantState.value.schoolName} · Command Dashboard</small>
+    <h2 style="margin:6px 0 4px;font-size:1.7rem;">{tr('Namaste', 'నమస్తే')}, {user.fullName}</h2>
+    <p style="margin:0;color:rgba(255,255,255,0.85);font-size:0.9rem;">{risks.length} item(s) need attention today.</p>
   </div>
-  <div class="day-actions">
-    <a class="btn btn-primary" href={appHref('/principal-ops')}>Morning Check <ArrowRight size={14} /></a>
-    <a class="btn" href={appHref('/settings?tab=setup')}><Settings size={14} /> School Setup</a>
+  <div style="display:flex;align-items:center;gap:24px;flex-wrap:wrap;">
+    <div style="text-align:right;">
+      <div style="font-family:var(--font-display);font-size:2rem;font-weight:700;line-height:1;">{feePct}%</div>
+      <small style="color:rgba(255,255,255,0.8);">fees collected</small>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:8px;">
+      <a class="btn" style="background:#fff;color:var(--primary);border-color:#fff;" href={appHref('/principal-ops')}>Morning Check <ArrowRight size={14} /></a>
+      <a class="btn" style="background:rgba(255,255,255,0.14);color:#fff;border-color:rgba(255,255,255,0.3);" href={appHref('/settings?tab=setup')}><Settings size={14} /> School Setup</a>
+    </div>
   </div>
 </section>
 
@@ -204,8 +210,8 @@
     </div>
   </div>
 
-  <div class="day-split">
-    <div class="day-col">
+  <div class="dash-grid" style="align-items:start;">
+    <div class="dash-8" style="display:flex;flex-direction:column;gap:16px;min-width:0;">
       <section class="card">
         <div class="card-header">
           <div style="display:flex;align-items:center;gap:9px;">
@@ -232,7 +238,7 @@
       </section>
     </div>
 
-    <div class="day-col">
+    <div class="dash-4" style="display:flex;flex-direction:column;gap:16px;min-width:0;">
       <section class="card">
         <div class="card-header">
           <div style="display:flex;align-items:center;gap:9px;"><Bell size={16} style="color:var(--accent);" /><div><h3>Broadcast Alert</h3><small>Rain holiday, bus delay, or urgent circular</small></div></div>

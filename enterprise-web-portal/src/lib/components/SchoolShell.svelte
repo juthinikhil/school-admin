@@ -5,16 +5,34 @@
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
   import {
+    BarChart3,
     BookOpen,
     Building2,
+    Bus,
+    Calendar,
     CalendarCheck2,
+    ChevronRight,
+    ClipboardCheck,
+    GraduationCap,
     IndianRupee,
-    Languages,
+    KeyRound,
+    LayoutDashboard,
     LogOut,
+    MapPin,
+    Menu,
+    MessageSquare,
     Moon,
     Search,
+    Settings,
+    ShieldAlert,
+    ShieldCheck,
+    Sparkles,
     Sun,
-    Users
+    User,
+    UserPlus,
+    Users,
+    Wallet,
+    X
   } from '@lucide/svelte';
   import CommandBar from './shell/CommandBar.svelte';
   import AlertStream from './shell/AlertStream.svelte';
@@ -141,6 +159,7 @@
   let user = $state<UserProfile | null>(null);
   let theme = $state<'light' | 'dark'>('light');
   let cmdOpen = $state(false);
+  let mobileMenu = $state(false);
   let emergencyAlert = $state<{ id?: number; title: string; sub: string; href: string } | null>(null);
   let alertRef = $state<any>(null);
 
@@ -279,103 +298,186 @@
   {/if}
 {/snippet}
 
+{#snippet navIcon(href: string)}
+  {#if href === '/overview'}<LayoutDashboard size={16} />
+  {:else if href === '/principal-ops'}<ShieldCheck size={16} />
+  {:else if href === '/parent-portal'}<ClipboardCheck size={16} />
+  {:else if href === '/students'}<Users size={16} />
+  {:else if href === '/student-profile'}<User size={16} />
+  {:else if href === '/parents'}<Users size={16} />
+  {:else if href === '/teachers'}<GraduationCap size={16} />
+  {:else if href === '/admissions'}<UserPlus size={16} />
+  {:else if href === '/logins'}<KeyRound size={16} />
+  {:else if href === '/attendance'}<CalendarCheck2 size={16} />
+  {:else if href === '/academics'}<BookOpen size={16} />
+  {:else if href === '/timetable'}<Calendar size={16} />
+  {:else if href === '/ai'}<Sparkles size={16} />
+  {:else if href === '/finance'}<Wallet size={16} />
+  {:else if href === '/payroll'}<IndianRupee size={16} />
+  {:else if href === '/reports'}<BarChart3 size={16} />
+  {:else if href === '/hostel'}<Building2 size={16} />
+  {:else if href === '/telangana'}<MapPin size={16} />
+  {:else if href === '/schoolinfo'}<Bus size={16} />
+  {:else if href === '/communication'}<MessageSquare size={16} />
+  {:else if href === '/settings'}<Settings size={16} />
+  {:else if href === '/admin'}<ShieldAlert size={16} />
+  {:else}<LayoutDashboard size={16} />
+  {/if}
+{/snippet}
+
 {#if !user}
-  <div class="stu-canvas" style="max-width:720px;margin:72px auto;padding:0 16px;">
-    <div class="stu-tile" style="padding:28px;">
+  <div class="content" style="max-width:720px;margin:72px auto;">
+    <div class="card">
       <div class="skeleton" style="width:32%;height:18px;margin-bottom:12px;"></div>
       <div class="skeleton" style="width:72%;height:14px;margin-bottom:8px;"></div>
       <div class="skeleton" style="width:54%;height:14px;"></div>
     </div>
   </div>
 {:else}
-  <div class="stu-shell">
-    <!-- FLOATING CAPSULE TOP DOCK (Modern, non-sidebar layout!) -->
-    <header class="stu-dock-bar">
-      <a href={appHref('/overview')} class="stu-brand-pill">
+  <div class="app-shell">
+    <aside class="sidebar" class:open={mobileMenu} aria-label="Main navigation">
+      <a href={appHref('/overview')} class="sidebar-brand" onclick={() => (mobileMenu = false)}>
         <img src={appHref('/school-icon.svg')} alt="Jananvarta" />
-        <div class="stu-brand-copy">
+        <div>
           <strong>{tenantState.value.schoolName || 'Jananvarta'}</strong>
-          <span>{user.role}</span>
+          <small>{tenantState.value.city ? `${tenantState.value.city} · ${tenantState.value.academicYear}` : user.role}</small>
         </div>
       </a>
 
-      <!-- Desktop Floating Center Navigation Pill -->
-      <nav class="stu-center-dock" aria-label="Main navigation">
-        {#each visibleVerbs as v}
-          <a
-            href={resolveHref(v.href(user.role))}
-            class={`stu-dock-item ${v.id === activeVerbId ? 'active' : ''}`}
-          >
-            {@render verbIcon(v.id)}
-            <span>{tr(v.label, v.teLabel)}</span>
-          </a>
+      <nav class="sidebar-nav">
+        {#each visibleVerbs as verb}
+          {@const items = verb.tabs.filter(tabVisible)}
+          {#if items.length > 0}
+            <div class="nav-group">
+              <div class="nav-group-title">{tr(verb.label, verb.teLabel)}</div>
+              {#each items as t}
+                <a
+                  class="nav-item"
+                  class:active={isVerbTabActive(t.href)}
+                  href={resolveHref(t.href)}
+                  onclick={() => (mobileMenu = false)}
+                >
+                  {@render navIcon(t.href)}
+                  <span>{t.label}</span>
+                </a>
+              {/each}
+            </div>
+          {/if}
         {/each}
       </nav>
 
-      <!-- Right Action Capsule (Sign Out ALWAYS reachable on desktop & mobile!) -->
-      <div class="stu-right-pill">
-        <button type="button" class="stu-circle-btn" onclick={() => (cmdOpen = true)} aria-label="Search" title="Search (⌘K)">
-          <Search size={15} />
-        </button>
-        <AlertStream bind:this={alertRef} onEmergency={(a) => (emergencyAlert = a)} />
-        {#if site.enableMultilingual}
-          <button type="button" class="stu-circle-btn stu-lang-btn" onclick={toggleLang} aria-label="Switch language">
-            {langState.value === 'te' ? 'తె' : 'EN'}
-          </button>
-        {/if}
-        <button type="button" class="stu-circle-btn" onclick={toggleTheme} aria-label="Toggle theme">
-          {#if theme === 'dark'}<Sun size={15} />{:else}<Moon size={15} />{/if}
-        </button>
-        <button type="button" class="stu-logout-pill" onclick={handleLogout} aria-label="Sign Out" title="Sign Out">
-          <LogOut size={15} />
-          <span class="stu-logout-label">{tr('Out', 'లాగ్ అవుట్')}</span>
+      <div class="sidebar-foot">
+        <div class="sidebar-user">
+          <div class="sidebar-avatar">
+            {user.fullName.split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]?.toUpperCase() || '').join('') || 'JV'}
+          </div>
+          <div class="sidebar-user-meta">
+            <strong>{user.fullName}</strong>
+            <span class="badge info">{user.role}</span>
+          </div>
+        </div>
+        <button type="button" class="btn btn-sm" style="width:100%;" onclick={handleLogout}>
+          <LogOut size={14} />
+          <span>{tr('Sign out', 'లాగ్ అవుట్')}</span>
         </button>
       </div>
-    </header>
+    </aside>
 
-    <!-- FULL-WIDTH WORKSPACE CANVAS -->
-    <main class="stu-canvas" id="main-content">
-      {#key pathname}
-        <div in:fly={{ y: 8, duration: 200, easing: cubicOut }}>
-          <div class="stu-page-head">
-            <div>
-              <div class="stu-eyebrow">{tr(activeVerb.label, activeVerb.teLabel)} · {user.fullName}</div>
-              <h1>{title}</h1>
-              <p>{eyebrow}</p>
+    {#if mobileMenu}
+      <div class="sidebar-backdrop" role="presentation" onclick={() => (mobileMenu = false)}></div>
+    {/if}
+
+    <div class="main-col">
+      <header class="topbar">
+        <button
+          type="button"
+          class="icon-btn mobile-menu-btn"
+          onclick={() => (mobileMenu = !mobileMenu)}
+          aria-label={mobileMenu ? 'Close menu' : 'Open menu'}
+          aria-expanded={mobileMenu}
+        >
+          {#if mobileMenu}<X size={18} />{:else}<Menu size={18} />{/if}
+        </button>
+
+        <div class="topbar-title">
+          <h1>{title}</h1>
+          {#if eyebrow}<small>{eyebrow}</small>{/if}
+        </div>
+
+        <div class="topbar-actions">
+          <button
+            type="button"
+            class="topbar-search"
+            onclick={() => (cmdOpen = true)}
+            aria-label="Search"
+            title="Search (⌘K)"
+          >
+            <Search size={15} />
+            <span>{tr('Search…', 'వెతకండి…')}</span>
+            <kbd>⌘K</kbd>
+          </button>
+
+          <AlertStream bind:this={alertRef} onEmergency={(a) => (emergencyAlert = a)} />
+
+          {#if site.enableMultilingual}
+            <button type="button" class="icon-btn" onclick={toggleLang} aria-label="Switch language">
+              {langState.value === 'te' ? 'తె' : 'EN'}
+            </button>
+          {/if}
+
+          <button type="button" class="icon-btn" onclick={toggleTheme} aria-label="Toggle theme">
+            {#if theme === 'dark'}<Sun size={15} />{:else}<Moon size={15} />{/if}
+          </button>
+
+          <a href={appHref(user.role === 'Principal' || user.role === 'Admin' ? '/settings' : '/overview')} class="topbar-profile" aria-label={user.fullName}>
+            <span class="topbar-profile-avatar">
+              {user.fullName.split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]?.toUpperCase() || '').join('') || 'JV'}
+            </span>
+            <span class="topbar-profile-name">{user.fullName}</span>
+          </a>
+        </div>
+      </header>
+
+      <main class="content" id="main-content">
+        {#if user.role === 'Principal' || user.role === 'Admin'}
+          <div class="crumb-bar">
+            <div class="crumb-trail">
+              <span>{tr(activeVerb.label, activeVerb.teLabel)}</span>
+              <ChevronRight size={13} />
+              <strong>{title}</strong>
             </div>
-            {#if activeVerbId !== 'today'}
-              <a class="stu-pill-ghost" href={appHref('/overview')}>← {tr('Today', 'ఈరోజు')}</a>
+            {#if visibleVerbTabs.length > 1}
+              <div class="crumb-tabs" aria-label="Section tabs">
+                {#each visibleVerbTabs as t}
+                  <a href={resolveHref(t.href)} class="crumb-tab" class:active={isVerbTabActive(t.href)}>
+                    {t.label}
+                  </a>
+                {/each}
+              </div>
             {/if}
           </div>
+        {/if}
 
-          {#if visibleVerbTabs.length > 1}
-            <nav class="stu-seg-tabs" aria-label="Section tabs">
-              {#each visibleVerbTabs as t}
-                <a href={resolveHref(t.href)} class={`stu-seg-tab ${isVerbTabActive(t.href) ? 'active' : ''}`}>
-                  {t.label}
-                </a>
-              {/each}
-            </nav>
-          {/if}
+        {#if emergencyAlert}
+          <div class="emergency-banner" role="status">
+            <div><strong>{emergencyAlert.title}:</strong> {emergencyAlert.sub}</div>
+            <button class="btn btn-sm" type="button" onclick={() => alertRef?.markRead(emergencyAlert)}>Acknowledge</button>
+          </div>
+        {/if}
 
-          {#if emergencyAlert}
-            <div class="emergency-banner" role="status" style="border-radius:18px;margin-bottom:16px;">
-              <div><strong>{emergencyAlert.title}:</strong> {emergencyAlert.sub}</div>
-              <button class="btn btn-sm" type="button" onclick={() => alertRef?.markRead(emergencyAlert)}>Acknowledge</button>
-            </div>
-          {/if}
+        {#key pathname}
+          <div class="tab-stage" in:fly={{ y: 8, duration: 200, easing: cubicOut }}>
+            {@render children(user)}
+          </div>
+        {/key}
+      </main>
+    </div>
 
-          {@render children(user)}
-        </div>
-      {/key}
-    </main>
-
-    <!-- MOBILE FLOATING BOTTOM CAPSULE DOCK -->
-    <nav class="stu-mob-dock" aria-label="Mobile navigation">
+    <nav class="mobile-dock" aria-label="Mobile navigation">
       {#each visibleVerbs as v}
         <a
           href={resolveHref(v.href(user.role))}
-          class={`stu-mob-item ${v.id === activeVerbId ? 'active' : ''}`}
+          class:active={v.id === activeVerbId}
         >
           {@render verbIcon(v.id)}
           <span>{tr(v.label, v.teLabel)}</span>

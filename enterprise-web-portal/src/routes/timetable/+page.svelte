@@ -52,7 +52,7 @@
     {@const canEdit = canAccess(user, 'Principal', 'Teacher')}
 
     {#if !canEdit}
-      <div class="role-scope-banner">
+      <div class="soft-panel" style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;border-left:3px solid var(--primary);font-size:0.82rem;">
         <span><strong>{user.role} Schedule:</strong> Weekly periods and exam dates are view-only.</span>
         <span class="badge info">Read-Only</span>
       </div>

@@ -267,13 +267,27 @@
   {/if}
 {/snippet}
 
-<div class="demo-shell">
-  <header class="demo-topbar">
-    <a href={appHref('/')} class="demo-brand" aria-label={tr('Back to homepage', 'హోమ్ పేజీకి వెళ్ళండి')}>
-      <img src={appHref('/school-icon.svg')} alt="Jananvarta" />
-      <div class="demo-brand-copy">
-        <strong>{tenantState.value.schoolName || 'Jananvarta'}</strong>
-        <small>{tr('Sandbox Walkthrough', 'సాండ్‌బాక్స్ డెమో')}</small>
+<div style="min-height:100vh;background:var(--bg);color:var(--text);display:flex;flex-direction:column;">
+  <header
+    style="position:sticky;top:var(--banner-offset,0px);z-index:40;min-height:var(--topbar-h,56px);padding:10px 24px;background:var(--surface);border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;"
+  >
+    <a
+      href={appHref('/')}
+      aria-label={tr('Back to homepage', 'హోమ్ పేజీకి వెళ్ళండి')}
+      style="display:inline-flex;align-items:center;gap:10px;min-width:0;"
+    >
+      <img
+        src={appHref('/school-icon.svg')}
+        alt="Jananvarta"
+        style="width:30px;height:30px;border-radius:var(--radius-sm);border:1px solid var(--border-strong);flex-shrink:0;"
+      />
+      <div style="display:flex;flex-direction:column;min-width:0;">
+        <strong style="font-family:var(--font-display);font-size:0.94rem;font-weight:700;line-height:1.15;color:var(--text-strong);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:38vw;">
+          {tenantState.value.schoolName || 'Jananvarta'}
+        </strong>
+        <small class="mono" style="font-size:0.62rem;letter-spacing:0.08em;text-transform:uppercase;color:var(--muted);">
+          {tr('Sandbox Walkthrough', 'సాండ్‌బాక్స్ డెమో')}
+        </small>
       </div>
     </a>
 
@@ -287,7 +301,7 @@
         aria-label={tr('Reset checklist', 'చెక్‌లిస్ట్ రీసెట్')}
       >
         <RotateCcw size={13} />
-        <span class="demo-hide-sm">{tr('Reset', 'రీసెట్')}</span>
+        <span>{tr('Reset', 'రీసెట్')}</span>
       </button>
       <button
         type="button"
@@ -300,7 +314,8 @@
       </button>
       <button
         type="button"
-        class="btn btn-sm btn-icon"
+        class="icon-btn"
+        style="width:32px;height:32px;"
         onclick={toggleTheme}
         aria-label={theme === 'dark' ? tr('Switch to light mode', 'లైట్ మోడ్‌కు మార్చండి') : tr('Switch to dark mode', 'డార్క్ మోడ్‌కు మార్చండి')}
       >
@@ -308,22 +323,29 @@
       </button>
       <a href={appHref('/')} class="btn btn-sm">
         <ArrowLeft size={13} />
-        <span class="demo-hide-sm">{tr('Home', 'హోమ్')}</span>
+        <span>{tr('Home', 'హోమ్')}</span>
       </a>
       <a href={appHref('/login')} class="btn btn-soft btn-sm">{tr('Sign In', 'సైన్ ఇన్')}</a>
     </nav>
   </header>
 
-  <main class="demo-main">
-    <section class="day-masthead" aria-labelledby="demo-page-title">
-      <div>
-        <div class="day-kicker">
+  <main style="flex:1;width:100%;max-width:1280px;margin:0 auto;padding:24px 24px 64px;display:flex;flex-direction:column;gap:18px;">
+    <section
+      class="gradient-hero"
+      aria-labelledby="demo-page-title"
+      style="display:flex;justify-content:space-between;align-items:center;gap:18px;flex-wrap:wrap;"
+    >
+      <div style="min-width:0;max-width:720px;">
+        <small class="mono" style="display:block;font-size:0.68rem;letter-spacing:0.1em;text-transform:uppercase;color:rgba(255,255,255,0.84);">
           {tenantState.value.schoolName || tr('SAMPLE DATABASE', 'నమూనా డేటాబేస్')} · {tr('Interactive Walkthrough', 'ఇంటరాక్టివ్ డెమో')}
-        </div>
-        <h1 id="demo-page-title" class="demo-title">
+        </small>
+        <h1
+          id="demo-page-title"
+          style="margin:6px 0 6px;font-family:var(--font-display);font-size:clamp(1.45rem,2.6vw,2rem);font-weight:700;line-height:1.1;color:#fff;"
+        >
           {tr('Interactive 6-Role Sandbox', 'ఇంటరాక్టివ్ 6-పాత్రల సాండ్‌బాక్స్')}
         </h1>
-        <p>
+        <p style="margin:0;font-size:0.88rem;line-height:1.55;color:rgba(255,255,255,0.88);">
           {tr(
             'Explore every campus persona with guided missions and one-click sample sign-in. Choose a role below to spotlight its checklist and launch directly.',
             'ప్రతి పాఠశాల పాత్రను ఒక్క క్లిక్‌తో తెరిచి పరీక్షించండి. క్రింద ఒక పాత్రను ఎంచుకుని దాని పనులను చూడండి.'
@@ -332,19 +354,19 @@
       </div>
       <div class="chip-row">
         {#if loading}
-          <span class="badge warn" role="status">{tr('Loading accounts…', 'ఖాతాలు లోడ్ అవుతున్నాయి…')}</span>
+          <span class="badge" role="status" style="background:rgba(255,255,255,0.16);color:#fff;border-color:rgba(255,255,255,0.3);">{tr('Loading accounts…', 'ఖాతాలు లోడ్ అవుతున్నాయి…')}</span>
         {:else if loadError}
-          <span class="badge bad" role="status">{tr('Fallback mode', 'డిఫాల్ట్ మోడ్')}</span>
+          <span class="badge" role="status" style="background:rgba(255,255,255,0.16);color:#fff;border-color:rgba(255,255,255,0.3);">{tr('Fallback mode', 'డిఫాల్ట్ మోడ్')}</span>
         {:else}
-          <span class="badge good" role="status">{tr('Sample DB ready', 'నమూనా DB సిద్ధం')}</span>
+          <span class="badge" role="status" style="background:rgba(255,255,255,0.16);color:#fff;border-color:rgba(255,255,255,0.3);">{tr('Sample DB ready', 'నమూనా DB సిద్ధం')}</span>
         {/if}
-        <span class="badge info">{ALL_ROLES.length} {tr('roles', 'పాత్రలు')}</span>
+        <span class="badge" style="background:rgba(255,255,255,0.12);color:#fff;border-color:rgba(255,255,255,0.28);">{ALL_ROLES.length} {tr('roles', 'పాత్రలు')}</span>
       </div>
     </section>
 
     {#if loadError && !loading}
-      <div class="card demo-error-bar" role="alert">
-        <div class="demo-error-copy">
+      <div class="card" role="alert" style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px 16px;border-color:var(--danger);">
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:0.84rem;color:var(--text-strong);">
           <span class="badge bad">{tr('Directory unavailable', 'జాబితా లోడ్ కాలేదు')}</span>
           <span>{loadError}</span>
         </div>
@@ -360,7 +382,7 @@
         <div class="stat-label"><ShieldCheck size={13} /> {tr('Roles Ready', 'సిద్ధమైన పాత్రలు')}</div>
         <div class="stat-value">{ALL_ROLES.length}</div>
         <div class="stat-foot">
-          <span class="demo-muted">{tr('Full RBAC coverage', 'పూర్తి పాత్రల కవరేజ్')}</span>
+          <span style="font-size:0.75rem;color:var(--muted);">{tr('Full RBAC coverage', 'పూర్తి పాత్రల కవరేజ్')}</span>
           <span class="delta up">{tr('Live', 'లైవ్')}</span>
         </div>
       </div>
@@ -372,7 +394,7 @@
           <i style:width={`${progressPct}%`}></i>
         </div>
         <div class="stat-foot">
-          <span class="demo-muted">{progressPct}% {tr('walkthrough done', 'పూర్తయింది')}</span>
+          <span style="font-size:0.75rem;color:var(--muted);">{progressPct}% {tr('walkthrough done', 'పూర్తయింది')}</span>
           <span class={`delta ${progressPct === 100 ? 'up' : progressPct > 0 ? 'flat' : 'down'}`}>{progressPct}%</span>
         </div>
       </div>
@@ -381,7 +403,7 @@
         <div class="stat-label"><Users size={13} /> {tr('Demo Accounts', 'డెమో ఖాతాలు')}</div>
         <div class="stat-value">{loading ? '—' : users.length}</div>
         <div class="stat-foot">
-          <span class="demo-muted">{loading ? tr('Fetching…', 'తీసుకుంటోంది…') : tr('1-click auto sign-in', '1-క్లిక్ సైన్ ఇన్')}</span>
+          <span style="font-size:0.75rem;color:var(--muted);">{loading ? tr('Fetching…', 'తీసుకుంటోంది…') : tr('1-click auto sign-in', '1-క్లిక్ సైన్ ఇన్')}</span>
           <span class={`delta ${loadError ? 'down' : users.length ? 'up' : 'flat'}`}>
             {loadError ? tr('Offline', 'ఆఫ్‌లైన్') : users.length ? tr('Ready', 'సిద్ధం') : tr('Default', 'డిఫాల్ట్')}
           </span>
@@ -393,9 +415,9 @@
           {@render roleIcon(activeRole, 13)}
           {tr('Active Focus', 'ఎంచుకున్న పాత్ర')}
         </div>
-        <div class="stat-value demo-stat-sm">{ROLE_META[activeRole].label}</div>
+        <div class="stat-value" style="font-size:1.35rem;word-break:break-word;">{ROLE_META[activeRole].label}</div>
         <div class="stat-foot">
-          <span class="demo-muted mono">{activePersona.num} · @{activePrimaryUser}</span>
+          <span class="mono" style="font-size:0.75rem;color:var(--muted);">{activePersona.num} · @{activePrimaryUser}</span>
           <span class={`delta ${activeDoneCount === activePersona.missions.length ? 'up' : 'flat'}`}>
             {activeDoneCount}/{activePersona.missions.length}
           </span>
@@ -407,7 +429,7 @@
     <section class="insight-card" aria-labelledby="demo-briefing-title">
       <div class="insight-head">
         <span class="insight-ico"><Sparkles size={16} /></span>
-        <h2 id="demo-briefing-title" class="demo-insight-heading">{tr('Walkthrough briefing', 'డెమో మార్గదర్శి')}</h2>
+        <h3 id="demo-briefing-title">{tr('Walkthrough briefing', 'డెమో మార్గదర్శి')}</h3>
         <span class="ai-tag">{tr('Sandbox Guide', 'గైడ్')}</span>
       </div>
       <ul class="insight-list">
@@ -426,21 +448,21 @@
     {#if loading}
       <div class="dash-grid" role="status" aria-live="polite" aria-label={tr('Loading role cards', 'పాత్రల కార్డులు లోడ్ అవుతున్నాయి')}>
         <div class="card dash-8">
-          <div class="skeleton" style="width: 38%; height: 20px; margin-bottom: 12px;"></div>
-          <div class="skeleton" style="width: 72%; height: 14px; margin-bottom: 10px;"></div>
-          <div class="skeleton" style="width: 58%; height: 14px; margin-bottom: 16px;"></div>
-          <div class="skeleton" style="width: 100%; height: 40px;"></div>
+          <div class="skeleton" style="width:38%;height:20px;margin-bottom:12px;"></div>
+          <div class="skeleton" style="width:72%;height:14px;margin-bottom:10px;"></div>
+          <div class="skeleton" style="width:58%;height:14px;margin-bottom:16px;"></div>
+          <div class="skeleton" style="width:100%;height:40px;"></div>
         </div>
         <div class="card dash-4">
-          <div class="skeleton" style="width: 48%; height: 18px; margin-bottom: 12px;"></div>
-          <div class="skeleton" style="width: 85%; height: 34px; margin-bottom: 8px;"></div>
-          <div class="skeleton" style="width: 85%; height: 34px;"></div>
+          <div class="skeleton" style="width:48%;height:18px;margin-bottom:12px;"></div>
+          <div class="skeleton" style="width:85%;height:34px;margin-bottom:8px;"></div>
+          <div class="skeleton" style="width:85%;height:34px;"></div>
         </div>
       </div>
     {:else}
       <!-- Role selector chips -->
       <section aria-label={tr('Select focused role', 'ప్రధాన పాత్రను ఎంచుకోండి')}>
-        <div class="section-title" style="margin-bottom: 10px;">
+        <div class="section-title" style="margin-bottom:10px;">
           <h2>{tr('Focus a persona', 'ఒక పాత్రను ఎంచుకోండి')}</h2>
           <small>{tr('Switch spotlight or jump directly into any role workspace.', 'ఏ పాత్రనైనా ఇక్కడి నుండి మార్చుకోండి.')}</small>
         </div>
@@ -455,7 +477,7 @@
             >
               {@render roleIcon(role, 13)}
               <span>{ROLE_META[role].label}</span>
-              <span class="mono" style="font-size: 0.68rem; opacity: 0.8;">{p.num}</span>
+              <span class="mono" style="font-size:0.68rem;opacity:0.8;">{p.num}</span>
             </button>
           {/each}
         </div>
@@ -463,12 +485,17 @@
 
       <!-- Focused spotlight: ONLY primary action on the page -->
       <section class="dash-grid" aria-labelledby="spotlight-heading">
-        <article class="card dash-8 demo-spotlight">
+        <article class="card dash-8" style="display:flex;flex-direction:column;gap:8px;">
           <div class="card-header">
-            <div class="demo-card-title">
-              <span class="demo-role-ico" aria-hidden="true">{@render roleIcon(activeRole, 18)}</span>
+            <div style="display:flex;align-items:center;gap:10px;min-width:0;">
+              <span
+                aria-hidden="true"
+                style="width:36px;height:36px;border-radius:var(--radius-sm);background:var(--primary-soft);color:var(--primary);border:1px solid var(--border);display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;"
+              >
+                {@render roleIcon(activeRole, 18)}
+              </span>
               <div>
-                <h2 id="spotlight-heading" class="demo-h2-card">{activePersona.headline}</h2>
+                <h3 id="spotlight-heading" style="font-size:1.12rem;">{activePersona.headline}</h3>
                 <small>{ROLE_META[activeRole].tag}</small>
               </div>
             </div>
@@ -480,17 +507,17 @@
             </div>
           </div>
 
-          <p class="demo-desc">{ROLE_META[activeRole].desc}</p>
+          <p style="margin:0 0 4px;font-size:0.88rem;color:var(--text);line-height:1.55;">{ROLE_META[activeRole].desc}</p>
 
-          <div class="demo-progress-row">
-            <span class="demo-muted">{tr('Checklist progress', 'చెక్‌లిస్ట్ పురోగతి')}</span>
-            <span class="mono demo-strong">{activeProgressPct}%</span>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px;">
+            <span style="font-size:0.75rem;color:var(--muted);">{tr('Checklist progress', 'చెక్‌లిస్ట్ పురోగతి')}</span>
+            <span class="mono" style="color:var(--text-strong);font-size:0.8rem;font-weight:600;">{activeProgressPct}%</span>
           </div>
           <div class="meter" aria-label={`${ROLE_META[activeRole].label} progress ${activeProgressPct}%`}>
             <i style:width={`${activeProgressPct}%`}></i>
           </div>
 
-          <div class="list-stack" style="margin-top: 14px;">
+          <div class="list-stack" style="margin-top:14px;">
             {#each activePersona.missions as m, i (`${activeRole}-${i}`)}
               {@const mkey = `${activeRole}-${i}`}
               {@const checked = Boolean(doneMissions[mkey])}
@@ -498,13 +525,21 @@
                 type="button"
                 role="checkbox"
                 aria-checked={checked}
-                class="list-item demo-mission-btn"
+                class="list-item"
+                style="width:100%;text-align:left;cursor:pointer;justify-content:flex-start;flex-wrap:nowrap;"
                 onclick={() => toggleMission(mkey)}
               >
-                <span class={`demo-check ${checked ? 'checked' : ''}`} aria-hidden="true">
+                <span
+                  aria-hidden="true"
+                  style={`width:18px;height:18px;border-radius:5px;border:1px solid ${checked ? 'var(--success)' : 'var(--border-strong)'};background:${checked ? 'var(--success-bg)' : 'var(--surface)'};color:var(--success);display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;`}
+                >
                   {#if checked}<Check size={11} strokeWidth={3} />{/if}
                 </span>
-                <span class={`demo-mission-text ${checked ? 'done' : ''}`}>{m}</span>
+                <span
+                  style={`flex:1;min-width:0;font-size:0.83rem;color:${checked ? 'var(--muted)' : 'var(--text-strong)'};text-decoration:${checked ? 'line-through' : 'none'};`}
+                >
+                  {m}
+                </span>
                 <span class={`badge ${checked ? 'good' : 'info'}`}>
                   {checked ? tr('Done', 'పూర్తి') : tr('Try it', 'ప్రయత్నించండి')}
                 </span>
@@ -512,10 +547,10 @@
             {/each}
           </div>
 
-          <div class="demo-spotlight-foot">
-            <div class="demo-account-meta">
-              <span class="demo-muted">{tr('Default login', 'డిఫాల్ట్ లాగిన్')}</span>
-              <strong class="mono demo-strong">@{activePrimaryUser}</strong>
+          <div style="margin-top:auto;padding-top:14px;border-top:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+            <div style="display:flex;flex-direction:column;gap:2px;">
+              <span style="font-size:0.75rem;color:var(--muted);">{tr('Default login', 'డిఫాల్ట్ లాగిన్')}</span>
+              <strong class="mono" style="color:var(--text-strong);font-size:0.8rem;">@{activePrimaryUser}</strong>
             </div>
             <button
               type="button"
@@ -531,7 +566,7 @@
           </div>
         </article>
 
-        <aside class="card dash-4 demo-accounts-card" aria-labelledby="active-accounts-heading">
+        <aside class="card dash-4" style="display:flex;flex-direction:column;" aria-labelledby="active-accounts-heading">
           <div class="card-header">
             <div>
               <h3 id="active-accounts-heading">{tr('Role accounts', 'పాత్ర ఖాతాలు')}</h3>
@@ -542,8 +577,8 @@
 
           <div class="list-stack">
             <div class="list-item">
-              <div class="demo-acct-copy">
-                <strong>{activePrimary?.fullName || ROLE_META[activeRole].label}</strong>
+              <div style="min-width:0;flex:1;">
+                <strong style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">{activePrimary?.fullName || ROLE_META[activeRole].label}</strong>
                 <small class="mono">@{activePrimaryUser}</small>
               </div>
               <span class="badge good">{tr('Primary', 'ప్రధాన')}</span>
@@ -552,8 +587,8 @@
             {#if activeOthers.length}
               {#each activeOthers as acc (acc.username)}
                 <div class="list-item">
-                  <div class="demo-acct-copy">
-                    <strong>{acc.fullName}</strong>
+                  <div style="min-width:0;flex:1;">
+                    <strong style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">{acc.fullName}</strong>
                     <small class="mono">@{acc.username}</small>
                   </div>
                   <button
@@ -568,7 +603,7 @@
                 </div>
               {/each}
             {:else}
-              <div class="soft-panel demo-muted" style="font-size: 0.8rem;">
+              <div class="soft-panel" style="font-size:0.8rem;color:var(--muted);">
                 {tr(
                   'No additional accounts for this role in the current sample snapshot.',
                   'ఈ పాత్ర కోసం అదనపు నమూనా ఖాతాలు లేవు.'
@@ -581,7 +616,7 @@
 
       <!-- All remaining personas in a balanced 3x2 grid -->
       <section aria-labelledby="other-personas-heading">
-        <div class="section-title" style="margin-bottom: 12px;">
+        <div class="section-title" style="margin-bottom:12px;">
           <h2 id="other-personas-heading">{tr('All other personas', 'ఇతర అన్ని పాత్రలు')}</h2>
           <small>{tr('Track checklists, inspect extra accounts, or launch directly.', 'చెక్‌లిస్ట్‌లు చూడండి లేదా నేరుగా ప్రారంభించండి.')}</small>
         </div>
@@ -594,11 +629,16 @@
             {@const launchUser = primary?.username || p.defaultUser}
             {@const doneCount = roleDoneCount(role)}
             {@const pct = roleProgressPct(role)}
-            <article class="card dash-4 demo-persona-card">
+            <article class="card dash-4" style="display:flex;flex-direction:column;justify-content:space-between;gap:16px;">
               <div>
                 <div class="card-header">
-                  <div class="demo-card-title">
-                    <span class="demo-role-ico demo-role-ico-sm" aria-hidden="true">{@render roleIcon(role, 15)}</span>
+                  <div style="display:flex;align-items:center;gap:10px;min-width:0;">
+                    <span
+                      aria-hidden="true"
+                      style="width:30px;height:30px;border-radius:var(--radius-sm);background:var(--primary-soft);color:var(--primary);border:1px solid var(--border);display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;"
+                    >
+                      {@render roleIcon(role, 15)}
+                    </span>
                     <div>
                       <h3>{p.headline}</h3>
                       <small class="mono">{p.num} · {ROLE_META[role].label}</small>
@@ -607,9 +647,9 @@
                   <span class={`badge ${roleBadgeClass(role)}`}>{doneCount}/{p.missions.length}</span>
                 </div>
 
-                <p class="demo-card-desc">{ROLE_META[role].desc}</p>
+                <p style="margin:0 0 12px;font-size:0.82rem;color:var(--muted);line-height:1.5;">{ROLE_META[role].desc}</p>
 
-                <div class="meter" style="margin-bottom: 12px;" aria-label={`${ROLE_META[role].label} progress ${pct}%`}>
+                <div class="meter" style="margin-bottom:12px;" aria-label={`${ROLE_META[role].label} progress ${pct}%`}>
                   <i style:width={`${pct}%`}></i>
                 </div>
 
@@ -621,23 +661,32 @@
                       type="button"
                       role="checkbox"
                       aria-checked={checked}
-                      class="list-item demo-mission-btn demo-mission-compact"
+                      class="list-item"
+                      style="width:100%;text-align:left;cursor:pointer;justify-content:flex-start;flex-wrap:nowrap;padding:8px 10px;"
                       onclick={() => toggleMission(mkey)}
                     >
-                      <span class={`demo-check ${checked ? 'checked' : ''}`} aria-hidden="true">
+                      <span
+                        aria-hidden="true"
+                        style={`width:18px;height:18px;border-radius:5px;border:1px solid ${checked ? 'var(--success)' : 'var(--border-strong)'};background:${checked ? 'var(--success-bg)' : 'var(--surface)'};color:var(--success);display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;`}
+                      >
                         {#if checked}<Check size={10} strokeWidth={3} />{/if}
                       </span>
-                      <span class={`demo-mission-text ${checked ? 'done' : ''}`}>{m}</span>
+                      <span
+                        style={`flex:1;min-width:0;font-size:0.83rem;color:${checked ? 'var(--muted)' : 'var(--text-strong)'};text-decoration:${checked ? 'line-through' : 'none'};`}
+                      >
+                        {m}
+                      </span>
                     </button>
                   {/each}
                 </div>
               </div>
 
-              <div class="demo-card-actions">
-                <div class="demo-action-row">
+              <div style="display:flex;flex-direction:column;gap:8px;padding-top:12px;border-top:1px solid var(--border);">
+                <div style="display:flex;align-items:center;gap:8px;">
                   <button
                     type="button"
-                    class="btn btn-soft btn-sm demo-flex-1"
+                    class="btn btn-soft btn-sm"
+                    style="flex:1;"
                     disabled={busyUser !== ''}
                     onclick={() => launch(launchUser)}
                   >
@@ -657,7 +706,8 @@
                 {#if others.length}
                   <button
                     type="button"
-                    class="btn btn-sm demo-expand-btn"
+                    class="btn btn-sm"
+                    style="width:100%;justify-content:space-between;"
                     aria-expanded={showMoreFor === role}
                     onclick={() => (showMoreFor = showMoreFor === role ? null : role)}
                   >
@@ -665,11 +715,11 @@
                     {#if showMoreFor === role}<ChevronUp size={13} />{:else}<ChevronDown size={13} />{/if}
                   </button>
                   {#if showMoreFor === role}
-                    <div class="list-stack" style="margin-top: 2px;">
+                    <div class="list-stack" style="margin-top:2px;">
                       {#each others as acc (acc.username)}
-                        <div class="list-item demo-acct-mini">
-                          <div class="demo-acct-copy">
-                            <strong>{acc.fullName}</strong>
+                        <div class="list-item" style="padding:7px 10px;flex-wrap:nowrap;">
+                          <div style="min-width:0;flex:1;">
+                            <strong style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">{acc.fullName}</strong>
                             <small class="mono">@{acc.username}</small>
                           </div>
                           <button
@@ -693,309 +743,3 @@
     {/if}
   </main>
 </div>
-
-<style>
-  .demo-shell {
-    min-height: 100vh;
-    background: var(--bg);
-    color: var(--text);
-    display: flex;
-    flex-direction: column;
-  }
-
-  .demo-topbar {
-    position: sticky;
-    top: var(--banner-offset, 0px);
-    z-index: 40;
-    min-height: var(--topbar-h, 56px);
-    padding: 10px 24px;
-    background: var(--surface);
-    border-bottom: 1px solid var(--border-strong);
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    flex-wrap: wrap;
-  }
-
-  .demo-brand {
-    display: inline-flex;
-    align-items: center;
-    gap: 10px;
-    min-width: 0;
-  }
-  .demo-brand img {
-    width: 30px;
-    height: 30px;
-    border-radius: var(--radius-sm);
-    border: 1px solid var(--border-strong);
-    flex-shrink: 0;
-  }
-  .demo-brand-copy {
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
-  }
-  .demo-brand-copy strong {
-    font-family: var(--font-display);
-    font-size: 0.94rem;
-    font-weight: 700;
-    line-height: 1.15;
-    color: var(--text-strong);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    max-width: 38vw;
-  }
-  .demo-brand-copy small {
-    font-family: var(--font-mono);
-    font-size: 0.62rem;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    color: var(--muted);
-  }
-
-  .demo-main {
-    flex: 1;
-    width: 100%;
-    max-width: 1280px;
-    margin: 0 auto;
-    padding: 24px 24px 64px;
-    display: flex;
-    flex-direction: column;
-    gap: 18px;
-  }
-
-  .demo-title {
-    margin: 4px 0 6px;
-    font-family: var(--font-display);
-    font-size: clamp(1.45rem, 2.6vw, 2rem);
-    font-weight: 700;
-    line-height: 1.1;
-    color: var(--chalk);
-  }
-
-  .demo-error-bar {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    flex-wrap: wrap;
-    padding: 12px 16px;
-    border-color: var(--danger);
-  }
-  .demo-error-copy {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    flex-wrap: wrap;
-    font-size: 0.84rem;
-    color: var(--text-strong);
-  }
-
-  .demo-stat-sm {
-    font-size: 1.35rem;
-    word-break: break-word;
-  }
-
-  .demo-muted {
-    font-size: 0.75rem;
-    color: var(--muted);
-  }
-
-  .demo-strong {
-    color: var(--text-strong);
-    font-size: 0.8rem;
-  }
-
-  .demo-insight-heading {
-    margin: 0;
-    font-family: var(--font-display);
-    font-size: 0.98rem;
-    font-weight: 600;
-    color: var(--text-strong);
-  }
-
-  .demo-card-title {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    min-width: 0;
-  }
-
-  .demo-h2-card {
-    margin: 0;
-    font-family: var(--font-display);
-    font-size: 1.12rem;
-    font-weight: 700;
-    color: var(--text-strong);
-  }
-
-  .demo-role-ico {
-    width: 36px;
-    height: 36px;
-    border-radius: var(--radius-sm);
-    background: var(--primary-soft);
-    color: var(--primary);
-    border: 1px solid var(--border);
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    flex-shrink: 0;
-  }
-  .demo-role-ico-sm {
-    width: 30px;
-    height: 30px;
-  }
-
-  .demo-spotlight {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-  }
-
-  .demo-desc {
-    margin: 0 0 4px;
-    font-size: 0.88rem;
-    color: var(--text);
-    line-height: 1.55;
-  }
-
-  .demo-card-desc {
-    margin: 0 0 12px;
-    font-size: 0.82rem;
-    color: var(--muted);
-    line-height: 1.5;
-  }
-
-  .demo-progress-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    margin-bottom: 4px;
-  }
-
-  .demo-mission-btn {
-    width: 100%;
-    text-align: left;
-    cursor: pointer;
-    justify-content: flex-start;
-    flex-wrap: nowrap;
-    transition: border-color 0.14s ease, background 0.14s ease;
-  }
-  .demo-mission-btn:hover {
-    background: var(--surface-subtle);
-    border-color: var(--border-strong);
-  }
-  .demo-mission-compact {
-    padding: 8px 10px;
-  }
-
-  .demo-check {
-    width: 18px;
-    height: 18px;
-    border-radius: 5px;
-    border: 1px solid var(--border-strong);
-    background: var(--surface);
-    color: var(--success);
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    flex-shrink: 0;
-    transition: background 0.14s ease, border-color 0.14s ease;
-  }
-  .demo-check.checked {
-    background: var(--success-bg);
-    border-color: var(--success);
-  }
-
-  .demo-mission-text {
-    flex: 1;
-    min-width: 0;
-    font-size: 0.83rem;
-    color: var(--text-strong);
-  }
-  .demo-mission-text.done {
-    text-decoration: line-through;
-    color: var(--muted);
-  }
-
-  .demo-spotlight-foot {
-    margin-top: auto;
-    padding-top: 14px;
-    border-top: 1px solid var(--border);
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    flex-wrap: wrap;
-  }
-  .demo-account-meta {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-  }
-
-  .demo-accounts-card {
-    display: flex;
-    flex-direction: column;
-  }
-  .demo-acct-copy {
-    min-width: 0;
-    flex: 1;
-  }
-  .demo-acct-copy strong {
-    display: block;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  .demo-acct-mini {
-    padding: 7px 10px;
-    flex-wrap: nowrap;
-  }
-
-  .demo-persona-card {
-    display: flex;
-    flex-direction: column;
-    justify-content: space-between;
-    gap: 16px;
-  }
-
-  .demo-card-actions {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    padding-top: 12px;
-    border-top: 1px solid var(--border);
-  }
-  .demo-action-row {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
-  .demo-flex-1 {
-    flex: 1;
-  }
-  .demo-expand-btn {
-    width: 100%;
-    justify-content: space-between;
-  }
-
-  @media (max-width: 640px) {
-    .demo-topbar {
-      padding: 10px 14px;
-    }
-    .demo-main {
-      padding: 16px 14px 48px;
-    }
-    .demo-hide-sm {
-      display: none;
-    }
-    .demo-spotlight-foot {
-      flex-direction: column;
-      align-items: stretch;
-    }
-  }
-</style>

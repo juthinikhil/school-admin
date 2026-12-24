@@ -133,7 +133,7 @@
           placeholder="Search student, class, UPI receipt, TC, hostel..."
           aria-label="Command search"
         />
-        <button type="button" class="db-icon-btn" onclick={() => (open = false)} aria-label="Close command bar">
+        <button type="button" class="icon-btn" style="width:32px;height:32px;flex-shrink:0;" onclick={() => (open = false)} aria-label="Close command bar">
           <X size={14} />
         </button>
       </div>

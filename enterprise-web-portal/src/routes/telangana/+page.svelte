@@ -271,7 +271,7 @@
 >
   {#snippet children(user)}
     <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;margin-bottom:14px;">
-      <div class="chip-scroll" style="display:flex;flex-wrap:wrap;gap:6px;">
+      <div class="chip-row">
         {#each [
           { id: 'hallticket', label: 'Hall-Ticket Gate' },
           { id: 'epass', label: 'ePass Pipeline' },
@@ -298,17 +298,15 @@
     </div>
 
     {#if tab === 'hallticket'}
-      <div class="sheet">
-        <div class="sheet-head">
-          <div class="sheet-title">
-            <div>
-              <h3>TG SSC Hall-Ticket Fee &amp; Attendance Gate</h3>
-              <small>Every Principal override writes an immutable audit row (who, when, why) to PostgreSQL</small>
-            </div>
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h3>TG SSC Hall-Ticket Fee &amp; Attendance Gate</h3>
+            <small>Every Principal override writes an immutable audit row (who, when, why) to PostgreSQL</small>
           </div>
           <span class="badge warn">{DISTRICTS[district].label}</span>
         </div>
-        <div class="sheet-body" style="border-bottom:1px solid var(--border);display:flex;flex-wrap:wrap;gap:10px;align-items:center;">
+        <div style="margin-bottom:12px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;">
           <label class="field" style="flex:1;min-width:240px;">
             Mandatory Audit Reason for Principal Override
             <input bind:value={overrideNote} placeholder="e.g. Fee instalment promised by parent" />
@@ -326,7 +324,7 @@
                   <td data-label="Student"><strong>{row.name}</strong><div class="mono" style="font-size:0.72rem;color:var(--muted);">{row.id} · Class {row.cls}</div></td>
                   <td data-label="Fee Due" class="mono">{inr(Number(row.feeDue))}</td>
                   <td data-label="Attendance" class="mono">{row.attendancePct}%</td>
-                  <td data-label="Status"><span class={`badge ${cleared ? 'ok' : 'bad'}`}>{cleared ? (row.override ? 'Override Cleared' : 'Cleared') : 'HOLD'}</span></td>
+                  <td data-label="Status"><span class={`badge ${cleared ? 'good' : 'bad'}`}>{cleared ? (row.override ? 'Override Cleared' : 'Cleared') : 'HOLD'}</span></td>
                   <td data-label="Action">
                     <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
                       {#if (Number(row.feeDue) > 0 || Number(row.attendancePct) < 75) && user.role === 'Principal'}
@@ -348,13 +346,11 @@
       </div>
 
     {:else if tab === 'epass'}
-      <div class="sheet">
-        <div class="sheet-head">
-          <div class="sheet-title">
-            <div>
-              <h3>TS ePass / Fee Reimbursement Pipeline</h3>
-              <small>Persisted in PostgreSQL · SC / ST / BC / Minority claims</small>
-            </div>
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h3>TS ePass / Fee Reimbursement Pipeline</h3>
+            <small>Persisted in PostgreSQL · SC / ST / BC / Minority claims</small>
           </div>
           <span class="badge info">{epassRows.length} Claims</span>
         </div>
@@ -384,13 +380,11 @@
       </div>
 
     {:else if tab === 'apaar'}
-      <div class="sheet">
-        <div class="sheet-head">
-          <div class="sheet-title">
-            <div>
-              <h3>APAAR 12-Digit ID &amp; UDISE+ Readiness</h3>
-              <small>Persisted in PostgreSQL with strict 12-digit validation</small>
-            </div>
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h3>APAAR 12-Digit ID &amp; UDISE+ Readiness</h3>
+            <small>Persisted in PostgreSQL with strict 12-digit validation</small>
           </div>
           <span class="badge info">UDISE {tenantState.value.udiseCode || '36090100101'}</span>
         </div>
@@ -425,17 +419,15 @@
       </div>
 
     {:else if tab === 'ssc_gpa'}
-      <div class="sheet">
-        <div class="sheet-head">
-          <div class="sheet-title">
-            <div>
-              <h3>TG SSC Grading Schema (FA1–FA4 + SA1/SA2 → GPA)</h3>
-              <small>Active school schema saved separately so historical transcripts are never overwritten</small>
-            </div>
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h3>TG SSC Grading Schema (FA1–FA4 + SA1/SA2 → GPA)</h3>
+            <small>Active school schema saved separately so historical transcripts are never overwritten</small>
           </div>
           <span class="badge good mono" style="font-size:0.9rem;">GPA: {gpa} / 10.0</span>
         </div>
-        <div class="sheet-body" style="border-bottom:1px solid var(--border);display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+        <div class="chip-row" style="margin-bottom:12px;">
           <span style="font-size:0.82rem;color:var(--muted);">Tenant Grading Schema:</span>
           <button type="button" class={`chip ${gradingSchema === 'TG_SSC_GPA' ? 'active' : ''}`} onclick={() => { gradingSchema = 'TG_SSC_GPA'; saveDistrict(); }}>TG SSC GPA (A1=10..E)</button>
           <button type="button" class={`chip ${gradingSchema === 'CBSE_PCT' ? 'active' : ''}`} onclick={() => { gradingSchema = 'CBSE_PCT'; saveDistrict(); }}>CBSE Percentage</button>
@@ -464,22 +456,20 @@
       </div>
 
     {:else if tab === 'calendar'}
-      <div class="sheet">
-        <div class="sheet-head">
-          <div class="sheet-title">
-            <div>
-              <h3>District-Editable Telangana Calendar — {DISTRICTS[district].label}</h3>
-              <small>{DISTRICTS[district].note} (Saved to PostgreSQL per tenant)</small>
-            </div>
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h3>District-Editable Telangana Calendar — {DISTRICTS[district].label}</h3>
+            <small>{DISTRICTS[district].note} (Saved to PostgreSQL per tenant)</small>
           </div>
           <span class="badge info">AY 2026–27</span>
         </div>
-        <div class="sheet-body tg-grid-2">
+        <div class="grid-2">
           {#each DISTRICTS[district].holidays as h}
-            <div style="padding:14px;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--surface-subtle);display:flex;justify-content:space-between;gap:10px;align-items:center;">
+            <div class="list-item">
               <div>
                 <strong>{h.name}</strong>
-                <div class="mono" style="font-size:0.75rem;color:var(--muted);margin-top:2px;">{h.date}</div>
+                <small class="mono">{h.date}</small>
               </div>
               <span class={`badge ${h.scope === 'District' ? 'warn' : 'good'}`}>{h.scope}</span>
             </div>
@@ -488,30 +478,28 @@
       </div>
 
     {:else if tab === 'sms_bus'}
-      <div class="tg-grid-2">
-        <div class="sheet">
-          <div class="sheet-head">
-            <div class="sheet-title">
-              <div>
-                <h3>SMS-First Bus Delay Alert (Feature-Phone Safe)</h3>
-                <small>Works without GPS hardware; persisted to PostgreSQL alert log</small>
-              </div>
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h3>SMS-First Bus Delay Alert (Feature-Phone Safe)</h3>
+              <small>Works without GPS hardware; persisted to PostgreSQL alert log</small>
             </div>
           </div>
-          <div class="sheet-body" style="display:flex;flex-direction:column;gap:12px;">
+          <div class="list-stack" style="gap:12px;">
             <label class="field">Route<input bind:value={busRoute} /></label>
             <div style="display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;">
               <label class="field" style="width:140px;">Delay (mins)<input type="number" min="5" max="90" step="5" bind:value={delayMins} class="mono" /></label>
-              <div style="display:flex;gap:6px;">
+              <div class="chip-row">
                 {#each [['te', 'తెలుగు'], ['en', 'English'], ['ur', 'اردو']] as [code, lbl]}
                   <button type="button" class={`chip ${smsLang === code ? 'active' : ''}`} onclick={() => (smsLang = code as 'te' | 'en' | 'ur')}>{lbl}</button>
                 {/each}
               </div>
             </div>
-            <div class="tg-sms-box">{smsPreview}</div>
+            <div class="soft-panel mono" style="font-size:0.78rem;line-height:1.55;white-space:pre-wrap;">{smsPreview}</div>
             <button type="button" class="btn btn-primary btn-sm" style="width:fit-content;" disabled={busy} onclick={sendBusSms}>Queue &amp; Save SMS Log</button>
             {#if busSmsLogs.length > 0}
-              <div style="border-top:1px dashed var(--border);padding-top:10px;display:flex;flex-direction:column;gap:6px;">
+              <div class="list-stack" style="border-top:1px dashed var(--border);padding-top:10px;gap:6px;">
                 {#each busSmsLogs.slice(0, 3) as s}
                   <div style="font-size:0.75rem;color:var(--muted);">
                     <strong class="mono">{s.lang.toUpperCase()} +{s.delayMins}m</strong> · {s.route} (by {s.sentBy})
@@ -522,27 +510,25 @@
           </div>
         </div>
 
-        <div class="sheet">
-          <div class="sheet-head">
-            <div class="sheet-title">
-              <div>
-                <h3>Gurukul Hostel Sunday Visiting-Hours Log</h3>
-                <small>Persisted visitor ID checks in PostgreSQL</small>
-              </div>
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h3>Gurukul Hostel Sunday Visiting-Hours Log</h3>
+              <small>Persisted visitor ID checks in PostgreSQL</small>
             </div>
             <span class="badge good">{visitingLog.length} Logged</span>
           </div>
-          <div class="sheet-body" style="display:flex;flex-direction:column;gap:10px;">
+          <div class="list-stack" style="gap:10px;">
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
               <input class="input-sm" style="flex:1;min-width:140px;" bind:value={newVisitorStudent} placeholder="Student (Room)" />
               <input class="input-sm" style="flex:1;min-width:140px;" bind:value={newVisitorName} placeholder="Visitor name" />
               <button type="button" class="btn btn-primary btn-sm" disabled={busy} onclick={logVisit}>Log Visit</button>
             </div>
             {#each visitingLog as v}
-              <div style="padding:10px 12px;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--surface-subtle);display:flex;justify-content:space-between;gap:8px;align-items:center;">
+              <div class="list-item">
                 <div>
-                  <strong style="font-size:0.86rem;">{v.student}</strong>
-                  <div style="font-size:0.74rem;color:var(--muted);">{v.visitor} · {v.slot} · by {v.loggedBy}</div>
+                  <strong>{v.student}</strong>
+                  <small>{v.visitor} · {v.slot} · by {v.loggedBy}</small>
                 </div>
                 <span class="badge good">ID Verified</span>
               </div>
@@ -552,13 +538,11 @@
       </div>
 
     {:else}
-      <div class="sheet">
-        <div class="sheet-head">
-          <div class="sheet-title">
-            <div>
-              <h3>Immutable Telangana Operations Audit Trail</h3>
-              <small>Append-only PostgreSQL log (who, role, action, reference, reason, timestamp)</small>
-            </div>
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h3>Immutable Telangana Operations Audit Trail</h3>
+            <small>Append-only PostgreSQL log (who, role, action, reference, reason, timestamp)</small>
           </div>
           <span class="badge info">{auditLogs.length} Events</span>
         </div>

@@ -97,7 +97,8 @@
 <div class="notif-wrap" bind:this={wrapEl}>
   <button
     type="button"
-    class="db-icon-btn"
+    class="icon-btn"
+    style="position:relative;"
     onclick={() => (open = !open)}
     aria-label={`Alerts${unreadCount > 0 ? ` (${unreadCount} unread)` : ''}`}
     aria-expanded={open}
@@ -118,25 +119,27 @@
         </div>
         <div class="chip-row">
           <button type="button" class="btn btn-sm" onclick={markAllRead}>Mark read</button>
-          <button type="button" class="db-icon-btn" style="height:28px;" onclick={() => (open = false)} aria-label="Close alerts">
+          <button type="button" class="icon-btn" style="width:28px;height:28px;" onclick={() => (open = false)} aria-label="Close alerts">
             <X size={13} />
           </button>
         </div>
       </div>
       {#if notifs.length}
-        {#each notifs as it}
-          <a
-            class="spotlight-item"
-            href={appHref(it.href)}
-            onclick={() => markRead(it)}
-            style={it.isRead ? '' : 'border-left:3px solid var(--accent);background:var(--surface-subtle);'}
-          >
-            <div>
-              <strong style="display:block;color:var(--text-strong);">{it.title}</strong>
-              <small style="color:var(--muted);">{it.sub}</small>
-            </div>
-          </a>
-        {/each}
+        <div class="list-stack">
+          {#each notifs as it}
+            <a
+              class="list-item"
+              href={appHref(it.href)}
+              onclick={() => markRead(it)}
+              style={it.isRead ? '' : 'border-left:3px solid var(--accent);background:var(--surface-subtle);'}
+            >
+              <div>
+                <strong>{it.title}</strong>
+                <small>{it.sub}</small>
+              </div>
+            </a>
+          {/each}
+        </div>
       {:else}
         <small style="color:var(--muted);padding:12px 0;text-align:center;">All caught up.</small>
       {/if}

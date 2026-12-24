@@ -102,29 +102,35 @@
   <title>{SCHOOL_INFO.brand} · School &amp; Hostel Operating System</title>
 </svelte:head>
 
-<div class="lp-shell">
-  <header class="lp-header">
-    <div class="lp-header-inner">
-      <a href={appHref('/')} class="lp-brand">
-        <img src={appHref('/school-icon.svg')} alt={SCHOOL_INFO.brand} />
-        <div>
-          <strong>{SCHOOL_INFO.brand}</strong>
-          <small>{SCHOOL_INFO.board}</small>
+<div style="min-height:100vh;background:var(--bg);color:var(--text);display:flex;flex-direction:column;">
+  <header
+    style="position:sticky;top:var(--banner-offset,0px);z-index:40;background:color-mix(in srgb,var(--surface) 92%,transparent);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-bottom:1px solid var(--border);"
+  >
+    <div style="max-width:1280px;margin:0 auto;padding:12px 24px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+      <a href={appHref('/')} style="display:inline-flex;align-items:center;gap:10px;min-width:0;">
+        <img
+          src={appHref('/school-icon.svg')}
+          alt={SCHOOL_INFO.brand}
+          style="width:32px;height:32px;border-radius:var(--radius-sm);border:1px solid var(--border-strong);flex-shrink:0;"
+        />
+        <div style="min-width:0;">
+          <strong style="display:block;font-family:var(--font-display);font-size:0.96rem;line-height:1.1;color:var(--text-strong);">{SCHOOL_INFO.brand}</strong>
+          <small style="display:block;font-family:var(--font-mono);font-size:0.62rem;text-transform:uppercase;letter-spacing:0.08em;color:var(--muted);">{SCHOOL_INFO.board}</small>
         </div>
       </a>
 
-      <nav class="lp-nav" aria-label="Primary sections">
-        <a href="#index">01 Index</a>
-        <a href="#roles">02 Roles</a>
-        <a href="#specs">03 Specs</a>
-        <a href={appHref('/demo')}>04 Sandbox</a>
+      <nav class="chip-row" aria-label="Primary sections">
+        <a href="#index" class="tab-btn" style="padding:6px 10px;font-family:var(--font-mono);font-size:0.74rem;">01 Index</a>
+        <a href="#roles" class="tab-btn" style="padding:6px 10px;font-family:var(--font-mono);font-size:0.74rem;">02 Roles</a>
+        <a href="#specs" class="tab-btn" style="padding:6px 10px;font-family:var(--font-mono);font-size:0.74rem;">03 Specs</a>
+        <a href={appHref('/demo')} class="tab-btn" style="padding:6px 10px;font-family:var(--font-mono);font-size:0.74rem;">04 Sandbox</a>
       </nav>
 
       <div class="chip-row">
         <button type="button" class="btn btn-sm" onclick={toggleLang} aria-label="Toggle language">
           <Languages size={14} /> {langState.value === 'te' ? 'తె' : 'EN'}
         </button>
-        <button type="button" class="btn btn-sm btn-icon" onclick={toggleTheme} aria-label="Toggle theme">
+        <button type="button" class="icon-btn" style="width:32px;height:32px;" onclick={toggleTheme} aria-label="Toggle theme">
           {#if theme === 'dark'}<Sun size={14} />{:else}<Moon size={14} />{/if}
         </button>
         <a href={appHref('/login')} class="btn btn-soft btn-sm">
@@ -134,33 +140,57 @@
     </div>
   </header>
 
-  <main class="lp-main">
-    <section class="insight-card lp-hero" aria-labelledby="hero-heading">
-      <div class="insight-head">
-        <span class="insight-ico"><Sparkles size={16} /></span>
-        <span class="mono" style="font-size:0.7rem;letter-spacing:0.08em;text-transform:uppercase;color:var(--muted);">
+  <main style="flex:1;width:100%;max-width:1280px;margin:0 auto;padding:28px 24px 56px;display:flex;flex-direction:column;gap:32px;">
+    <section
+      class="gradient-hero"
+      aria-labelledby="hero-heading"
+      style="padding:36px 32px;display:flex;flex-direction:column;gap:16px;"
+    >
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+        <span
+          style="width:30px;height:30px;border-radius:var(--radius-sm);display:grid;place-items:center;background:rgba(255,255,255,0.16);border:1px solid rgba(255,255,255,0.28);color:#fff;flex-shrink:0;"
+        >
+          <Sparkles size={16} />
+        </span>
+        <span class="mono" style="font-size:0.7rem;letter-spacing:0.08em;text-transform:uppercase;color:rgba(255,255,255,0.88);">
           Telangana School &amp; Hostel OS · AY {SCHOOL_INFO.academicYear}
         </span>
-        <span class="ai-tag">Self-Hosted</span>
+        <span
+          class="mono"
+          style="margin-left:auto;font-size:0.64rem;font-weight:600;letter-spacing:0.1em;text-transform:uppercase;color:#fff;background:rgba(255,255,255,0.14);border:1px solid rgba(255,255,255,0.3);padding:3px 9px;border-radius:999px;"
+        >
+          Self-Hosted
+        </span>
       </div>
 
-      <h1 id="hero-heading" class="lp-hero-title">
+      <h1
+        id="hero-heading"
+        style="margin:0;font-family:var(--font-display);font-size:clamp(1.9rem,4.4vw,3.15rem);font-weight:700;line-height:1.06;letter-spacing:-0.03em;color:#fff;"
+      >
         {tr('Every daily school workflow,', 'మీ పాఠశాల రోజువారీ పనులన్నీ')}<br />
         {tr('indexed in one sharp system.', 'ఒకే స్పష్టమైన సిస్టమ్‌లో.')}
       </h1>
 
-      <p class="lp-hero-lead">
+      <p style="margin:0;max-width:680px;font-size:0.98rem;line-height:1.62;color:rgba(255,255,255,0.88);">
         {tr(
           'Self-hosted operations platform covering attendance, UPI fee receipts, TG SSC GPA & hall-ticket gates, hostel OTP outpasses, bus delay SMS, ePass scholarships, and 19 Principal-controlled module switches.',
           'హాజరు, UPI ఫీజు రసీదులు, TG SSC మార్కులు, హాస్టల్ అవుట్‌పాస్ OTP, బస్సు SMS అలర్ట్స్, ePass స్కాలర్‌షిప్‌లు మరియు ప్రిన్సిపాల్ పూర్తి నియంత్రణతో కూడిన సెల్ఫ్-హోస్టెడ్ సిస్టమ్.'
         )}
       </p>
 
-      <div class="insight-actions" style="margin-top:6px;">
-        <a href={appHref('/demo')} class="btn btn-primary btn-lg">
+      <div class="chip-row" style="gap:10px;margin-top:4px;">
+        <a
+          href={appHref('/demo')}
+          class="btn btn-lg"
+          style="background:#fff;color:var(--primary);border-color:#fff;font-weight:700;"
+        >
           {tr('Explore 6-Role Sandbox', 'డెమో సాండ్‌బాక్స్ తెరవండి')} <ArrowRight size={15} />
         </a>
-        <a href={appHref('/login')} class="btn btn-lg">
+        <a
+          href={appHref('/login')}
+          class="btn btn-lg"
+          style="background:rgba(255,255,255,0.14);color:#fff;border-color:rgba(255,255,255,0.34);"
+        >
           {tr('Sign In', 'లాగిన్')}
         </a>
       </div>
@@ -201,7 +231,7 @@
       </div>
     </section>
 
-    <section id="index" class="lp-section">
+    <section id="index" style="display:flex;flex-direction:column;gap:14px;scroll-margin-top:calc(74px + var(--banner-offset,0px));">
       <div class="section-title">
         <div>
           <span class="mono" style="font-size:0.68rem;color:var(--accent);font-weight:600;letter-spacing:0.1em;text-transform:uppercase;">01 / Modules</span>
@@ -212,10 +242,12 @@
 
       <div class="dash-grid">
         {#each features as f, i}
-          <article class="card dash-4 lp-feature-card">
+          <article class="card dash-4" style="display:flex;flex-direction:column;">
             <div class="card-header" style="margin-bottom:10px;padding-bottom:10px;">
               <div style="display:flex;align-items:center;gap:8px;">
-                <span class="lp-feat-ico">
+                <span
+                  style="width:28px;height:28px;border-radius:var(--radius-sm);display:grid;place-items:center;background:var(--primary-soft);color:var(--primary);flex-shrink:0;"
+                >
                   {#if i === 0}<CheckCircle2 size={15} />
                   {:else if i === 1}<IndianRupee size={15} />
                   {:else if i === 2}<GraduationCap size={15} />
@@ -234,7 +266,7 @@
       </div>
     </section>
 
-    <section id="roles" class="lp-section">
+    <section id="roles" style="display:flex;flex-direction:column;gap:14px;scroll-margin-top:calc(74px + var(--banner-offset,0px));">
       <div class="section-title">
         <div>
           <span class="mono" style="font-size:0.68rem;color:var(--accent);font-weight:600;letter-spacing:0.1em;text-transform:uppercase;">02 / Workspaces</span>
@@ -245,20 +277,25 @@
 
       <div class="dash-grid">
         {#each roles as r}
-          <a href={appHref('/demo')} class="card dash-4 lp-role-card">
+          <a href={appHref('/demo')} class="card dash-4" style="display:flex;flex-direction:column;">
             <div class="card-header" style="margin-bottom:10px;padding-bottom:10px;">
               <span class="mono" style="font-size:0.78rem;font-weight:600;color:var(--accent);">{r.num}</span>
               <span class="badge good">{r.scope}</span>
             </div>
             <h3 style="margin:0 0 6px;font-size:1.06rem;">{r.role}</h3>
             <p style="margin:0;font-size:0.84rem;color:var(--muted);line-height:1.55;flex:1;">{r.desc}</p>
-            <span class="lp-role-link">Launch in Sandbox <ArrowRight size={13} /></span>
+            <span
+              class="mono"
+              style="margin-top:12px;display:inline-flex;align-items:center;gap:5px;font-size:0.72rem;font-weight:600;color:var(--accent);"
+            >
+              Launch in Sandbox <ArrowRight size={13} />
+            </span>
           </a>
         {/each}
       </div>
     </section>
 
-    <section id="specs" class="lp-section">
+    <section id="specs" style="display:flex;flex-direction:column;gap:14px;scroll-margin-top:calc(74px + var(--banner-offset,0px));">
       <div class="section-title">
         <div>
           <span class="mono" style="font-size:0.68rem;color:var(--accent);font-weight:600;letter-spacing:0.1em;text-transform:uppercase;">03 / Ownership</span>
@@ -315,7 +352,10 @@
       </div>
     </section>
 
-    <section class="card lp-cta">
+    <section
+      class="card"
+      style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:18px;padding:24px 26px;"
+    >
       <div>
         <div class="mono" style="font-size:0.68rem;letter-spacing:0.1em;text-transform:uppercase;color:var(--primary);font-weight:600;margin-bottom:4px;">
           04 / Interactive Sandbox
@@ -324,14 +364,14 @@
         <p style="margin:4px 0 0;color:var(--muted);font-size:0.86rem;">Switch across Principal, Teacher, Accountant, Parent, Student, and Gate Desk roles instantly.</p>
       </div>
       <div class="chip-row">
-        <a href={appHref('/demo')} class="btn btn-soft btn-lg">Open 6-Role Sandbox <ArrowRight size={15} /></a>
-        <a href={appHref('/login')} class="btn btn-lg">Sign In</a>
+        <a href={appHref('/demo')} class="btn btn-primary btn-lg">Open 6-Role Sandbox <ArrowRight size={15} /></a>
+        <a href={appHref('/login')} class="btn btn-soft btn-lg">Sign In</a>
       </div>
     </section>
   </main>
 
-  <footer class="lp-footer">
-    <div class="lp-footer-inner">
+  <footer style="border-top:1px solid var(--border);background:var(--surface);">
+    <div style="max-width:1280px;margin:0 auto;padding:18px 24px 28px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;color:var(--muted);">
       <span class="mono" style="font-size:0.74rem;">
         <strong style="color:var(--text-strong);">{SCHOOL_INFO.brand}</strong> · {SCHOOL_INFO.campus} · UDISE {SCHOOL_INFO.udise}
       </span>
@@ -344,202 +384,3 @@
     </div>
   </footer>
 </div>
-
-<style>
-  .lp-shell {
-    min-height: 100vh;
-    background: var(--bg);
-    color: var(--text);
-    display: flex;
-    flex-direction: column;
-  }
-
-  .lp-header {
-    position: sticky;
-    top: var(--banner-offset, 0px);
-    z-index: 40;
-    background: color-mix(in srgb, var(--surface) 92%, transparent);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
-    border-bottom: 1px solid var(--border);
-  }
-
-  .lp-header-inner {
-    max-width: 1280px;
-    margin: 0 auto;
-    padding: 12px 24px;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-  }
-
-  .lp-brand {
-    display: inline-flex;
-    align-items: center;
-    gap: 10px;
-    min-width: 0;
-  }
-  .lp-brand img {
-    width: 32px;
-    height: 32px;
-    border-radius: var(--radius-sm);
-    border: 1px solid var(--border-strong);
-    flex-shrink: 0;
-  }
-  .lp-brand strong {
-    display: block;
-    font-family: var(--font-display);
-    font-size: 0.96rem;
-    line-height: 1.1;
-    color: var(--text-strong);
-  }
-  .lp-brand small {
-    display: block;
-    font-family: var(--font-mono);
-    font-size: 0.62rem;
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
-    color: var(--muted);
-  }
-
-  .lp-nav {
-    display: none;
-    align-items: center;
-    gap: 4px;
-  }
-  .lp-nav a {
-    padding: 6px 11px;
-    border-radius: var(--radius-sm);
-    font-family: var(--font-mono);
-    font-size: 0.74rem;
-    font-weight: 600;
-    color: var(--muted);
-    transition: background 0.14s ease, color 0.14s ease;
-  }
-  .lp-nav a:hover {
-    background: var(--surface-subtle);
-    color: var(--text-strong);
-  }
-  @media (min-width: 900px) {
-    .lp-nav {
-      display: inline-flex;
-    }
-  }
-
-  .lp-main {
-    flex: 1;
-    width: 100%;
-    max-width: 1280px;
-    margin: 0 auto;
-    padding: 28px 24px 56px;
-    display: flex;
-    flex-direction: column;
-    gap: 32px;
-  }
-
-  .lp-hero {
-    padding: 32px 28px;
-    gap: 14px;
-  }
-  .lp-hero-title {
-    margin: 0;
-    font-size: clamp(1.9rem, 4.4vw, 3.2rem);
-    font-weight: 700;
-    line-height: 1.06;
-    letter-spacing: -0.03em;
-    color: var(--text-strong);
-  }
-  .lp-hero-lead {
-    margin: 0;
-    max-width: 680px;
-    font-size: 0.98rem;
-    line-height: 1.62;
-    color: var(--text);
-  }
-
-  .lp-section {
-    display: flex;
-    flex-direction: column;
-    gap: 14px;
-    scroll-margin-top: calc(74px + var(--banner-offset, 0px));
-  }
-
-  .lp-feature-card {
-    display: flex;
-    flex-direction: column;
-  }
-  .lp-feat-ico {
-    width: 28px;
-    height: 28px;
-    border-radius: var(--radius-sm);
-    display: grid;
-    place-items: center;
-    background: var(--primary-soft);
-    color: var(--primary);
-    flex-shrink: 0;
-  }
-
-  .lp-role-card {
-    display: flex;
-    flex-direction: column;
-    transition: border-color 0.16s ease, transform 0.16s ease;
-  }
-  .lp-role-card:hover {
-    border-color: var(--accent);
-    transform: translateY(-2px);
-  }
-  .lp-role-link {
-    margin-top: 12px;
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    font-family: var(--font-mono);
-    font-size: 0.72rem;
-    font-weight: 600;
-    color: var(--accent);
-  }
-
-  .lp-cta {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    align-items: center;
-    gap: 18px;
-    padding: 24px 26px;
-  }
-
-  .lp-footer {
-    border-top: 1px solid var(--border);
-    background: var(--surface);
-  }
-  .lp-footer-inner {
-    max-width: 1280px;
-    margin: 0 auto;
-    padding: 18px 24px 28px;
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    align-items: center;
-    gap: 12px;
-    color: var(--muted);
-  }
-  .lp-footer-inner a:hover {
-    color: var(--primary);
-  }
-
-  @media (max-width: 640px) {
-    .lp-header-inner,
-    .lp-main,
-    .lp-footer-inner {
-      padding-left: 14px;
-      padding-right: 14px;
-    }
-    .lp-hero {
-      padding: 22px 18px;
-    }
-    .lp-brand small {
-      display: none;
-    }
-  }
-</style>
