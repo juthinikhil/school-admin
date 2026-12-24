@@ -1,7 +1,6 @@
 <script lang="ts">
-  import type { Snippet } from 'svelte';
-  import { fade, fly } from 'svelte/transition';
-  import { cubicOut } from 'svelte/easing';
+  import type { Snippet } from "svelte";
+  import { fade, fly } from "svelte/transition";
 
   let {
     open,
@@ -15,46 +14,139 @@
     children: Snippet;
   } = $props();
 
-  const headingId = `drawer-title-${Math.random().toString(36).slice(2, 8)}`;
+  const headingId = `df-drawer-title-${Math.random().toString(36).slice(2, 8)}`;
 
   $effect(() => {
-    if (typeof document === 'undefined' || !open) return;
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
+    if (!open || typeof document === "undefined") return;
+
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+
+    function handleKeydown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        event.stopPropagation();
+        onClose();
+      }
+    }
+
+    window.addEventListener("keydown", handleKeydown);
     return () => {
-      document.body.style.overflow = prev;
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener("keydown", handleKeydown);
     };
   });
-
-  function handleKeydown(e: KeyboardEvent) {
-    if (open && e.key === 'Escape') onClose();
-  }
 </script>
 
-<svelte:window onkeydown={handleKeydown} />
-
 {#if open}
-  <!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
   <div
-    class="drawer-backdrop"
+    class="df-drawer-backdrop"
     role="presentation"
-    transition:fade={{ duration: 180 }}
+    transition:fade={{ duration: 160 }}
     onclick={(e) => {
       if (e.target === e.currentTarget) onClose();
     }}
   >
     <div
-      class="drawer-panel"
+      class="df-drawer-panel"
       role="dialog"
       aria-modal="true"
       aria-labelledby={headingId}
-      transition:fly={{ x: 280, duration: 240, easing: cubicOut }}
+      transition:fly={{ x: 28, duration: 220 }}
     >
-      <div class="card-header">
-        <h3 id={headingId}>{title}</h3>
-        <button class="btn btn-sm" type="button" onclick={onClose} aria-label="Close">✕</button>
+      <header class="df-drawer-header">
+        <h2 id={headingId} class="df-drawer-title">{title}</h2>
+        <button
+          type="button"
+          class="df-drawer-close"
+          onclick={onClose}
+          aria-label="Close panel"
+        >
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg>
+        </button>
+      </header>
+
+      <div class="df-drawer-body">
+        {@render children()}
       </div>
-      {@render children()}
     </div>
   </div>
 {/if}
+
+<style>
+  .df-drawer-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 70;
+    display: flex;
+    justify-content: flex-end;
+    background-color: var(--bg-scrim);
+  }
+
+  .df-drawer-panel {
+    width: min(28.75rem, 100vw);
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    background-color: var(--bg-paper);
+    border-left: 2px solid var(--rule-ink);
+    box-shadow: var(--shadow-overlay);
+    outline: none;
+  }
+
+  .df-drawer-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.875rem;
+    padding: 1rem 1.25rem;
+    background-color: var(--bg-paper);
+    border-bottom: var(--rule-double);
+    flex-shrink: 0;
+  }
+
+  .df-drawer-title {
+    font-family: var(--font-display);
+    font-optical-sizing: auto;
+    font-variation-settings: "SOFT" 30, "WONK" 0;
+    font-size: 1.2rem;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    color: var(--ink-primary);
+    margin: 0;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .df-drawer-close {
+    width: 2rem;
+    height: 2rem;
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: var(--radius-control);
+    border: 1px solid var(--rule-strong);
+    background-color: var(--bg-paper);
+    color: var(--ink-primary);
+    cursor: pointer;
+    transition:
+      background-color var(--dur-ui) var(--ease-ui),
+      border-color var(--dur-ui) var(--ease-ui);
+  }
+
+  .df-drawer-close:hover {
+    background-color: var(--bg-recessed);
+    border-color: var(--ink-primary);
+  }
+
+  .df-drawer-body {
+    flex: 1 1 auto;
+    overflow-y: auto;
+    padding: 1.25rem;
+  }
+</style>

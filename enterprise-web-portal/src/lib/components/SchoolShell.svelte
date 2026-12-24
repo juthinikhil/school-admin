@@ -11,7 +11,7 @@
     Bus,
     Calendar,
     CalendarCheck2,
-    ChevronRight,
+    ChevronDown,
     ClipboardCheck,
     GraduationCap,
     IndianRupee,
@@ -19,10 +19,10 @@
     LayoutDashboard,
     LogOut,
     MapPin,
-    Menu,
     MessageSquare,
     Moon,
     MoreHorizontal,
+    QrCode,
     Search,
     Settings,
     ShieldAlert,
@@ -37,10 +37,13 @@
   } from '@lucide/svelte';
   import CommandBar from './shell/CommandBar.svelte';
   import AlertStream from './shell/AlertStream.svelte';
+  import LiveTelemetryPill from './os/LiveTelemetryPill.svelte';
+  import QrCheckinDrawer from './os/QrCheckinDrawer.svelte';
   import {
     apiFetch,
     appHref,
     applyTheme,
+    canAccess,
     clearSession,
     getLandingPage,
     getSiteSettings,
@@ -101,16 +104,8 @@
       teLabel: 'ఫీజులు',
       roles: ['Principal', 'Accountant', 'Parent', 'Student']
     },
-    {
-      href: '/hostel',
-      label: 'Hostel & Bus',
-      teLabel: 'హాస్టల్ & బస్సు'
-    },
-    {
-      href: '/communication',
-      label: 'Notices',
-      teLabel: 'ప్రకటనలు'
-    },
+    { href: '/hostel', label: 'Hostel & Bus', teLabel: 'హాస్టల్ & బస్సు' },
+    { href: '/communication', label: 'Notices', teLabel: 'ప్రకటనలు' },
     {
       href: '/reports',
       label: 'Reports',
@@ -143,7 +138,7 @@
       href: '/teachers',
       label: 'Teachers',
       teLabel: 'ఉపాధ్యాయులు',
-      roles: ['Principal', 'Teacher', 'Parent', 'Staff']
+      roles: ['Principal', 'Teacher', 'Parent', 'Staff', 'Accountant']
     },
     {
       href: '/payroll',
@@ -175,11 +170,7 @@
       teLabel: 'తెలంగాణ సేవలు',
       roles: ['Principal', 'Staff', 'Accountant']
     },
-    {
-      href: '/schoolinfo',
-      label: 'Bus & Certs',
-      teLabel: 'బస్సు & ధృవీకరణలు'
-    },
+    { href: '/schoolinfo', label: 'Bus & Certs', teLabel: 'బస్సు & ధృవీకరణలు' },
     {
       href: '/admin',
       label: 'Admin Console',
@@ -205,14 +196,26 @@
   } = $props();
 
   let user = $state<UserProfile | null>(null);
+  let viewportWidth = $state(1440);
   let theme = $state<'light' | 'dark'>('light');
   let cmdOpen = $state(false);
+  let qrOpen = $state(false);
   let mobileMenu = $state(false);
+  let moreOpen = $state(false);
+  let profileOpen = $state(false);
   let emergencyAlert = $state<{ id?: number; title: string; sub: string; href: string } | null>(null);
-  let alertRef = $state<any>(null);
+  let alertRef = $state<{ markRead: (a: { id?: number; title: string; sub: string; href: string } | null) => void } | null>(null);
 
   const pathname = $derived(page.url.pathname);
   const site = $derived(getSiteSettings(tenantState.value));
+
+  $effect(() => {
+    const _p = pathname;
+    moreOpen = false;
+    profileOpen = false;
+    mobileMenu = false;
+  });
+  const canQrCheckin = $derived(canAccess(user, 'Principal', 'Teacher', 'Staff'));
 
   function isTabEnabledByPrincipal(href: string): boolean {
     if (href === '/attendance' && !site.enableAttendance) return false;
@@ -246,17 +249,45 @@
   const visiblePrimary = $derived(user ? PRIMARY_NAV.filter((t) => tabVisible(t)) : []);
   const visibleSecondary = $derived(user ? SECONDARY_NAV.filter((t) => tabVisible(t)) : []);
 
+  // Narrow desktops (1024-1179px) show 4 primary links so the masthead never crowds.
+  const maxTopLinks = $derived(viewportWidth > 0 && viewportWidth < 1180 ? 4 : 5);
+  const topLinks = $derived(visiblePrimary.slice(0, maxTopLinks));
+  const morePrimary = $derived(visiblePrimary.slice(maxTopLinks));
+  const showMore = $derived(morePrimary.length > 0 || visibleSecondary.length > 0);
+  const moreActive = $derived(
+    [...morePrimary, ...visibleSecondary].some((item) => isNavActive(item))
+  );
+
+  const userInitials = $derived(
+    user?.fullName
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((p) => p[0]?.toUpperCase() || '')
+      .join('') || 'JV'
+  );
+
   const mobileStudentsHref = $derived(
-    user?.role === 'Parent' || user?.role === 'Student' ? '/student-profile' : user?.role === 'Accountant' ? '/teachers' : '/students'
+    user?.role === 'Parent' || user?.role === 'Student'
+      ? '/student-profile'
+      : user?.role === 'Accountant'
+        ? '/teachers'
+        : '/students'
   );
   const mobileStudentsLabel = $derived(
-    user?.role === 'Parent' || user?.role === 'Student' ? tr('Profile', 'ప్రొఫైల్') : user?.role === 'Accountant' ? tr('Teachers', 'ఉపాధ్యాయులు') : tr('Students', 'విద్యార్థులు')
+    user?.role === 'Parent' || user?.role === 'Student'
+      ? tr('Profile', 'ప్రొఫైల్')
+      : user?.role === 'Accountant'
+        ? tr('Teachers', 'ఉపాధ్యాయులు')
+        : tr('Students', 'విద్యార్థులు')
   );
   const mobileFinanceHref = $derived(
     user && user.role !== 'Admin' && (user.role === 'Teacher' || user.role === 'Staff') ? '/payroll' : '/finance'
   );
   const mobileFinanceLabel = $derived(
-    user && user.role !== 'Admin' && (user.role === 'Teacher' || user.role === 'Staff') ? tr('Payroll', 'జీతాలు') : tr('Finance', 'ఫీజులు')
+    user && user.role !== 'Admin' && (user.role === 'Teacher' || user.role === 'Staff')
+      ? tr('Payroll', 'జీతాలు')
+      : tr('Finance', 'ఫీజులు')
   );
 
   function resolveHref(href: string) {
@@ -311,9 +342,10 @@
         onUser?.(me.profile);
         refreshTenantBranding();
       })
-      .catch((err: any) => {
-        if (cancelled || err?.name === 'AbortError') return;
-        if (err?.status === 401 || err?.status === 403 || err?.status === 404) {
+      .catch((err: unknown) => {
+        const e = err as { name?: string; status?: number };
+        if (cancelled || e?.name === 'AbortError') return;
+        if (e?.status === 401 || e?.status === 403 || e?.status === 404) {
           clearSession();
           goto(appHref('/login'), { replaceState: true });
         }
@@ -338,6 +370,11 @@
     if (getToken()) {
       await apiFetch('/api/auth/logout', { method: 'POST' }).catch(() => {});
     }
+    qrOpen = false;
+    cmdOpen = false;
+    mobileMenu = false;
+    moreOpen = false;
+    profileOpen = false;
     user = null;
     clearSession();
     goto(appHref('/login'), { replaceState: true });
@@ -349,7 +386,10 @@
       cmdOpen = true;
     } else if (e.key === 'Escape') {
       cmdOpen = false;
+      qrOpen = false;
       mobileMenu = false;
+      moreOpen = false;
+      profileOpen = false;
     }
   }
 </script>
@@ -358,168 +398,254 @@
   <title>{title} · Jananvarta</title>
 </svelte:head>
 
-<svelte:window onkeydown={handleWindowKeydown} />
+<svelte:window onkeydown={handleWindowKeydown} bind:innerWidth={viewportWidth} />
 
 {#snippet navIcon(href: string)}
-  {#if href === '/overview'}<LayoutDashboard size={16} />
-  {:else if href === '/principal-ops'}<ShieldCheck size={15} />
-  {:else if href === '/parent-portal'}<ClipboardCheck size={15} />
-  {:else if href === '/students'}<Users size={16} />
-  {:else if href === '/student-profile'}<User size={16} />
-  {:else if href === '/parents'}<Users size={15} />
-  {:else if href === '/teachers'}<GraduationCap size={15} />
-  {:else if href === '/admissions'}<UserPlus size={15} />
-  {:else if href === '/logins'}<KeyRound size={15} />
-  {:else if href === '/attendance'}<CalendarCheck2 size={16} />
-  {:else if href === '/academics'}<BookOpen size={16} />
-  {:else if href === '/timetable'}<Calendar size={15} />
-  {:else if href === '/ai'}<Sparkles size={15} />
-  {:else if href === '/finance'}<Wallet size={16} />
-  {:else if href === '/payroll'}<IndianRupee size={15} />
-  {:else if href === '/reports'}<BarChart3 size={16} />
-  {:else if href === '/hostel'}<Building2 size={16} />
-  {:else if href === '/telangana'}<MapPin size={15} />
-  {:else if href === '/schoolinfo'}<Bus size={15} />
-  {:else if href === '/communication'}<MessageSquare size={16} />
-  {:else if href === '/settings'}<Settings size={15} />
-  {:else if href === '/admin'}<ShieldAlert size={15} />
-  {:else}<LayoutDashboard size={16} />
+  {#if href === '/overview'}<LayoutDashboard size={17} />
+  {:else if href === '/principal-ops'}<ShieldCheck size={17} />
+  {:else if href === '/parent-portal'}<ClipboardCheck size={17} />
+  {:else if href === '/students'}<Users size={17} />
+  {:else if href === '/student-profile'}<User size={17} />
+  {:else if href === '/parents'}<Users size={17} />
+  {:else if href === '/teachers'}<GraduationCap size={17} />
+  {:else if href === '/admissions'}<UserPlus size={17} />
+  {:else if href === '/logins'}<KeyRound size={17} />
+  {:else if href === '/attendance'}<CalendarCheck2 size={17} />
+  {:else if href === '/academics'}<BookOpen size={17} />
+  {:else if href === '/timetable'}<Calendar size={17} />
+  {:else if href === '/ai'}<Sparkles size={17} />
+  {:else if href === '/finance'}<Wallet size={17} />
+  {:else if href === '/payroll'}<IndianRupee size={17} />
+  {:else if href === '/reports'}<BarChart3 size={17} />
+  {:else if href === '/hostel'}<Building2 size={17} />
+  {:else if href === '/telangana'}<MapPin size={17} />
+  {:else if href === '/schoolinfo'}<Bus size={17} />
+  {:else if href === '/communication'}<MessageSquare size={17} />
+  {:else if href === '/settings'}<Settings size={17} />
+  {:else if href === '/admin'}<ShieldAlert size={17} />
+  {:else}<LayoutDashboard size={17} />
   {/if}
 {/snippet}
 
 {#if !user}
-  <div class="content" style="max-width:720px;margin:72px auto;">
-    <div class="card">
-      <div class="skeleton" style="width:32%;height:18px;margin-bottom:12px;"></div>
-      <div class="skeleton" style="width:72%;height:14px;margin-bottom:8px;"></div>
-      <div class="skeleton" style="width:54%;height:14px;"></div>
+  <div class="shell-loading">
+    <div class="loading-card">
+      <div class="skeleton" style="width:38%;height:18px;margin-bottom:14px;"></div>
+      <div class="skeleton" style="width:76%;height:13px;margin-bottom:9px;"></div>
+      <div class="skeleton" style="width:58%;height:13px;"></div>
     </div>
   </div>
 {:else}
+  <a class="skip-link" href="#main-content">{tr('Skip to content', 'కంటెంట్‌కు వెళ్లండి')}</a>
   <div class="app-shell">
-    <aside class="sidebar" class:open={mobileMenu} aria-label="Main navigation">
-      <a href={appHref('/overview')} class="sidebar-brand" onclick={() => (mobileMenu = false)}>
-        <img src={appHref('/school-icon.svg')} alt="Jananvarta" />
-        <div>
-          <strong>{tenantState.value.schoolName || 'Jananvarta'}</strong>
-          <small>{tenantState.value.city ? `${tenantState.value.city} · ${tenantState.value.academicYear}` : user.role}</small>
-        </div>
-      </a>
+    <header class="topnav">
+      <div class="topnav-inner">
+        <a
+          href={appHref('/overview')}
+          class="topnav-brand"
+          aria-label={tenantState.value.schoolName || 'Jananvarta'}
+        >
+          <img src={appHref('/school-icon.svg')} alt="" class="brand-mark" />
+          <span class="topnav-brand-short">Jananvarta</span>
+          <div class="topnav-brand-text">
+            <strong>{tenantState.value.schoolName || 'Jananvarta'}</strong>
+            <small>{tenantState.value.city || 'Campus'} · AY {tenantState.value.academicYear || '2026-27'}</small>
+          </div>
+        </a>
 
-      <nav class="sidebar-nav">
-        <div class="nav-group">
-          {#each visiblePrimary as item}
+        <nav class="topnav-links" aria-label="Workspace">
+          {#each topLinks as item (item.href)}
             <a
-              class="nav-item"
+              class="topnav-link"
               class:active={isNavActive(item)}
+              aria-current={isNavActive(item) ? 'page' : undefined}
               href={resolveHref(item.href)}
-              onclick={() => (mobileMenu = false)}
             >
-              {@render navIcon(item.href)}
-              <span>{tr(item.label, item.teLabel)}</span>
+              {tr(item.label, item.teLabel)}
             </a>
           {/each}
-        </div>
 
-        {#if visibleSecondary.length > 0}
-          <div class="nav-group nav-secondary">
-            <div class="nav-group-title">{tr('More tools', 'ఇతర విభాగాలు')}</div>
-            {#each visibleSecondary as item}
-              <a
-                class="nav-item nav-item-sm"
-                class:active={isNavActive(item)}
-                href={resolveHref(item.href)}
-                onclick={() => (mobileMenu = false)}
+          {#if showMore}
+            <div class="topnav-more">
+              <button
+                type="button"
+                class="topnav-link topnav-more-btn"
+                class:active={moreActive}
+                aria-expanded={moreOpen}
+                aria-haspopup="menu"
+                onclick={() => {
+                  profileOpen = false;
+                  moreOpen = !moreOpen;
+                }}
               >
-                {@render navIcon(item.href)}
-                <span>{tr(item.label, item.teLabel)}</span>
-              </a>
-            {/each}
-          </div>
-        {/if}
-      </nav>
+                {tr('More', 'మరిన్ని')}
+                <ChevronDown size={14} />
+              </button>
 
-      <div class="sidebar-foot">
-        <div class="sidebar-user">
-          <div class="sidebar-avatar">
-            {user.fullName.split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]?.toUpperCase() || '').join('') || 'JV'}
-          </div>
-          <div class="sidebar-user-meta">
-            <strong>{user.fullName}</strong>
-            <span class="badge info">{user.role}</span>
-          </div>
-        </div>
-        <button type="button" class="btn btn-sm" style="width:100%;" onclick={handleLogout}>
-          <LogOut size={14} />
-          <span>{tr('Sign out', 'లాగ్ అవుట్')}</span>
-        </button>
-      </div>
-    </aside>
+              {#if moreOpen}
+                <div class="nav-panel" role="menu">
+                  {#if morePrimary.length > 0}
+                    <div class="nav-panel-group">
+                      <div class="nav-panel-title">{tr('Workspace', 'పని ప్రదేశం')}</div>
+                      {#each morePrimary as item (item.href)}
+                        <a
+                          class="nav-panel-link"
+                          class:active={isNavActive(item)}
+                          role="menuitem"
+                          href={resolveHref(item.href)}
+                          onclick={() => (moreOpen = false)}
+                        >
+                          {@render navIcon(item.href)}
+                          <span>{tr(item.label, item.teLabel)}</span>
+                        </a>
+                      {/each}
+                    </div>
+                  {/if}
 
-    {#if mobileMenu}
-      <div class="sidebar-backdrop" role="presentation" onclick={() => (mobileMenu = false)}></div>
-    {/if}
+                  {#if visibleSecondary.length > 0}
+                    <div class="nav-panel-group">
+                      <div class="nav-panel-title">{tr('School tools', 'పాఠశాల సాధనాలు')}</div>
+                      {#each visibleSecondary as item (item.href)}
+                        <a
+                          class="nav-panel-link"
+                          class:active={isNavActive(item)}
+                          role="menuitem"
+                          href={resolveHref(item.href)}
+                          onclick={() => (moreOpen = false)}
+                        >
+                          {@render navIcon(item.href)}
+                          <span>{tr(item.label, item.teLabel)}</span>
+                        </a>
+                      {/each}
+                    </div>
+                  {/if}
+                </div>
+              {/if}
+            </div>
+          {/if}
+        </nav>
 
-    <div class="main-col">
-      <header class="topbar">
-        <button
-          type="button"
-          class="icon-btn mobile-menu-btn"
-          onclick={() => (mobileMenu = !mobileMenu)}
-          aria-label={mobileMenu ? 'Close menu' : 'Open menu'}
-          aria-expanded={mobileMenu}
-        >
-          {#if mobileMenu}<X size={18} />{:else}<Menu size={18} />{/if}
-        </button>
-
-        <div class="topbar-title">
-          <h1>{title}</h1>
-          {#if eyebrow}<small>{eyebrow}</small>{/if}
-        </div>
-
-        <div class="topbar-actions">
+        <div class="topnav-actions">
           <button
             type="button"
-            class="topbar-search"
+            class="nav-search"
             onclick={() => (cmdOpen = true)}
             aria-label="Search"
             title="Search (⌘K)"
           >
-            <Search size={15} />
-            <span>{tr('Search…', 'వెతకండి…')}</span>
+            <span class="search-inner">
+              <Search size={15} />
+              <span class="search-label">{tr('Search…', 'వెతకండి…')}</span>
+            </span>
             <kbd>⌘K</kbd>
           </button>
+
+          <LiveTelemetryPill {user} />
+
+          {#if canQrCheckin}
+            <button
+              type="button"
+              class="icon-btn qr-trigger-btn"
+              onclick={() => (qrOpen = true)}
+              aria-label="Quick QR check-in"
+              title="Quick QR Check-In"
+            >
+              <QrCode size={17} />
+            </button>
+          {/if}
 
           <AlertStream bind:this={alertRef} onEmergency={(a) => (emergencyAlert = a)} />
 
           {#if site.enableMultilingual}
-            <button type="button" class="icon-btn" onclick={toggleLang} aria-label="Switch language">
+            <button
+              type="button"
+              class="icon-btn lang-btn"
+              onclick={toggleLang}
+              aria-label="Switch language"
+              title={langState.value === 'te' ? 'Switch to English' : 'తెలుగుకు మార్చండి'}
+            >
               {langState.value === 'te' ? 'తె' : 'EN'}
             </button>
           {/if}
 
-          <button type="button" class="icon-btn" onclick={toggleTheme} aria-label="Toggle theme">
-            {#if theme === 'dark'}<Sun size={15} />{:else}<Moon size={15} />{/if}
+          <button
+            type="button"
+            class="icon-btn"
+            onclick={toggleTheme}
+            aria-label="Toggle theme"
+            title="Toggle theme"
+          >
+            {#if theme === 'dark'}<Sun size={17} />{:else}<Moon size={17} />{/if}
           </button>
 
-          <a href={appHref(user.role === 'Principal' || user.role === 'Admin' ? '/settings' : '/overview')} class="topbar-profile" aria-label={user.fullName}>
-            <span class="topbar-profile-avatar">
-              {user.fullName.split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]?.toUpperCase() || '').join('') || 'JV'}
-            </span>
-            <span class="topbar-profile-name">{user.fullName}</span>
-          </a>
-        </div>
-      </header>
+          <div class="nav-profile">
+            <button
+              type="button"
+              class="profile-btn"
+              aria-haspopup="menu"
+              aria-expanded={profileOpen}
+              aria-label={user.fullName}
+              onclick={() => {
+                moreOpen = false;
+                profileOpen = !profileOpen;
+              }}
+            >
+              <span class="profile-avatar">{userInitials}</span>
+              <span class="profile-name">{user.fullName}</span>
+            </button>
 
-      <main class="content" id="main-content">
-        <div class="crumb-bar" aria-label="Breadcrumb">
-          <div class="crumb-trail">
-            <a href={appHref('/overview')}>{tr('Home', 'హోమ్')}</a>
-            <ChevronRight size={13} />
-            <strong>{title}</strong>
+            {#if profileOpen}
+              <div class="profile-menu" role="menu">
+                <div class="profile-menu-head">
+                  <strong>{user.fullName}</strong>
+                  <span>{user.role}</span>
+                </div>
+                <a
+                  class="profile-menu-link"
+                  role="menuitem"
+                  href={appHref(user.role === 'Principal' || user.role === 'Admin' ? '/settings' : '/overview')}
+                  onclick={() => (profileOpen = false)}
+                >
+                  <Settings size={15} />
+                  <span>
+                    {user.role === 'Principal' || user.role === 'Admin'
+                      ? tr('School settings', 'పాఠశాల సెట్టింగులు')
+                      : tr('My workspace', 'నా పని ప్రదేశం')}
+                  </span>
+                </a>
+                <button type="button" class="profile-menu-btn danger" role="menuitem" onclick={handleLogout}>
+                  <LogOut size={15} />
+                  <span>{tr('Sign out', 'లాగ్ అవుట్')}</span>
+                </button>
+              </div>
+            {/if}
           </div>
         </div>
+      </div>
+    </header>
 
+    {#if moreOpen || profileOpen}
+      <button
+        type="button"
+        class="nav-dismiss"
+        aria-label="Close menu"
+        tabindex="-1"
+        onclick={() => {
+          moreOpen = false;
+          profileOpen = false;
+        }}
+      ></button>
+    {/if}
+
+    <div class="main-col">
+      <div class="page-masthead">
+        <div class="page-masthead-copy">
+          {#if eyebrow}<p class="page-eyebrow">{eyebrow}</p>{/if}
+          <h1 class="page-title">{title}</h1>
+        </div>
+      </div>
+
+      <main class="content" id="main-content">
         {#if emergencyAlert}
           <div class="emergency-banner" role="status">
             <div><strong>{emergencyAlert.title}:</strong> {emergencyAlert.sub}</div>
@@ -528,7 +654,7 @@
         {/if}
 
         {#key pathname}
-          <div class="tab-stage" in:fly={{ y: 8, duration: 200, easing: cubicOut }}>
+          <div class="tab-stage" in:fly={{ y: 6, duration: 180, easing: cubicOut }}>
             {@render children(user)}
           </div>
         {/key}
@@ -537,22 +663,22 @@
 
     <nav class="mobile-dock" aria-label="Mobile navigation">
       <a href={appHref('/overview')} class:active={isDockActive('/overview')}>
-        <LayoutDashboard size={17} />
+        <LayoutDashboard size={19} />
         <span>{tr('Today', 'ఈరోజు')}</span>
       </a>
       <a
         href={resolveHref(mobileStudentsHref)}
         class:active={isDockActive(mobileStudentsHref, mobileStudentsHref === '/students' ? ['/student-profile'] : [])}
       >
-        <Users size={17} />
+        <Users size={19} />
         <span>{mobileStudentsLabel}</span>
       </a>
       <a href={appHref(mobileFinanceHref)} class:active={isDockActive(mobileFinanceHref)}>
-        <Wallet size={17} />
+        <Wallet size={19} />
         <span>{mobileFinanceLabel}</span>
       </a>
       <a href={appHref('/communication')} class:active={isDockActive('/communication')}>
-        <MessageSquare size={17} />
+        <MessageSquare size={19} />
         <span>{tr('Notices', 'ప్రకటనలు')}</span>
       </a>
       <button
@@ -563,50 +689,137 @@
         aria-label="Open full navigation"
         aria-expanded={mobileMenu}
       >
-        <MoreHorizontal size={17} />
+        <MoreHorizontal size={19} />
         <span>{tr('More', 'మరిన్ని')}</span>
       </button>
     </nav>
 
+    {#if mobileMenu}
+      <div class="nav-sheet-backdrop" role="presentation" onclick={() => (mobileMenu = false)}></div>
+      <aside class="nav-sheet" aria-label="All navigation">
+        <div class="nav-sheet-head">
+          <strong>{tr('Menu', 'మెనూ')}</strong>
+          <button type="button" class="icon-btn" onclick={() => (mobileMenu = false)} aria-label="Close menu">
+            <X size={18} />
+          </button>
+        </div>
+
+        <div class="nav-sheet-body">
+          <div class="nav-sheet-group">
+            <div class="nav-sheet-group-title">{tr('Workspace', 'పని ప్రదేశం')}</div>
+            <div class="nav-sheet-grid">
+              {#each visiblePrimary as item (item.href)}
+                <a
+                  class="nav-sheet-link"
+                  class:active={isNavActive(item)}
+                  aria-current={isNavActive(item) ? 'page' : undefined}
+                  href={resolveHref(item.href)}
+                  onclick={() => (mobileMenu = false)}
+                >
+                  {@render navIcon(item.href)}
+                  <span>{tr(item.label, item.teLabel)}</span>
+                </a>
+              {/each}
+            </div>
+          </div>
+
+          {#if visibleSecondary.length > 0}
+            <div class="nav-sheet-group">
+              <div class="nav-sheet-group-title">{tr('School tools', 'పాఠశాల సాధనాలు')}</div>
+              <div class="nav-sheet-grid">
+                {#each visibleSecondary as item (item.href)}
+                  <a
+                    class="nav-sheet-link"
+                    class:active={isNavActive(item)}
+                    aria-current={isNavActive(item) ? 'page' : undefined}
+                    href={resolveHref(item.href)}
+                    onclick={() => (mobileMenu = false)}
+                  >
+                    {@render navIcon(item.href)}
+                    <span>{tr(item.label, item.teLabel)}</span>
+                  </a>
+                {/each}
+              </div>
+            </div>
+          {/if}
+        </div>
+
+        <div class="nav-sheet-foot">
+          <div class="nav-sheet-user">
+            <span class="profile-avatar">{userInitials}</span>
+            <div class="nav-sheet-user-meta">
+              <strong>{user.fullName}</strong>
+              <small>{user.role}</small>
+            </div>
+          </div>
+          <button type="button" class="btn btn-sm" onclick={handleLogout}>
+            <LogOut size={14} />
+            <span>{tr('Sign out', 'లాగ్ అవుట్')}</span>
+          </button>
+        </div>
+      </aside>
+    {/if}
+
     <CommandBar {user} bind:open={cmdOpen} />
+
+    {#if canQrCheckin}
+      <QrCheckinDrawer open={qrOpen} onClose={() => (qrOpen = false)} />
+    {/if}
   </div>
 {/if}
 
 <style>
-  .nav-secondary {
-    padding-top: 12px;
-    border-top: 1px solid var(--border);
+  .shell-loading {
+    min-height: 100dvh;
+    display: grid;
+    place-items: center;
+    padding: 1.5rem;
+    background-color: var(--bg-stage);
   }
-  .nav-item-sm {
-    padding: 7px 12px;
-    font-size: 0.8rem;
-    color: var(--muted);
+
+  .loading-card {
+    width: min(35rem, 100%);
+    background-color: var(--bg-surface);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-panel);
+    box-shadow: var(--shadow-card);
+    padding: 1.5rem;
   }
-  .nav-item-sm:hover {
-    color: var(--text-strong);
+
+  .brand-mark {
+    width: 2.125rem;
+    height: 2.125rem;
+    border-radius: 3px;
+    flex-shrink: 0;
+    object-fit: cover;
   }
-  .nav-item-sm.active {
-    color: var(--primary-soft-text);
+
+  .search-inner {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-width: 0;
   }
+
+  .qr-trigger-btn {
+    border: 1px solid var(--border-subtle);
+    background-color: var(--bg-surface);
+  }
+
+  .qr-trigger-btn:hover { color: var(--accent-signal); }
+
+  .lang-btn {
+    font-family: var(--font-mono);
+    font-size: 0.68rem;
+    font-weight: 600;
+    width: auto;
+    min-width: 2.125rem;
+    padding: 0 0.4375rem;
+  }
+
   .dock-more-btn {
     appearance: none;
-    border: none;
+    border: 0;
     background: transparent;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 3px;
-    padding: 6px 4px;
-    font-family: var(--font-sans);
-    font-size: 0.66rem;
-    font-weight: 600;
-    color: var(--muted);
-    min-width: 54px;
-    border-radius: var(--radius-sm);
-    cursor: pointer;
-  }
-  .dock-more-btn.active {
-    color: var(--primary);
-    background: var(--primary-soft);
   }
 </style>

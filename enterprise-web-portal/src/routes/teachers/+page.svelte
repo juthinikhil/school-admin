@@ -100,7 +100,7 @@
   }
 </script>
 
-<SchoolShell title="Teachers & Faculty" eyebrow="Class 1–10 · Faculty & Substitution" allowedRoles={['Principal', 'Teacher', 'Parent', 'Staff']} onUser={loadAll}>
+<SchoolShell title="Teachers & Faculty" eyebrow="Class 1–10 · Faculty & Substitution" allowedRoles={['Principal', 'Teacher', 'Parent', 'Staff', 'Accountant']} onUser={loadAll}>
   {#snippet children(user)}
     {@const isPrincipal = canAccess(user, 'Principal')}
     {@const canLeave = canAccess(user, 'Principal', 'Teacher')}

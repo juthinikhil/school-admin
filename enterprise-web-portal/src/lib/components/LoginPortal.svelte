@@ -11,7 +11,6 @@
     Download,
     Eye,
     EyeOff,
-    Languages,
     Lock,
     Moon,
     Phone,
@@ -20,6 +19,7 @@
   } from '@lucide/svelte';
   import {
     ALL_ROLES,
+    IS_STATIC_DEMO,
     ROLE_META,
     apiFetch,
     appHref,
@@ -67,13 +67,19 @@
   };
 
   let mode = $state<'otp' | 'staff' | 'reg'>('otp');
-  let selectedRole = $state<Role>('Parent');
   let theme = $state<'light' | 'dark'>('light');
   let busy = $state(false);
   let authError = $state('');
   let savedHintUser = $state('');
   let demoDirOpen = $state(false);
   let demoAccounts = $state<UserProfile[]>([]);
+  const curatedDemoAccounts = $derived(
+    ALL_ROLES.map((role) => {
+      const username = ROLE_DEFAULT_USER[role];
+      const found = demoAccounts.find((u) => u.username === username) || demoAccounts.find((u) => u.role === role);
+      return { role, username, fullName: found?.fullName || ROLE_META[role].label };
+    })
+  );
 
   // OTP state
   let otpPhone = $state('');
@@ -95,19 +101,18 @@
   let regPass = $state('');
   let regShowPass = $state(false);
 
-  const loginUserWarn = $derived(username.trim() ? validateUsername(username) : '');
+  const loginUserWarn = $derived.by(() => {
+    const value = username.trim();
+    if (!value) return '';
+    if (value.includes('@')) {
+      return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(value) ? '' : 'Enter a valid email address';
+    }
+    return validateUsername(value);
+  });
   const regPolicy = $derived(getRoleFieldPolicy(regRole));
   const regNameWarn = $derived(regName.trim() ? validateFullName(regName) : '');
   const regUserWarn = $derived(regUser.trim() ? validateUsername(regUser) : '');
   const regPassWarn = $derived(regPass ? validatePassword(regPass, { minLength: 6 }) : '');
-
-  const todayFormatted = $derived(
-    new Date().toLocaleDateString(langState.value === 'te' ? 'te-IN' : 'en-IN', {
-      day: 'numeric',
-      month: 'short',
-      year: 'numeric'
-    })
-  );
 
   let autoTriggered = false;
   let initialized = false;
@@ -144,9 +149,6 @@
 
     const autoParam = page.url.searchParams.get('auto');
     const roleParam = page.url.searchParams.get('role') as Role | null;
-    if (roleParam && ALL_ROLES.includes(roleParam)) {
-      selectedRole = roleParam;
-    }
     const tok = getToken();
     if (redirectIfSignedIn && tok && !autoParam) {
       apiFetch<{ profile: UserProfile }>('/api/auth/me')
@@ -168,28 +170,9 @@
     applyTheme(theme);
   }
 
-  function toggleLang() {
-    setLang(langState.value === 'en' ? 'te' : 'en');
-  }
-
   function handlePageShow() {
     if (getToken() && redirectIfSignedIn) {
       goto(appHref('/overview'), { replaceState: true });
-    }
-  }
-
-  function pickRole(role: Role) {
-    selectedRole = role;
-    authError = '';
-    if (role === 'Parent' || role === 'Student') {
-      if (mode === 'reg') {
-        handleRegRoleChange(role);
-      } else {
-        username = ROLE_DEFAULT_USER[role];
-      }
-    } else {
-      mode = 'staff';
-      username = ROLE_DEFAULT_USER[role];
     }
   }
 
@@ -203,15 +186,18 @@
     }
     busy = true;
     try {
-      const res = await apiFetch<{ sent: boolean; maskedPhone: string; demoOtp?: string; accountName?: string }>('/api/auth/otp/request', {
-        method: 'POST',
-        body: JSON.stringify({ phone: otpPhone.trim() })
-      });
+      const res = await apiFetch<{ sent: boolean; maskedPhone: string; demoOtp?: string; accountName?: string }>(
+        '/api/auth/otp/request',
+        {
+          method: 'POST',
+          body: JSON.stringify({ phone: otpPhone.trim() })
+        }
+      );
       otpSentInfo = res;
       if (res.demoOtp) otpCode = res.demoOtp;
       showToast(`OTP sent to ${res.maskedPhone}`);
-    } catch (err: any) {
-      authError = err.message || 'Could not send OTP';
+    } catch (err: unknown) {
+      authError = err instanceof Error ? err.message : 'Could not send OTP';
     } finally {
       busy = false;
     }
@@ -234,8 +220,8 @@
       if (typeof window !== 'undefined') localStorage.setItem(LAST_MODE_KEY, 'otp');
       showToast(`Welcome, ${res.profile.fullName}`);
       goto(appHref(getLandingPage(res.profile)), { replaceState: true });
-    } catch (err: any) {
-      authError = err.message || 'Invalid OTP';
+    } catch (err: unknown) {
+      authError = err instanceof Error ? err.message : 'Invalid OTP';
     } finally {
       busy = false;
     }
@@ -243,7 +229,10 @@
 
   async function submitLogin(u: string, p: string) {
     authError = '';
-    const uErr = validateUsername(u);
+    const identifier = u.trim().toLowerCase();
+    const uErr = identifier.includes('@')
+      ? (/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(identifier) ? '' : 'Enter a valid email address')
+      : validateUsername(identifier);
     if (uErr) {
       authError = uErr;
       return;
@@ -252,18 +241,18 @@
     try {
       const res = await apiFetch<{ token: string; profile: UserProfile }>('/api/auth/login', {
         method: 'POST',
-        body: JSON.stringify({ username: u.trim().toLowerCase(), password: p })
+        body: JSON.stringify({ username: identifier, password: p })
       });
       if (typeof window !== 'undefined') {
         localStorage.setItem(LAST_MODE_KEY, 'staff');
-        if (rememberUser) localStorage.setItem(SAVED_USER_KEY, u.trim().toLowerCase());
+        if (rememberUser) localStorage.setItem(SAVED_USER_KEY, identifier);
         else localStorage.removeItem(SAVED_USER_KEY);
       }
       setSession(res.token, res.profile);
       showToast(`Signed in as ${res.profile.fullName}`);
       goto(appHref(getLandingPage(res.profile)), { replaceState: true });
-    } catch (err: any) {
-      authError = err.message || 'Invalid login ID or password.';
+    } catch (err: unknown) {
+      authError = err instanceof Error ? err.message : 'Invalid login ID or password.';
     } finally {
       busy = false;
     }
@@ -282,7 +271,9 @@
     const nameErr = validateFullName(regName);
     const userErr = validateUsername(regUser);
     const passErr = validatePassword(regPass, { minLength: 6 });
-    const sidErr = regPolicy.studentIdDisabled ? '' : validateStudentIdOptional(regStudentId, regPolicy.studentIdRequired);
+    const sidErr = regPolicy.studentIdDisabled
+      ? ''
+      : validateStudentIdOptional(regStudentId, regPolicy.studentIdRequired);
     if (nameErr || userErr || passErr || sidErr) {
       authError = nameErr || userErr || passErr || sidErr;
       return;
@@ -303,8 +294,8 @@
       setSession(res.token, res.profile);
       showToast(`Account created for ${res.profile.fullName}`);
       goto(appHref(getLandingPage(res.profile)), { replaceState: true });
-    } catch (err: any) {
-      authError = err.message || 'Could not create account';
+    } catch (err: unknown) {
+      authError = err instanceof Error ? err.message : 'Could not create account';
     } finally {
       busy = false;
     }
@@ -317,293 +308,335 @@
 
 <svelte:window onpageshow={handlePageShow} />
 
-<div class="login-page">
-  <div class="login-topbar">
-    <a href={appHref('/')} class="login-back">
-      <ArrowLeft size={14} /> {tr('Home', 'హోమ్')}
-    </a>
-    <div class="chip-row">
-      {#if pwaState.prompt && !pwaState.installed}
-        <button type="button" class="btn btn-sm" onclick={() => triggerPwaInstall()}>
-          <Download size={13} /> {tr('Install', 'ఇన్‌స్టాల్')}
-        </button>
-      {/if}
-      <button type="button" class="btn btn-sm" onclick={toggleLang} aria-label="Toggle English or Telugu">
-        <Languages size={14} /> {langState.value === 'te' ? 'తె' : 'EN'}
-      </button>
-      <button type="button" class="icon-btn login-theme-btn" onclick={toggleTheme} aria-label="Toggle theme">
-        {#if theme === 'dark'}<Sun size={14} />{:else}<Moon size={14} />{/if}
-      </button>
-    </div>
-  </div>
-
-  <main class="login-stack">
-    <section class="card login-card">
-      <div class="login-brand">
-        <img src={appHref('/school-icon.svg')} alt="Jananvarta Crest" class="login-logo" />
+<div class="login-split">
+  <!-- Left: Campus Ledger brand panel (always ink) -->
+  <aside class="login-brand-panel" aria-label="Jananvarta Campus Operating System">
+    <div class="showcase-inner">
+      <div class="showcase-brand">
+        <img src={appHref('/school-icon.svg')} alt="Jananvarta" class="showcase-logo" />
         <div>
-          <h1>{tenantState.value.schoolName || 'Jananvarta'}</h1>
-          <small>{tenantState.value.city || 'Hanamkonda'} · {todayFormatted} · AY {tenantState.value.academicYear || '2026-27'}</small>
+          <h1 class="showcase-title">Jananvarta</h1>
+          <div class="showcase-te te-label" lang="te">జనన్వర్త</div>
+          <p class="showcase-sub">
+            {tenantState.value.schoolName || 'TS Model High School'} · {tenantState.value.city || 'Hanamkonda'}
+          </p>
         </div>
       </div>
 
-      <div class="login-role-block">
-        <span class="field-hint">{tr('Select role', 'పాత్రను ఎంచుకోండి')}</span>
-        <div class="chip-row" role="group" aria-label="Role selector">
-          {#each ALL_ROLES as role}
-            <button
-              type="button"
-              class={`chip ${selectedRole === role ? 'active' : ''}`}
-              aria-pressed={selectedRole === role}
-              onclick={() => pickRole(role)}
-            >
-              {role}
-            </button>
-          {/each}
+      <blockquote class="showcase-quote">
+        <p>“Every roll-call, receipt and notice — kept in one calm place.”</p>
+        <cite>Jananvarta · {tenantState.value.academicYear || '2026–27'}</cite>
+      </blockquote>
+
+      <div class="showcase-dock" aria-label="Live platform telemetry">
+        <div class="dock-row dock-live">
+          <span class="dock-dot" aria-hidden="true"></span>
+          <span>
+            {IS_STATIC_DEMO ? 'DEMO · Interactive Sandbox Ready' : 'LIVE · SSE Stream Connected'}
+          </span>
         </div>
-        <small class="field-hint">{ROLE_META[selectedRole].tag}</small>
-      </div>
-
-      <div class="tabs" role="tablist" aria-label="Sign in method" style="margin-bottom:0;">
-        <button
-          type="button"
-          role="tab"
-          aria-selected={mode === 'otp'}
-          class={`tab-btn ${mode === 'otp' ? 'active' : ''}`}
-          onclick={() => { mode = 'otp'; authError = ''; }}
-        >
-          {tr('Mobile OTP', 'మొబైల్ OTP')}
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={mode === 'staff'}
-          class={`tab-btn ${mode === 'staff' ? 'active' : ''}`}
-          onclick={() => { mode = 'staff'; authError = ''; }}
-        >
-          {tr('Staff ID', 'సిబ్బంది ID')}
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={mode === 'reg'}
-          class={`tab-btn ${mode === 'reg' ? 'active' : ''}`}
-          onclick={() => { mode = 'reg'; authError = ''; }}
-        >
-          {tr('Register', 'నమోదు')}
-        </button>
-      </div>
-
-      {#if authError}
-        <div
-          class="soft-panel"
-          role="alert"
-          style="border-color:var(--danger);border-left:3px solid var(--danger);background:var(--danger-bg);color:var(--danger);font-size:0.84rem;"
-        >
-          <strong>{authError}</strong>
+        <div class="dock-row">Local-First Auth · Zero Safety Flags</div>
+        <div class="dock-row dock-muted tabular">
+          AY {tenantState.value.academicYear || '2026–27'} · UDISE {tenantState.value.udiseCode || '36090100101'}
         </div>
-      {/if}
+      </div>
+    </div>
+  </aside>
 
-      {#if savedHintUser && mode === 'otp'}
-        <div class="soft-panel login-saved-hint">
-          <small style="color:var(--muted);">{tr('Used staff login before?', 'ఇంతకు ముందు సిబ్బంది లాగిన్ వాడారా?')}</small>
+  <!-- Right 55%: Luminous Elevated Auth Stage -->
+  <div class="login-stage">
+    <header class="login-topbar">
+      <a href={appHref('/')} class="login-back">
+        <ArrowLeft size={14} />
+        <span>{tr('Home', 'హోమ్')}</span>
+      </a>
+
+      <div class="login-utils">
+        {#if pwaState.prompt && !pwaState.installed}
+          <button type="button" class="btn btn-sm" onclick={() => triggerPwaInstall()}>
+            <Download size={13} />
+            {tr('Install', 'ఇన్‌స్టాల్')}
+          </button>
+        {/if}
+
+        <div class="lang-seg" role="group" aria-label="Language selector">
+          <button type="button" class:active={langState.value === 'en'} onclick={() => setLang('en')}>EN</button>
+          <button type="button" class:active={langState.value === 'te'} lang="te" onclick={() => setLang('te')}>తె</button>
+        </div>
+
+        <button type="button" class="icon-btn util-theme-btn" onclick={toggleTheme} aria-label="Toggle theme">
+          {#if theme === 'dark'}<Sun size={14} />{:else}<Moon size={14} />{/if}
+        </button>
+      </div>
+    </header>
+
+    <main class="login-stack">
+      <section class="login-card" aria-label="Sign in">
+        <div class="seg-tabs" role="tablist" aria-label="Sign in method">
           <button
             type="button"
-            class="btn btn-soft btn-sm"
-            onclick={() => { mode = 'staff'; username = savedHintUser; }}
+            role="tab"
+            aria-selected={mode === 'otp'}
+            class="seg-tab"
+            class:active={mode === 'otp'}
+            onclick={() => { mode = 'otp'; authError = ''; }}
           >
-            @{savedHintUser} →
+            {tr('One-Time Code', 'వన్‌టైమ్ కోడ్')}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mode === 'staff'}
+            class="seg-tab"
+            class:active={mode === 'staff'}
+            onclick={() => { mode = 'staff'; authError = ''; }}
+          >
+            {tr('Password', 'పాస్‌వర్డ్')}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mode === 'reg'}
+            class="seg-tab"
+            class:active={mode === 'reg'}
+            onclick={() => { mode = 'reg'; authError = ''; }}
+          >
+            {tr('Create account', 'ఖాతా సృష్టించండి')}
           </button>
         </div>
-      {/if}
 
-      {#key mode}
-        <div in:fly={{ y: 5, duration: 150, easing: cubicOut }}>
-          {#if mode === 'otp'}
-            {#if !otpSentInfo}
-              <form onsubmit={requestOtp} class="list-stack" style="gap:12px;">
-                <label class="field">
-                  {tr('Registered Mobile Number', 'నమోదిత మొబైల్ నంబర్')}
-                  <div class="input-icon-wrap">
-                    <span class="input-icon"><Phone size={15} /></span>
+        {#if authError}
+          <div class="login-alert" role="alert">
+            <strong>{authError}</strong>
+          </div>
+        {/if}
+
+        {#if savedHintUser && mode === 'otp'}
+          <div class="login-hint-bar">
+            <small>{tr('Used staff login before?', 'ఇంతకు ముందు సిబ్బంది లాగిన్ వాడారా?')}</small>
+            <button
+              type="button"
+              class="btn btn-soft btn-sm"
+              onclick={() => { mode = 'staff'; username = savedHintUser; }}
+            >
+              @{savedHintUser} →
+            </button>
+          </div>
+        {/if}
+
+        {#key mode}
+          <div in:fly={{ y: 5, duration: 150, easing: cubicOut }}>
+            {#if mode === 'otp'}
+              {#if !otpSentInfo}
+                <form onsubmit={requestOtp} class="form-stack">
+                  <label class="field">
+                    <span>{tr('Registered Mobile Number', 'నమోదిత మొబైల్ నంబర్')}</span>
+                    <div class="input-icon-wrap">
+                      <span class="input-icon"><Phone size={15} /></span>
+                      <input
+                        type="tel"
+                        required
+                        autocomplete="tel"
+                        bind:value={otpPhone}
+                        placeholder="+91 98XXX XXXXX"
+                        class="has-left-icon"
+                      />
+                    </div>
+                    <span class="field-hint">
+                      {tr('We will send a 6-digit one-time code to this number.', '6-అంకెల OTP ఈ నంబర్‌కు పంపబడుతుంది.')}
+                    </span>
+                  </label>
+
+                  <button type="submit" class="btn-signal-full" disabled={busy}>
+                    {busy ? tr('Sending code…', 'పంపబడుతోంది…') : tr('Send 6-Digit OTP', 'OTP పంపండి')}
+                    <ArrowRight size={15} />
+                  </button>
+                </form>
+              {:else}
+                <form onsubmit={verifyOtp} class="form-stack">
+                  <div class="login-hint-bar">
+                    <div>
+                      <strong>{tr('Code sent to', 'OTP పంపబడింది:')} {otpSentInfo.maskedPhone}</strong>
+                      {#if otpSentInfo.demoOtp}
+                        <div class="otp-demo-line">Test OTP: <code>{otpSentInfo.demoOtp}</code></div>
+                      {/if}
+                    </div>
+                    <button
+                      type="button"
+                      class="btn btn-sm"
+                      onclick={() => { otpSentInfo = null; otpCode = ''; }}
+                    >
+                      {tr('Change', 'మార్చండి')}
+                    </button>
+                  </div>
+
+                  <label class="field">
+                    <span>{tr('6-Digit OTP Code', '6-అంకెల OTP')}</span>
                     <input
-                      type="tel"
                       required
-                      autocomplete="tel"
-                      bind:value={otpPhone}
-                      placeholder="+91 98XXX XXXXX"
-                      style="padding-left:34px;"
+                      inputmode="numeric"
+                      autocomplete="one-time-code"
+                      minlength={6}
+                      maxlength={6}
+                      bind:value={otpCode}
+                      placeholder="• • • • • •"
+                      class="otp-input tabular"
+                    />
+                  </label>
+
+                  <button type="submit" class="btn-signal-full" disabled={busy}>
+                    {busy ? tr('Verifying…', 'ధృవీకరిస్తున్నాము…') : tr('Verify & Sign In', 'ధృవీకరించి ప్రవేశించండి')}
+                    <ArrowRight size={15} />
+                  </button>
+                </form>
+              {/if}
+            {:else if mode === 'staff'}
+              <form
+                onsubmit={(e) => {
+                  e.preventDefault();
+                  submitLogin(username, password);
+                }}
+                class="form-stack"
+              >
+                <label class="field">
+                  <span>{tr('Email or Login ID', 'ఇమెయిల్ లేదా లాగిన్ ID')}</span>
+                  <div class="input-icon-wrap">
+                    <span class="input-icon"><User size={15} /></span>
+                    <input
+                      bind:value={username}
+                      autocomplete="username"
+                      required
+                      placeholder="name@school.edu or login ID"
+                      class="has-left-icon"
                     />
                   </div>
-                  <span class="field-hint">{tr('We will send a 6-digit one-time code to this number.', '6-అంకెల OTP ఈ నంబర్‌కు పంపబడుతుంది.')}</span>
+                  {#if loginUserWarn}<span class="field-error">{loginUserWarn}</span>{/if}
                 </label>
-                <button type="submit" class="btn btn-primary" disabled={busy} style="width:100%;">
-                  {busy ? tr('Sending code…', 'పంపబడుతోంది…') : tr('Send 6-Digit OTP', 'OTP పంపండి')} <ArrowRight size={15} />
+
+                <label class="field">
+                  <span>{tr('Password', 'పాస్‌వర్డ్')}</span>
+                  <div class="input-icon-wrap">
+                    <span class="input-icon"><Lock size={15} /></span>
+                    <input
+                      type={showPassword ? 'text' : 'password'}
+                      bind:value={password}
+                      autocomplete="current-password"
+                      required
+                      placeholder="Enter password"
+                      class="has-both-icons"
+                    />
+                    <button
+                      type="button"
+                      class="input-toggle"
+                      onclick={() => (showPassword = !showPassword)}
+                      aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    >
+                      {#if showPassword}<EyeOff size={15} />{:else}<Eye size={15} />{/if}
+                    </button>
+                  </div>
+                </label>
+
+                <label class="remember-row">
+                  <input type="checkbox" bind:checked={rememberUser} />
+                  <span>{tr('Remember email or login ID on this device', 'ఈ పరికరంలో ఇమెయిల్/ID గుర్తుంచుకోండి')}</span>
+                </label>
+
+                <button type="submit" class="btn-signal-full" disabled={busy}>
+                  {busy ? tr('Signing in…', 'సైన్ ఇన్ అవుతోంది…') : tr('Sign In', 'సైన్ ఇన్')}
+                  <ArrowRight size={15} />
                 </button>
               </form>
             {:else}
-              <form onsubmit={verifyOtp} class="list-stack" style="gap:12px;">
-                <div class="soft-panel login-otp-info">
-                  <div>
-                    <strong style="color:var(--text-strong);font-size:0.84rem;">{tr('Code sent to', 'OTP పంపబడింది:')} {otpSentInfo.maskedPhone}</strong>
-                    {#if otpSentInfo.demoOtp}
-                      <div style="font-size:0.76rem;color:var(--muted);margin-top:2px;">
-                        Test OTP: <code>{otpSentInfo.demoOtp}</code>
-                      </div>
-                    {/if}
-                  </div>
-                  <button
-                    type="button"
-                    class="btn btn-sm"
-                    onclick={() => { otpSentInfo = null; otpCode = ''; }}
-                  >
-                    {tr('Change', 'మార్చండి')}
-                  </button>
+              <form onsubmit={handleRegister} novalidate class="form-stack">
+                <div class="form-row">
+                  <label class="field">
+                    <span>{tr('Full Name', 'పూర్తి పేరు')}</span>
+                    <input bind:value={regName} required placeholder="e.g. Kavya Reddy" />
+                    {#if regNameWarn}<span class="field-error">{regNameWarn}</span>{/if}
+                  </label>
+                  <label class="field">
+                    <span>{tr('Login ID', 'లాగిన్ ID')}</span>
+                    <input bind:value={regUser} required placeholder="kavya.reddy" />
+                    {#if regUserWarn}<span class="field-error">{regUserWarn}</span>{/if}
+                  </label>
                 </div>
+
+                <div class="form-row">
+                  <label class="field">
+                    <span>{tr('Account Type', 'ఖాతా రకం')}</span>
+                    <select
+                      value={regRole}
+                      onchange={(e) => handleRegRoleChange((e.target as HTMLSelectElement).value as Role)}
+                    >
+                      {#each PUBLIC_SIGNUP_ROLES as r (r)}
+                        <option value={r}>{ROLE_META[r].label}</option>
+                      {/each}
+                    </select>
+                  </label>
+                  <label class="field">
+                    <span>{regPolicy.studentIdLabel}</span>
+                    <input
+                      bind:value={regStudentId}
+                      disabled={regPolicy.studentIdDisabled}
+                      placeholder={regPolicy.studentIdPlaceholder}
+                    />
+                  </label>
+                </div>
+
                 <label class="field">
-                  {tr('6-Digit OTP Code', '6-అంకెల OTP')}
-                  <input
-                    required
-                    inputmode="numeric"
-                    autocomplete="one-time-code"
-                    minlength={6}
-                    maxlength={6}
-                    bind:value={otpCode}
-                    placeholder="• • • • • •"
-                    class="mono"
-                    style="font-size:1.1rem;letter-spacing:0.25em;text-align:center;"
-                  />
+                  <span>{tr('Password', 'పాస్‌వర్డ్')}</span>
+                  <div class="input-icon-wrap">
+                    <input
+                      type={regShowPass ? 'text' : 'password'}
+                      bind:value={regPass}
+                      required
+                      minlength={6}
+                      placeholder="Min 6 characters"
+                      class="has-right-icon"
+                    />
+                    <button
+                      type="button"
+                      class="input-toggle"
+                      onclick={() => (regShowPass = !regShowPass)}
+                      aria-label={regShowPass ? 'Hide password' : 'Show password'}
+                    >
+                      {#if regShowPass}<EyeOff size={15} />{:else}<Eye size={15} />{/if}
+                    </button>
+                  </div>
+                  {#if regPassWarn}<span class="field-error">{regPassWarn}</span>{/if}
                 </label>
-                <button type="submit" class="btn btn-primary" disabled={busy} style="width:100%;">
-                  {busy ? tr('Verifying…', 'ధృవీకరిస్తున్నాము…') : tr('Verify & Sign In', 'ధృవీకరించి ప్రవేశించండి')} <ArrowRight size={15} />
+
+                <button type="submit" class="btn-signal-full" disabled={busy}>
+                  {busy ? tr('Creating…', 'సృష్టిస్తోంది…') : tr('Create Account', 'ఖాతా సృష్టించండి')}
+                  <ArrowRight size={15} />
                 </button>
               </form>
             {/if}
-          {:else if mode === 'staff'}
-            <form
-              onsubmit={(e) => {
-                e.preventDefault();
-                submitLogin(username, password);
-              }}
-              class="list-stack"
-              style="gap:12px;"
-            >
-              <label class="field">
-                {tr('Campus Login ID', 'లాగిన్ ID')}
-                <div class="input-icon-wrap">
-                  <span class="input-icon"><User size={15} /></span>
-                  <input bind:value={username} autocomplete="username" required placeholder="e.g. ramesh.sharma" style="padding-left:34px;" />
-                </div>
-                {#if loginUserWarn}<span class="field-error">{loginUserWarn}</span>{/if}
-              </label>
+          </div>
+        {/key}
+      </section>
 
-              <label class="field">
-                {tr('Password', 'పాస్‌వర్డ్')}
-                <div class="input-icon-wrap">
-                  <span class="input-icon"><Lock size={15} /></span>
-                  <input
-                    type={showPassword ? 'text' : 'password'}
-                    bind:value={password}
-                    autocomplete="current-password"
-                    required
-                    placeholder="Enter password"
-                    style="padding-left:34px;padding-right:40px;"
-                  />
-                  <button
-                    type="button"
-                    class="input-toggle"
-                    onclick={() => (showPassword = !showPassword)}
-                    aria-label={showPassword ? 'Hide password' : 'Show password'}
-                  >
-                    {#if showPassword}<EyeOff size={15} />{:else}<Eye size={15} />{/if}
-                  </button>
-                </div>
-              </label>
+      <!-- Collapsible Demo Accounts Accordion -->
+      <section class="demo-card">
+        <button
+          type="button"
+          class="demo-toggle"
+          aria-expanded={demoDirOpen}
+          onclick={() => (demoDirOpen = !demoDirOpen)}
+        >
+          <span>{tr('Demo accounts & quick login', 'డెమో ఖాతాలు & త్వరిత లాగిన్')}</span>
+          {#if demoDirOpen}<ChevronUp size={16} />{:else}<ChevronDown size={16} />{/if}
+        </button>
 
-              <label class="remember-row">
-                <input type="checkbox" bind:checked={rememberUser} />
-                {tr('Remember login ID on this device', 'ఈ పరికరంలో ID గుర్తుంచుకోండి')}
-              </label>
+        {#if demoDirOpen}
+          <div class="demo-list">
+            <small class="demo-sub">{tr('Try any role with password123', 'ఏ పాత్రనైనా password123 తో పరీక్షించండి')}</small>
 
-              <button type="submit" class="btn btn-primary" disabled={busy} style="width:100%;">
-                {busy ? tr('Signing in…', 'సైన్ ఇన్ అవుతోంది…') : tr('Sign In', 'సైన్ ఇన్')} <ArrowRight size={15} />
-              </button>
-            </form>
-          {:else}
-            <form onsubmit={handleRegister} novalidate class="list-stack" style="gap:10px;">
-              <div class="form-row">
-                <label class="field">
-                  {tr('Full Name', 'పూర్తి పేరు')}
-                  <input bind:value={regName} required placeholder="e.g. Kavya Reddy" />
-                  {#if regNameWarn}<span class="field-error">{regNameWarn}</span>{/if}
-                </label>
-                <label class="field">
-                  {tr('Login ID', 'లాగిన్ ID')}
-                  <input bind:value={regUser} required placeholder="kavya.reddy" />
-                  {#if regUserWarn}<span class="field-error">{regUserWarn}</span>{/if}
-                </label>
-              </div>
-              <div class="form-row">
-                <label class="field">
-                  {tr('Account Type', 'ఖాతా రకం')}
-                  <select value={regRole} onchange={(e) => handleRegRoleChange((e.target as HTMLSelectElement).value as Role)}>
-                    {#each PUBLIC_SIGNUP_ROLES as r}
-                      <option value={r}>{ROLE_META[r].label}</option>
-                    {/each}
-                  </select>
-                </label>
-                <label class="field">
-                  {regPolicy.studentIdLabel}
-                  <input bind:value={regStudentId} disabled={regPolicy.studentIdDisabled} placeholder={regPolicy.studentIdPlaceholder} />
-                </label>
-              </div>
-              <label class="field">
-                {tr('Password', 'పాస్‌వర్డ్')}
-                <div class="input-icon-wrap">
-                  <input type={regShowPass ? 'text' : 'password'} bind:value={regPass} required minlength={6} placeholder="Min 6 characters" style="padding-right:38px;" />
-                  <button
-                    type="button"
-                    class="input-toggle"
-                    onclick={() => (regShowPass = !regShowPass)}
-                    aria-label="Toggle password"
-                  >
-                    {#if regShowPass}<EyeOff size={15} />{:else}<Eye size={15} />{/if}
-                  </button>
-                </div>
-                {#if regPassWarn}<span class="field-error">{regPassWarn}</span>{/if}
-              </label>
-              <button type="submit" class="btn btn-primary" disabled={busy} style="width:100%;">
-                {busy ? tr('Creating…', 'సృష్టిస్తోంది…') : tr('Create Account', 'ఖాతా సృష్టించండి')} <ArrowRight size={15} />
-              </button>
-            </form>
-          {/if}
-        </div>
-      {/key}
-    </section>
-
-    <!-- Collapsible demo-account directory -->
-    <section class="card demo-card">
-      <button
-        type="button"
-        class="demo-toggle"
-        aria-expanded={demoDirOpen}
-        onclick={() => (demoDirOpen = !demoDirOpen)}
-      >
-        <div>
-          <strong>{tr('Demo accounts & quick login', 'డెమో ఖాతాలు & త్వరిత లాగిన్')}</strong>
-          <small>{tr('Try any role with password123', 'ఏ పాత్రనైనా password123 తో పరీక్షించండి')}</small>
-        </div>
-        {#if demoDirOpen}<ChevronUp size={16} />{:else}<ChevronDown size={16} />{/if}
-      </button>
-
-      {#if demoDirOpen}
-        <div class="demo-list">
-          {#if demoAccounts.length > 0}
-            {#each demoAccounts as acc}
-              <div class="list-item demo-row">
-                <div>
+            {#each curatedDemoAccounts as acc (acc.role)}
+              <div class="demo-row">
+                <div class="demo-meta">
                   <strong>{acc.fullName}</strong>
-                  <small><code>{acc.username}</code> · {acc.role}</small>
+                  <small><code>{acc.username}</code> · {ROLE_META[acc.role].label}</small>
                 </div>
                 <button
                   type="button"
@@ -620,194 +653,553 @@
                 </button>
               </div>
             {/each}
-          {:else}
-            {#each ALL_ROLES as role}
-              <div class="list-item demo-row">
-                <div>
-                  <strong>{ROLE_META[role].label}</strong>
-                  <small><code>{ROLE_DEFAULT_USER[role]}</code></small>
-                </div>
-                <button
-                  type="button"
-                  class="btn btn-soft btn-sm"
-                  disabled={busy}
-                  onclick={() => {
-                    mode = 'staff';
-                    username = ROLE_DEFAULT_USER[role];
-                    password = 'password123';
-                    submitLogin(ROLE_DEFAULT_USER[role], 'password123');
-                  }}
-                >
-                  {tr('Sign in', 'లాగిన్')}
-                </button>
-              </div>
-            {/each}
-          {/if}
-          <a href={appHref('/demo')} class="btn btn-sm" style="width:100%;">
-            {tr('Open 6-Role Sandbox', '6 పాత్రల సాండ్‌బాక్స్ తెరవండి')} <ArrowRight size={14} />
-          </a>
-        </div>
-      {/if}
-    </section>
-  </main>
+
+            <a href={appHref('/demo')} class="btn btn-sm demo-sandbox-link">
+              {tr('Open sandbox · all logins', 'సాండ్‌బాక్స్ · అన్ని లాగిన్లు తెరవండి')}
+              <ArrowRight size={14} />
+            </a>
+          </div>
+        {/if}
+      </section>
+    </main>
+  </div>
 </div>
 
 <style>
-  .login-page {
-    min-height: 100vh;
-    background: var(--bg);
-    color: var(--text);
+  .login-split {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    min-height: 100dvh;
+    background-color: var(--bg-stage);
+  }
+
+  @media (min-width: 960px) {
+    .login-split {
+      grid-template-columns: minmax(0, 44%) minmax(0, 56%);
+    }
+  }
+
+  /* Left Brand Panel — ink ledger, always dark */
+  .login-brand-panel {
+    position: relative;
+    overflow: hidden;
+    background-color: var(--sidebar-bg);
+    border-right: 1px solid var(--sidebar-border);
+    color: var(--sidebar-ink);
+    min-height: 11.875rem;
+  }
+
+  .login-brand-panel::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background-image:
+      radial-gradient(circle at 86% 12%, rgba(157, 185, 214, 0.18), transparent 42%),
+      radial-gradient(circle at 8% 94%, rgba(212, 178, 122, 0.10), transparent 42%);
+    pointer-events: none;
+  }
+
+  .showcase-inner {
+    position: relative;
+    z-index: 2;
     display: flex;
     flex-direction: column;
-    padding: 16px 16px 40px;
+    justify-content: space-between;
+    gap: 1.5rem;
+    height: 100%;
+    min-height: inherit;
+    padding: clamp(1.375rem, 3.2vw, 2.625rem);
+    color: var(--sidebar-ink);
   }
+
+  .showcase-brand {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.875rem;
+  }
+
+  .showcase-logo {
+    width: 2.75rem;
+    height: 2.75rem;
+    border-radius: 3px;
+    border: 1px solid rgba(246, 240, 228, 0.16);
+    background-color: rgba(246, 240, 228, 0.06);
+    flex-shrink: 0;
+    object-fit: cover;
+  }
+
+  .showcase-title {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: clamp(1.4rem, 2.2vw, 1.85rem);
+    font-weight: 600;
+    letter-spacing: -0.025em;
+    line-height: 1.12;
+    color: var(--sidebar-ink);
+  }
+
+  .showcase-te {
+    font-size: 0.92rem;
+    font-weight: 500;
+    color: var(--sidebar-accent);
+    margin-top: 0.125rem;
+  }
+
+  .showcase-sub {
+    margin: 0.375rem 0 0;
+    font-family: var(--font-sans);
+    font-size: 0.84rem;
+    color: var(--sidebar-muted);
+  }
+
+  .showcase-quote {
+    margin: 0;
+    padding-left: 1rem;
+    border-left: 2px solid var(--sidebar-accent);
+    max-width: 34ch;
+  }
+
+  .showcase-quote p {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: clamp(1.05rem, 1.7vw, 1.35rem);
+    font-style: italic;
+    font-weight: 400;
+    line-height: 1.4;
+    letter-spacing: -0.01em;
+    color: var(--sidebar-ink);
+  }
+
+  .showcase-quote cite {
+    display: block;
+    margin-top: 0.5rem;
+    font-family: var(--font-mono);
+    font-size: 0.62rem;
+    font-style: normal;
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+    color: var(--sidebar-muted);
+  }
+
+  .showcase-dock {
+    background-color: rgba(246, 240, 228, 0.05);
+    border: 1px solid rgba(246, 240, 228, 0.14);
+    border-radius: var(--radius-panel);
+    padding: 0.875rem 1rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    color: var(--sidebar-muted);
+  }
+
+  .dock-row {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .dock-live {
+    color: var(--sidebar-ink);
+    font-weight: 600;
+  }
+
+  .dock-dot {
+    width: 0.4375rem;
+    height: 0.4375rem;
+    border-radius: 999px;
+    background-color: var(--sidebar-accent);
+    box-shadow: 0 0 0 3px rgba(240, 172, 69, 0.2);
+    flex-shrink: 0;
+  }
+
+  .dock-muted {
+    color: var(--sidebar-muted);
+    font-size: 0.68rem;
+  }
+
+  @media (max-width: 959px) {
+    .showcase-inner {
+      padding: 1.125rem 1.25rem;
+      gap: 0.875rem;
+    }
+    .showcase-dock {
+      display: none;
+    }
+    .showcase-quote {
+      display: none;
+    }
+  }
+
+  /* Right Elevated Auth Stage */
+  .login-stage {
+    background-color: var(--bg-stage);
+    color: var(--ink-primary);
+    display: flex;
+    flex-direction: column;
+    min-height: 100dvh;
+    padding: 1rem clamp(1rem, 3.5vw, 2.25rem) 2.25rem;
+  }
+
+  @media (max-width: 959px) {
+    .login-stage {
+      min-height: auto;
+      padding-top: 0.875rem;
+    }
+  }
+
   .login-topbar {
-    width: 100%;
-    max-width: 440px;
-    margin: 0 auto 14px;
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 10px;
+    gap: 0.75rem;
+    width: 100%;
+    margin-bottom: 1.125rem;
   }
+
   .login-back {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: 0.375rem;
+    font-family: var(--font-sans);
     font-size: 0.82rem;
-    font-weight: 600;
-    color: var(--muted);
+    font-weight: 500;
+    color: var(--ink-secondary);
+    text-decoration: none;
+    transition: color var(--dur-ui) var(--ease-os);
   }
+
   .login-back:hover {
-    color: var(--primary);
+    color: var(--ink-primary);
   }
-  .login-theme-btn {
-    width: 32px;
-    height: 32px;
+
+  .login-utils {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
   }
+
+  .lang-seg {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.125rem;
+    padding: 0.125rem;
+    border-radius: var(--radius-control);
+    border: 1px solid transparent;
+    background-color: var(--bg-subtle);
+    box-shadow: var(--shadow-inset-sm);
+  }
+
+  .lang-seg button {
+    appearance: none;
+    border: 0;
+    background: transparent;
+    color: var(--ink-muted);
+    font-family: var(--font-mono);
+    font-size: 0.68rem;
+    font-weight: 600;
+    padding: 0.1875rem 0.5rem;
+    border-radius: calc(var(--radius-control) - 4px);
+    cursor: pointer;
+    transition:
+      background-color var(--dur-ui) var(--ease-os),
+      color var(--dur-ui) var(--ease-os);
+  }
+
+  .lang-seg button.active {
+    background-color: var(--bg-surface);
+    color: var(--ink-primary);
+    box-shadow: var(--shadow-raised-xs);
+  }
+
+  .util-theme-btn {
+    width: 1.875rem;
+    height: 1.875rem;
+  }
+
   .login-stack {
     width: 100%;
-    max-width: 440px;
+    max-width: 27.5rem;
     margin: auto;
     display: flex;
     flex-direction: column;
-    gap: 14px;
+    gap: 0.875rem;
   }
+
   .login-card {
-    padding: 24px;
+    background-color: var(--bg-surface);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-panel);
+    box-shadow: var(--shadow-raised);
+    padding: 1.5rem;
     display: flex;
     flex-direction: column;
-    gap: 16px;
+    gap: 1.125rem;
   }
-  .login-brand {
-    display: flex;
-    align-items: center;
-    gap: 12px;
+
+  /* Segmented Auth Tabs */
+  .seg-tabs {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    padding: 0.1875rem;
+    border-radius: var(--radius-panel);
+    background-color: var(--bg-subtle);
+    border: 1px solid transparent;
+    box-shadow: var(--shadow-inset-sm);
+    gap: 0.125rem;
   }
-  .login-logo {
-    width: 40px;
-    height: 40px;
-    border-radius: var(--radius-sm);
-    border: 1px solid var(--border);
-    flex-shrink: 0;
+
+  .seg-tab {
+    appearance: none;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--ink-secondary);
+    height: 1.875rem;
+    padding: 0 0.5rem;
+    border-radius: var(--radius-control);
+    font-family: var(--font-sans);
+    font-size: 0.78rem;
+    font-weight: 500;
+    cursor: pointer;
+    white-space: nowrap;
+    transition:
+      background-color var(--dur-ui) var(--ease-os),
+      color var(--dur-ui) var(--ease-os),
+      border-color var(--dur-ui) var(--ease-os);
   }
-  .login-brand h1 {
-    margin: 0;
-    font-size: 1.15rem;
-    font-weight: 700;
-    line-height: 1.2;
-    color: var(--text-strong);
+
+  .seg-tab:hover {
+    color: var(--ink-primary);
   }
-  .login-brand small {
-    color: var(--muted);
-    font-size: 0.75rem;
+
+  .seg-tab.active {
+    background-color: var(--bg-surface);
+    border-color: var(--border-subtle);
+    box-shadow: var(--shadow-raised-xs);
+    color: var(--ink-primary);
+    font-weight: 600;
   }
-  .login-role-block {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
+
+  .login-alert {
+    padding: 0.625rem 0.75rem;
+    border-radius: var(--radius-control);
+    border: 1px solid rgba(220, 38, 38, 0.35);
+    background-color: var(--status-danger-wash);
+    color: var(--status-danger);
+    font-size: 0.82rem;
   }
-  .login-saved-hint,
-  .login-otp-info {
+
+  .login-hint-bar {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 10px;
+    gap: 0.625rem;
     flex-wrap: wrap;
-    border-left: 3px solid var(--primary);
+    padding: 0.625rem 0.75rem;
+    border-radius: var(--radius-control);
+    border: 1px solid var(--border-subtle);
+    background-color: var(--accent-wash);
+    font-size: 0.78rem;
+    color: var(--ink-primary);
   }
+
+  .otp-demo-line {
+    font-size: 0.73rem;
+    color: var(--ink-muted);
+    margin-top: 0.125rem;
+  }
+
+  .form-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 0.875rem;
+  }
+
   .input-icon-wrap {
     position: relative;
   }
+
+  .input-icon-wrap :global(.has-left-icon) {
+    padding-left: 2.125rem;
+  }
+
+  .input-icon-wrap :global(.has-right-icon) {
+    padding-right: 2.375rem;
+  }
+
+  .input-icon-wrap :global(.has-both-icons) {
+    padding-left: 2.125rem;
+    padding-right: 2.375rem;
+  }
+
   .input-icon {
     position: absolute;
-    left: 10px;
+    left: 0.6875rem;
     top: 50%;
     transform: translateY(-50%);
-    color: var(--muted);
+    color: var(--ink-muted);
     display: flex;
     pointer-events: none;
   }
+
   .input-toggle {
     position: absolute;
-    right: 6px;
+    right: 0.25rem;
     top: 50%;
     transform: translateY(-50%);
     background: transparent;
-    border: none;
-    color: var(--muted);
+    border: 0;
+    border-radius: var(--radius-control);
+    color: var(--ink-muted);
     cursor: pointer;
     display: flex;
-    padding: 6px;
+    padding: 0.375rem;
+    transition: color var(--dur-ui) var(--ease-os);
   }
+
+  .input-toggle:hover {
+    color: var(--ink-primary);
+  }
+
+  .otp-input {
+    font-family: var(--font-mono);
+    font-size: 1.15rem;
+    letter-spacing: 0.25em;
+    text-align: center;
+  }
+
   .remember-row {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 0.5rem;
     font-size: 0.78rem;
-    color: var(--muted);
+    font-weight: 500;
+    color: var(--ink-secondary);
     cursor: pointer;
   }
+
   .remember-row input {
-    width: auto;
+    width: 0.9375rem;
+    height: 0.9375rem;
     min-height: auto;
+    accent-color: var(--accent-signal);
   }
+
+  .btn-signal-full {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    width: 100%;
+    height: 2.5rem;
+    padding: 0 1rem;
+    border-radius: var(--radius-control);
+    border: 1px solid var(--accent-signal);
+    background-color: var(--accent-signal);
+    color: var(--ink-on-accent);
+    font-family: var(--font-sans);
+    font-size: 0.88rem;
+    font-weight: 600;
+    cursor: pointer;
+    box-shadow: var(--shadow-raised-sm);
+    transition:
+      background-color var(--dur-ui) var(--ease-os),
+      border-color var(--dur-ui) var(--ease-os),
+      box-shadow var(--dur-ui) var(--ease-os),
+      transform var(--dur-press) var(--ease-os);
+  }
+
+  .btn-signal-full:hover:not(:disabled) {
+    background-color: var(--accent-signal-hover);
+    border-color: var(--accent-signal-hover);
+    box-shadow: var(--shadow-raised);
+  }
+
+  .btn-signal-full:active:not(:disabled) {
+    transform: translateY(1px);
+    box-shadow: var(--shadow-inset-sm);
+  }
+
+  .btn-signal-full:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
+
+  /* Demo Accounts Accordion */
   .demo-card {
-    padding: 14px 16px;
+    background-color: var(--bg-surface);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-panel);
+    box-shadow: var(--shadow-raised-sm);
+    padding: 0.8125rem 1.125rem;
   }
+
   .demo-toggle {
     appearance: none;
-    border: none;
+    border: 0;
     background: transparent;
     width: 100%;
     padding: 0;
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
+    gap: 0.75rem;
     text-align: left;
     cursor: pointer;
-    color: var(--text-strong);
     font-family: var(--font-sans);
+    font-size: 0.82rem;
+    font-weight: 600;
+    color: var(--ink-primary);
   }
-  .demo-toggle strong {
-    display: block;
-    font-size: 0.86rem;
-  }
-  .demo-toggle small {
-    color: var(--muted);
-    font-size: 0.75rem;
-  }
+
   .demo-list {
-    margin-top: 12px;
-    padding-top: 12px;
-    border-top: 1px solid var(--border);
+    margin-top: 0.75rem;
+    padding-top: 0.625rem;
+    border-top: 1px solid var(--border-subtle);
     display: flex;
     flex-direction: column;
-    gap: 8px;
   }
+
+  .demo-sub {
+    font-size: 0.72rem;
+    color: var(--ink-muted);
+    margin-bottom: 0.5rem;
+  }
+
   .demo-row {
-    padding: 9px 11px;
-    flex-wrap: nowrap;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.625rem;
+    padding: 0.5625rem 0.25rem;
+    border-bottom: 1px solid var(--border-subtle);
+  }
+
+  .demo-row:last-of-type {
+    border-bottom: 0;
+  }
+
+  .demo-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 0.125rem;
+    min-width: 0;
+  }
+
+  .demo-meta strong {
+    font-size: 0.8rem;
+    color: var(--ink-primary);
+  }
+
+  .demo-meta small {
+    font-size: 0.72rem;
+    color: var(--ink-muted);
+  }
+
+  .demo-sandbox-link {
+    width: 100%;
+    margin-top: 0.625rem;
+    justify-content: center;
   }
 </style>

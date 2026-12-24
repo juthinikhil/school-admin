@@ -1,6 +1,7 @@
 <script lang="ts">
   import { page } from '$app/state';
   import SchoolShell from '#lib/components/SchoolShell.svelte';
+  import CampusOpsQueue from '#lib/components/os/CampusOpsQueue.svelte';
   import Drawer from '#lib/components/Drawer.svelte';
   import EmptyState from '#lib/components/EmptyState.svelte';
   import ErrorState from '#lib/components/ErrorState.svelte';
@@ -166,6 +167,12 @@
         <div class="kpi-sub">{wallets.length} active student wallets</div>
       </div>
     </section>
+
+    {#if canAccess(user, 'Principal', 'Staff', 'Accountant')}
+      <div style="margin-bottom: 16px;">
+        <CampusOpsQueue {user} />
+      </div>
+    {/if}
 
     <section class="card">
       <div class="tabs">

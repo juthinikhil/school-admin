@@ -411,11 +411,18 @@ app.post('/login', loginLimiter, async (req, res) => {
     const { username, password } = req.body || {};
     if (!username || !password) return res.status(400).json({ error: 'Username and password are required' });
 
-    const cleanUsername = String(username).trim().toLowerCase();
-    if (!USERNAME_REGEX.test(cleanUsername)) {
-      return res.status(400).json({ error: 'Username may only contain letters, numbers, dot (.), underscore (_), or hyphen (-)' });
+    const identifier = String(username).trim().toLowerCase();
+    const isEmail = identifier.includes('@');
+    if (isEmail ? !EMAIL_REGEX.test(identifier) : !USERNAME_REGEX.test(identifier)) {
+      return res.status(400).json({ error: isEmail ? 'Enter a valid email address' : 'Username may only contain letters, numbers, dot (.), underscore (_), or hyphen (-)' });
     }
-    const result = await pool.query('SELECT * FROM users WHERE username = $1', [cleanUsername]);
+    const result = await pool.query(
+      `SELECT * FROM users
+       WHERE LOWER(username) = $1 OR LOWER(COALESCE(email, '')) = $1
+       ORDER BY CASE WHEN LOWER(username) = $1 THEN 0 ELSE 1 END
+       LIMIT 1`,
+      [identifier]
+    );
     if (result.rows.length === 0) return res.status(401).json({ error: 'Invalid credentials' });
 
     const u = result.rows[0];

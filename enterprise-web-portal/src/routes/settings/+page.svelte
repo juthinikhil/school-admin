@@ -282,8 +282,8 @@
         <div class="card-header">
           <h4>Appearance</h4>
           <div class="chip-row">
-            <button type="button" class={`chip ${theme === 'light' ? 'active' : ''}`} onclick={() => toggleTheme('light')}>☀ Light Paper</button>
-            <button type="button" class={`chip ${theme === 'dark' ? 'active' : ''}`} onclick={() => toggleTheme('dark')}>☾ Dark Ink</button>
+            <button type="button" class={`chip ${theme === 'light' ? 'active' : ''}`} onclick={() => toggleTheme('light')}>☀ Light</button>
+            <button type="button" class={`chip ${theme === 'dark' ? 'active' : ''}`} onclick={() => toggleTheme('dark')}>☾ Dark</button>
           </div>
         </div>
 
@@ -335,8 +335,8 @@
             <div style="grid-column: 1 / -1; border-top: 1px solid var(--border); padding-top: 12px;">
               <strong style="display: block; margin-bottom: 8px; font-size: 0.85rem;">Surface Mode &amp; Language</strong>
               <div class="chip-row">
-                <button type="button" class={`chip ${siteForm.themeMode === 'light' ? 'active' : ''}`} onclick={() => applyLiveVisual(undefined, 'light')}>☀ Light Paper</button>
-                <button type="button" class={`chip ${siteForm.themeMode === 'dark' ? 'active' : ''}`} onclick={() => applyLiveVisual(undefined, 'dark')}>☾ Dark Ink</button>
+                <button type="button" class={`chip ${siteForm.themeMode === 'light' ? 'active' : ''}`} onclick={() => applyLiveVisual(undefined, 'light')}>☀ Light</button>
+                <button type="button" class={`chip ${siteForm.themeMode === 'dark' ? 'active' : ''}`} onclick={() => applyLiveVisual(undefined, 'dark')}>☾ Dark</button>
                 <button type="button" class={`chip ${siteForm.defaultLang === 'en' ? 'active' : ''}`} onclick={() => applyLiveVisual(undefined, undefined, 'en')}>English</button>
                 <button type="button" class={`chip ${siteForm.defaultLang === 'te' ? 'active' : ''}`} onclick={() => applyLiveVisual(undefined, undefined, 'te')}>తెలుగు</button>
               </div>

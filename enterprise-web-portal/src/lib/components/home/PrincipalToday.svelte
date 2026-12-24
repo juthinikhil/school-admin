@@ -121,8 +121,8 @@
       <small style="color:rgba(255,255,255,0.8);">fees collected</small>
     </div>
     <div style="display:flex;flex-direction:column;gap:8px;">
-      <a class="btn" style="background:#fff;color:var(--primary);border-color:#fff;" href={appHref('/principal-ops')}>Morning Check <ArrowRight size={14} /></a>
-      <a class="btn" style="background:rgba(255,255,255,0.14);color:#fff;border-color:rgba(255,255,255,0.3);" href={appHref('/settings?tab=setup')}><Settings size={14} /> School Setup</a>
+      <a class="btn" style="background:var(--ink-on-chalk);color:var(--bg-chalk);border-color:var(--ink-on-chalk);" href={appHref('/principal-ops')}>Morning Check <ArrowRight size={14} /></a>
+      <a class="btn" style="background:rgba(244,239,228,0.08);color:var(--ink-on-chalk);border-color:rgba(244,239,228,0.34);" href={appHref('/settings?tab=setup')}><Settings size={14} /> School Setup</a>
     </div>
   </div>
 </section>

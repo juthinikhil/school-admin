@@ -1,87 +1,187 @@
 <script lang="ts">
+  interface SeatStudent {
+    id: string;
+    name: string;
+    status: "present" | "absent" | "late" | "unmarked";
+  }
+
   let {
     students,
-    columns = 8,
+    columns = 6,
     onSelect
   }: {
-    students: { id: string; name: string; status: 'present' | 'absent' | 'late' | 'unmarked' }[];
+    students: SeatStudent[];
     columns?: number;
     onSelect?: (id: string) => void;
   } = $props();
 
-  const statusColor: Record<string, string> = {
-    present: 'var(--viz-4)',
-    absent: 'var(--viz-6)',
-    late: 'var(--viz-5)',
-    unmarked: 'var(--border-strong)'
+  const codeMap: Record<SeatStudent["status"], string> = {
+    present: "P",
+    absent: "A",
+    late: "L",
+    unmarked: "—"
   };
-  const statusLabel: Record<string, string> = {
-    present: 'Present',
-    absent: 'Absent',
-    late: 'Late',
-    unmarked: 'Unmarked'
-  };
-  function initials(name: string): string {
-    return name.split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase();
+
+  function getInitials(name: string): string {
+    const parts = name.trim().split(/\s+/).filter(Boolean);
+    if (parts.length === 0) return "?";
+    if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+    return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
   }
-  const counts = $derived.by(() => {
-    const c = { present: 0, absent: 0, late: 0, unmarked: 0 };
-    for (const s of students) c[s.status] = (c[s.status] || 0) + 1;
-    return c;
-  });
 </script>
 
-<div class="seating-wrap">
-  <div class="seating-legend">
-    {#each Object.keys(statusLabel) as k}
-      <span class="legend-dot"><i style={`background:${statusColor[k]};`}></i> {statusLabel[k]} · {counts[k as keyof typeof counts] || 0}</span>
-    {/each}
-  </div>
-  <div class="seating-grid" style={`grid-template-columns:repeat(${columns},minmax(0,1fr));`}>
-    {#each students as s (s.id)}
+<div class="df-seating-wrap">
+  <div
+    class="df-seating-grid"
+    style:--seat-cols={columns}
+    role="grid"
+    aria-label="Classroom attendance register map"
+  >
+    {#each students as student (student.id)}
       <button
         type="button"
-        class="seat"
-        class:present={s.status === 'present'}
-        class:absent={s.status === 'absent'}
-        class:late={s.status === 'late'}
-        title={`${s.name} — ${statusLabel[s.status]}`}
-        aria-label={`${s.name}, ${statusLabel[s.status]}`}
-        onclick={() => onSelect?.(s.id)}
+        class={`df-desk status-${student.status}`}
+        onclick={() => onSelect?.(student.id)}
+        disabled={!onSelect}
+        title={`${student.name} — ${student.status.toUpperCase()}`}
+        aria-label={`${student.name}, ${student.status}`}
       >
-        <span class="seat-dot" style={`background:${statusColor[s.status]};`}></span>
-        <span class="seat-initials">{initials(s.name)}</span>
+        <span class="df-desk-stamp">{codeMap[student.status]}</span>
+        <span class="df-desk-name">{getInitials(student.name)}</span>
       </button>
     {/each}
+  </div>
+
+  <div class="df-seating-legend" aria-label="Attendance status legend">
+    <span class="df-leg-item">
+      <span class="df-leg-sq is-present"></span> Present (P)
+    </span>
+    <span class="df-leg-item">
+      <span class="df-leg-sq is-absent"></span> Absent (A)
+    </span>
+    <span class="df-leg-item">
+      <span class="df-leg-sq is-late"></span> Late (L)
+    </span>
+    <span class="df-leg-item">
+      <span class="df-leg-sq is-unmarked"></span> Unmarked
+    </span>
   </div>
 </div>
 
 <style>
-  .seating-wrap { display: flex; flex-direction: column; gap: 14px; }
-  .seating-legend { display: flex; flex-wrap: wrap; gap: 14px; }
-  .seating-grid { display: grid; gap: 8px; }
-  .seat {
-    appearance: none;
+  .df-seating-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 0.875rem;
+  }
+
+  .df-seating-grid {
+    display: grid;
+    grid-template-columns: repeat(var(--seat-cols, 6), minmax(0, 1fr));
+    gap: 0.5rem;
+  }
+
+  .df-desk {
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 5px;
-    aspect-ratio: 1 / 1;
-    border-radius: var(--radius-sm, 10px);
-    border: 1px solid var(--border);
-    background: var(--surface-subtle);
-    background-image: linear-gradient(180deg, var(--glass, rgba(255,255,255,0.03)), transparent);
+    gap: 0.1875rem;
+    min-height: 3.375rem;
+    padding: 0.375rem 0.25rem;
+    border-radius: var(--radius-control);
+    border: 1.5px solid var(--rule-strong);
+    background-color: var(--bg-paper);
+    color: var(--ink-primary);
     cursor: pointer;
-    transition: transform 0.12s ease, border-color 0.12s ease, box-shadow 0.12s ease;
-    padding: 4px;
+    transition:
+      transform var(--dur-press) var(--ease-stamp),
+      background-color var(--dur-ui) var(--ease-ui),
+      border-color var(--dur-ui) var(--ease-ui);
   }
-  .seat:hover { transform: translateY(-2px); border-color: var(--border-strong); }
-  .seat.present { border-color: color-mix(in srgb, var(--viz-4) 40%, transparent); }
-  .seat.absent { border-color: color-mix(in srgb, var(--viz-6) 45%, transparent); }
-  .seat.late { border-color: color-mix(in srgb, var(--viz-5) 45%, transparent); }
-  .seat-dot { width: 8px; height: 8px; border-radius: 999px; }
-  .seat.present .seat-dot { box-shadow: 0 0 10px -1px var(--viz-4); }
-  .seat-initials { font-family: var(--font-mono); font-size: 0.66rem; font-weight: 600; color: var(--text); }
-  @media (max-width: 640px) { .seating-grid { grid-template-columns: repeat(5, minmax(0, 1fr)) !important; } }
+
+  .df-desk:disabled {
+    cursor: default;
+  }
+
+  .df-desk:not(:disabled):hover {
+    border-color: var(--ink-primary);
+  }
+
+  .df-desk:not(:disabled):active {
+    transform: scale(0.93);
+  }
+
+  .df-desk-stamp {
+    font-family: var(--font-mono);
+    font-size: 0.875rem;
+    font-weight: 600;
+    line-height: 1;
+    letter-spacing: 0.04em;
+  }
+
+  .df-desk-name {
+    font-family: var(--font-kicker);
+    font-size: 0.65rem;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    opacity: 0.85;
+  }
+
+  .df-desk.status-present {
+    background-color: var(--status-ok);
+    border-color: var(--status-ok);
+    color: var(--ink-on-accent);
+  }
+
+  .df-desk.status-absent {
+    background-color: var(--status-danger);
+    border-color: var(--status-danger);
+    color: #FCF9F2;
+  }
+
+  .df-desk.status-late {
+    background-color: var(--status-warn);
+    border-color: var(--status-warn);
+    color: #FCF9F2;
+  }
+
+  .df-desk.status-unmarked {
+    background-color: var(--bg-paper);
+    border: 1.5px dashed var(--rule-strong);
+    color: var(--ink-muted);
+  }
+
+  .df-seating-legend {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 1rem;
+    padding-top: 0.625rem;
+    border-top: 1px solid var(--rule-subtle);
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    color: var(--ink-secondary);
+  }
+
+  .df-leg-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+  }
+
+  .df-leg-sq {
+    width: 0.5rem;
+    height: 0.5rem;
+    border-radius: 0px;
+    display: inline-block;
+  }
+
+  .df-leg-sq.is-present { background-color: var(--status-ok); }
+  .df-leg-sq.is-absent { background-color: var(--status-danger); }
+  .df-leg-sq.is-late { background-color: var(--status-warn); }
+  .df-leg-sq.is-unmarked {
+    background-color: var(--bg-paper);
+    border: 1px dashed var(--rule-strong);
+  }
 </style>

@@ -97,8 +97,7 @@
 <div class="notif-wrap" bind:this={wrapEl}>
   <button
     type="button"
-    class="icon-btn"
-    style="position:relative;"
+    class="icon-btn notif-trigger"
     onclick={() => (open = !open)}
     aria-label={`Alerts${unreadCount > 0 ? ` (${unreadCount} unread)` : ''}`}
     aria-expanded={open}
@@ -110,30 +109,49 @@
   </button>
 
   {#if open}
-    <div class="notif-backdrop" role="presentation" transition:fade={{ duration: 140 }} onclick={() => (open = false)}></div>
-    <div class="notif-popover" role="dialog" aria-label="Campus alerts" transition:fly={{ y: -6, duration: 160, easing: cubicOut }}>
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding-bottom:6px;border-bottom:1px solid var(--border);">
-        <div style="display:flex;align-items:center;gap:6px;">
-          <strong style="font-size:0.84rem;color:var(--text-strong);">Campus Alerts</strong>
+    <div
+      class="notif-backdrop"
+      role="presentation"
+      transition:fade={{ duration: 140 }}
+      onclick={() => (open = false)}
+    ></div>
+    <div
+      class="notif-popover df-alerts"
+      role="dialog"
+      aria-label="Campus alerts"
+      transition:fly={{ y: -6, duration: 160, easing: cubicOut }}
+    >
+      <div class="df-alerts-head">
+        <div class="df-alerts-title-row">
+          <strong class="df-alerts-title">Campus Alerts</strong>
           <span class={`badge ${connected ? 'good' : 'warn'}`}>{connected ? 'Live' : 'Ready'}</span>
         </div>
-        <div class="chip-row">
+        <div class="df-alerts-actions">
           <button type="button" class="btn btn-sm" onclick={markAllRead}>Mark read</button>
-          <button type="button" class="icon-btn" style="width:28px;height:28px;" onclick={() => (open = false)} aria-label="Close alerts">
+          <button
+            type="button"
+            class="icon-btn df-alerts-close"
+            onclick={() => (open = false)}
+            aria-label="Close alerts"
+          >
             <X size={13} />
           </button>
         </div>
       </div>
+
       {#if notifs.length}
-        <div class="list-stack">
+        <div class="df-alerts-list">
           {#each notifs as it}
             <a
-              class="list-item"
+              class="df-alert-item"
+              class:is-unread={!it.isRead}
               href={appHref(it.href)}
               onclick={() => markRead(it)}
-              style={it.isRead ? '' : 'border-left:3px solid var(--accent);background:var(--surface-subtle);'}
             >
-              <div>
+              {#if !it.isRead}
+                <span class="df-unread-sq" aria-hidden="true"></span>
+              {/if}
+              <div class="df-alert-copy">
                 <strong>{it.title}</strong>
                 <small>{it.sub}</small>
               </div>
@@ -141,8 +159,173 @@
           {/each}
         </div>
       {:else}
-        <small style="color:var(--muted);padding:12px 0;text-align:center;">All caught up.</small>
+        <div class="df-alerts-empty">All caught up.</div>
       {/if}
     </div>
   {/if}
 </div>
+
+<style>
+  .notif-wrap {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+  }
+
+  .notif-trigger {
+    position: relative;
+  }
+
+  .notif-badge {
+    position: absolute;
+    top: 0.0625rem;
+    right: 0.0625rem;
+    min-width: 0.9375rem;
+    height: 0.9375rem;
+    padding: 0 0.1875rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: var(--radius-tag);
+    background-color: var(--accent-signal);
+    color: var(--ink-on-accent);
+    font-family: var(--font-mono);
+    font-size: 0.6rem;
+    font-weight: 600;
+  }
+
+  .notif-popover {
+    position: absolute;
+    top: calc(100% + 0.5rem);
+    right: 0;
+    z-index: 65;
+    width: min(23.75rem, calc(100vw - 1.5rem));
+    max-height: 28.75rem;
+    overflow-y: auto;
+  }
+
+  .notif-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    background: transparent;
+  }
+
+  .df-alerts {
+    padding: 0;
+    overflow: hidden;
+    background-color: var(--bg-elevated);
+    border: 1px solid var(--rule-strong);
+    border-radius: var(--radius-overlay);
+    box-shadow: var(--shadow-popover);
+  }
+
+  .df-alerts-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.75rem 0.875rem;
+    background-color: var(--bg-paper);
+    border-bottom: var(--rule-double);
+  }
+
+  .df-alerts-title-row {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .df-alerts-title {
+    font-family: var(--font-display);
+    font-size: 0.98rem;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    color: var(--ink-primary);
+  }
+
+  .df-alerts-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.375rem;
+  }
+
+  .df-alerts-close {
+    width: 1.75rem;
+    height: 1.75rem;
+  }
+
+  .df-alerts-list {
+    display: flex;
+    flex-direction: column;
+    max-height: 22.5rem;
+    overflow-y: auto;
+  }
+
+  .df-alert-item {
+    position: relative;
+    display: flex;
+    align-items: flex-start;
+    gap: 0.625rem;
+    padding: 0.6875rem 0.875rem;
+    border-bottom: 1px solid var(--rule-subtle);
+    border-left: 3px solid transparent;
+    background-color: var(--bg-canvas);
+    color: var(--ink-secondary);
+    text-decoration: none;
+    transition:
+      background-color var(--dur-ui) var(--ease-ui),
+      border-left-color var(--dur-ui) var(--ease-ui);
+  }
+
+  .df-alert-item:last-child {
+    border-bottom: 0;
+  }
+
+  .df-alert-item:hover {
+    background-color: var(--bg-recessed);
+    text-decoration: none;
+  }
+
+  .df-alert-item.is-unread {
+    background-color: var(--bg-paper);
+    border-left-color: var(--accent-seal);
+    color: var(--ink-primary);
+  }
+
+  .df-unread-sq {
+    width: 0.3125rem;
+    height: 0.3125rem;
+    margin-top: 0.375rem;
+    flex-shrink: 0;
+    background-color: var(--accent-seal);
+  }
+
+  .df-alert-copy {
+    display: flex;
+    flex-direction: column;
+    gap: 0.125rem;
+    min-width: 0;
+  }
+
+  .df-alert-copy strong {
+    font-size: var(--text-sm);
+    font-weight: 600;
+    color: var(--ink-primary);
+    line-height: 1.35;
+  }
+
+  .df-alert-copy small {
+    font-size: 0.75rem;
+    color: var(--ink-muted);
+    line-height: 1.4;
+  }
+
+  .df-alerts-empty {
+    padding: 1.375rem 0.875rem;
+    text-align: center;
+    font-family: var(--font-mono);
+    font-size: 0.78rem;
+    color: var(--ink-muted);
+  }
+</style>

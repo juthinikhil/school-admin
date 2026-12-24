@@ -1,6 +1,7 @@
 <script lang="ts">
   import { page } from '$app/state';
   import SchoolShell from '#lib/components/SchoolShell.svelte';
+  import PowerActionsStrip from '#lib/components/os/PowerActionsStrip.svelte';
   import Drawer from '#lib/components/Drawer.svelte';
   import QrSvg from '#lib/components/QrSvg.svelte';
   import EmptyState from '#lib/components/EmptyState.svelte';
@@ -235,6 +236,12 @@
       <div class="kpi-card"><div class="kpi-label">Collected (₹)</div><div class="kpi-value">{inr(summary.paidAmount)}</div></div>
       <div class="kpi-card"><div class="kpi-label">Pending Dues (₹)</div><div class="kpi-value">{inr(summary.pendingAmount)}</div></div>
     </section>
+
+    {#if isFinanceAdmin}
+      <div class="no-print" style="margin-bottom: 16px;">
+        <PowerActionsStrip {user} compact />
+      </div>
+    {/if}
 
     <section class="card">
       <div class="card-header">
@@ -632,22 +639,22 @@
   .record-cards {
     display: none;
     flex-direction: column;
-    gap: 10px;
+    gap: 0.625rem;
   }
   .record-card {
     border: 1px solid var(--border);
     border-radius: var(--radius-sm);
     background: var(--surface);
-    padding: 12px 14px;
+    padding: 0.75rem 0.875rem;
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 0.625rem;
   }
   .record-card-head {
     display: flex;
     justify-content: space-between;
     align-items: flex-start;
-    gap: 10px;
+    gap: 0.625rem;
   }
   .record-card-title {
     display: block;
@@ -664,8 +671,8 @@
   .record-card-fields {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 8px;
-    padding-top: 8px;
+    gap: 0.5rem;
+    padding-top: 0.5rem;
     border-top: 1px solid var(--border);
     font-size: 0.82rem;
     color: var(--text);

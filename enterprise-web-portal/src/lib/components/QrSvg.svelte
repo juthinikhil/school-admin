@@ -1,24 +1,34 @@
 <script lang="ts">
-  import QRCode from 'qrcode';
+  import QRCode from "qrcode";
 
-  let { value = 'JANANVARTA', size = 104 }: { value?: string; size?: number } = $props();
-  let svgHtml = $state('');
+  let { value = "", size = 96 }: { value?: string; size?: number } = $props();
+
+  let svgMarkup = $state("");
 
   $effect(() => {
-    const text = String(value || 'JANANVARTA');
+    const payload = value.trim();
+    if (!payload) {
+      svgMarkup = "";
+      return;
+    }
+
     let cancelled = false;
-    QRCode.toString(text, {
-      type: 'svg',
+    QRCode.toString(payload, {
+      type: "svg",
+      width: size,
       margin: 1,
-      errorCorrectionLevel: 'M',
-      color: { dark: '#191510', light: '#ffffff' }
+      color: {
+        dark: "#181A18",
+        light: "#FCF9F2"
+      }
     })
       .then((svg) => {
-        if (!cancelled) svgHtml = svg;
+        if (!cancelled) svgMarkup = svg;
       })
       .catch(() => {
-        if (!cancelled) svgHtml = '';
+        if (!cancelled) svgMarkup = "";
       });
+
     return () => {
       cancelled = true;
     };
@@ -26,22 +36,67 @@
 </script>
 
 <div
-  class="qr-frame"
-  style={`width:${size}px;height:${size}px;display:inline-flex;align-items:center;justify-content:center;background:#fff;padding:6px;border-radius:var(--radius-sm);border:1px solid var(--border);overflow:hidden;flex-shrink:0;`}
+  class="df-qr-frame"
+  style:width={`${size + 12}px`}
+  style:height={`${size + 12}px`}
   role="img"
-  aria-label={`Scannable QR code for ${value}`}
+  aria-label={value ? `Verification QR code for ${value}` : "Verification QR code"}
 >
-  {#if svgHtml}
-    {@html svgHtml}
+  {#if svgMarkup}
+    <div class="df-qr-svg" style:width={`${size}px`} style:height={`${size}px`}>
+      {@html svgMarkup}
+    </div>
   {:else}
-    <span style="font-size:0.65rem;color:var(--muted);">QR</span>
+    <div class="df-qr-empty" style:width={`${size}px`} style:height={`${size}px`}>
+      <span>QR</span>
+    </div>
   {/if}
 </div>
 
 <style>
-  .qr-frame :global(svg) {
+  .df-qr-frame {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0.3125rem;
+    background-color: #FCF9F2;
+    border: 1px solid var(--rule-ink);
+    border-radius: var(--radius-none);
+    flex-shrink: 0;
+  }
+
+  .df-qr-frame::before {
+    content: "";
+    position: absolute;
+    inset: -0.1875rem;
+    pointer-events: none;
+    background:
+      linear-gradient(to right, var(--accent-brass) 7px, transparent 7px) 0 0,
+      linear-gradient(to bottom, var(--accent-brass) 7px, transparent 7px) 0 0,
+      linear-gradient(to left, var(--accent-brass) 7px, transparent 7px) 100% 0,
+      linear-gradient(to bottom, var(--accent-brass) 7px, transparent 7px) 100% 0,
+      linear-gradient(to right, var(--accent-brass) 7px, transparent 7px) 0 100%,
+      linear-gradient(to top, var(--accent-brass) 7px, transparent 7px) 0 100%,
+      linear-gradient(to left, var(--accent-brass) 7px, transparent 7px) 100% 100%,
+      linear-gradient(to top, var(--accent-brass) 7px, transparent 7px) 100% 100%;
+    background-repeat: no-repeat;
+    background-size: 7px 1.5px, 1.5px 7px;
+  }
+
+  .df-qr-svg :global(svg) {
+    display: block;
     width: 100%;
     height: 100%;
-    display: block;
+  }
+
+  .df-qr-empty {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px dashed var(--rule-strong);
+    font-family: var(--font-mono);
+    font-size: 0.7rem;
+    color: var(--ink-muted);
   }
 </style>

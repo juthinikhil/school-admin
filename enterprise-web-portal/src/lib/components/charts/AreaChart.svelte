@@ -41,34 +41,89 @@
   const palette = ['var(--viz-1)', 'var(--viz-2)', 'var(--viz-3)', 'var(--viz-5)', 'var(--viz-6)'];
 </script>
 
-<div class="chart-area">
+<div class="chart-area df-area-chart">
   <svg viewBox={`0 0 ${W} ${height}`} role="img" aria-label={series.map((s) => s.label).join(', ')}>
     <defs>
       {#each series as s, si}
         <linearGradient id={`area-${uid}-${si}`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stop-color={s.color || palette[si % palette.length]} stop-opacity="0.28" />
+          <stop offset="0%" stop-color={s.color || palette[si % palette.length]} stop-opacity="0.14" />
           <stop offset="100%" stop-color={s.color || palette[si % palette.length]} stop-opacity="0" />
         </linearGradient>
       {/each}
     </defs>
 
-    {#each gridLines as g}
-      <line x1={padL} y1={g.yy} x2={W - padR} y2={g.yy} stroke="var(--border)" stroke-width="1" />
-      <text x={padL - 8} y={g.yy + 3.5} text-anchor="end" font-size="9" fill="var(--muted)" font-family="var(--font-mono)">{valueFormat(g.v)}</text>
+    {#each gridLines as g, gi}
+      <line
+        x1={padL}
+        y1={g.yy}
+        x2={W - padR}
+        y2={g.yy}
+        stroke={gi === 0 ? 'var(--rule-strong)' : 'var(--rule-subtle)'}
+        stroke-width={gi === 0 ? '1.25' : '1'}
+        stroke-dasharray={gi === 0 ? undefined : '2 3'}
+      />
+      <text
+        x={padL - 8}
+        y={g.yy + 3.5}
+        text-anchor="end"
+        font-size="9.5"
+        fill="var(--ink-muted)"
+        font-family="var(--font-mono)"
+      >
+        {valueFormat(g.v)}
+      </text>
     {/each}
 
     {#each series as s, si}
+      {@const strokeColor = s.color || palette[si % palette.length]}
       <path d={areaPath(s.points)} fill={`url(#area-${uid}-${si})`} />
-      <path d={linePath(s.points)} fill="none" stroke={s.color || palette[si % palette.length]} stroke-width="2.25" stroke-linejoin="round" stroke-linecap="round" />
+      <path
+        d={linePath(s.points)}
+        fill="none"
+        stroke={strokeColor}
+        stroke-width="1.85"
+        stroke-linejoin="miter"
+        stroke-linecap="square"
+      />
       {#each s.points as v, i}
-        <circle cx={x(i)} cy={y(v)} r="2.6" fill="var(--surface)" stroke={s.color || palette[si % palette.length]} stroke-width="1.8">
+        <rect
+          x={x(i) - 2.25}
+          y={y(v) - 2.25}
+          width="4.5"
+          height="4.5"
+          fill="var(--bg-paper)"
+          stroke={strokeColor}
+          stroke-width="1.5"
+        >
           <title>{s.label}: {valueFormat(v)}</title>
-        </circle>
+        </rect>
       {/each}
     {/each}
 
     {#each labels as lb, i}
-      <text x={x(i)} y={height - 7} text-anchor="middle" font-size="9" fill="var(--muted)" font-family="var(--font-mono)">{lb}</text>
+      <text
+        x={x(i)}
+        y={height - 7}
+        text-anchor="middle"
+        font-size="9.5"
+        fill="var(--ink-muted)"
+        font-family="var(--font-mono)"
+      >
+        {lb}
+      </text>
     {/each}
   </svg>
 </div>
+
+<style>
+  .df-area-chart {
+    width: 100%;
+    overflow: hidden;
+  }
+
+  .df-area-chart svg {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+</style>

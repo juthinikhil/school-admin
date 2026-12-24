@@ -124,7 +124,9 @@
   >
     <div class="cmd-dialog" role="dialog" aria-modal="true" aria-label="Jump to task, student, or page">
       <div class="cmd-input-row">
-        <Search size={16} />
+        <span class="cmd-search-ico" aria-hidden="true">
+          <Search size={16} />
+        </span>
         <input
           bind:this={inputEl}
           bind:value={query}
@@ -133,34 +135,213 @@
           placeholder="Search student, class, UPI receipt, TC, hostel..."
           aria-label="Command search"
         />
-        <button type="button" class="icon-btn" style="width:32px;height:32px;flex-shrink:0;" onclick={() => (open = false)} aria-label="Close command bar">
+        <button
+          type="button"
+          class="icon-btn cmd-close"
+          onclick={() => (open = false)}
+          aria-label="Close command bar"
+        >
           <X size={14} />
         </button>
       </div>
+
       <div class="cmd-list">
         <div class="cmd-head">
           {#if loading}Indexing campus records…{:else if query.trim()}Matches ({filtered.length}){:else}Quick Actions{/if}
         </div>
+
         {#if filtered.length}
           {#each filtered as it, idx}
             <button
               type="button"
               class="cmd-item"
-              style={`width:100%;text-align:left;border-left:0;border-right:0;border-top:0;background:${idx === activeIdx ? 'var(--primary-soft)' : 'transparent'};`}
+              class:is-active={idx === activeIdx}
               onmouseenter={() => (activeIdx = idx)}
               onclick={() => pick(it.href)}
             >
-              <div>
+              <div class="cmd-item-copy">
                 <strong>{it.title}</strong>
                 <small>{it.subtitle}</small>
               </div>
-              <ArrowRight size={14} />
+              <span class="cmd-item-arrow" aria-hidden="true">
+                <ArrowRight size={14} />
+              </span>
             </button>
           {/each}
         {:else}
-          <div style="padding:18px;text-align:center;color:var(--muted);font-size:0.84rem;">No matching tasks or records.</div>
+          <div class="cmd-empty">No matching tasks or records.</div>
         {/if}
+      </div>
+
+      <div class="cmd-foot" aria-hidden="true">
+        <span><kbd>↑</kbd><kbd>↓</kbd> Navigate</span>
+        <span><kbd>↵</kbd> Open</span>
+        <span><kbd>Esc</kbd> Close</span>
       </div>
     </div>
   </div>
 {/if}
+
+<style>
+  .cmd-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 110;
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    padding: min(12vh, 5.5rem) 1rem 1.5rem;
+    background-color: var(--bg-scrim);
+  }
+
+  .cmd-dialog {
+    width: min(37.5rem, 100%);
+    background-color: var(--bg-elevated);
+    border: 1px solid var(--rule-ink);
+    border-radius: var(--radius-overlay);
+    box-shadow: var(--shadow-overlay);
+    overflow: hidden;
+  }
+
+  .cmd-input-row {
+    display: flex;
+    align-items: center;
+    gap: 0.625rem;
+    height: 3rem;
+    padding: 0 0.75rem 0 1rem;
+    background-color: var(--bg-paper);
+    border-bottom: 2px solid var(--rule-strong);
+  }
+
+  .cmd-search-ico {
+    display: inline-flex;
+    color: var(--ink-muted);
+    flex-shrink: 0;
+  }
+
+  .cmd-input-row input {
+    flex: 1 1 auto;
+    min-width: 0;
+    height: 100%;
+    padding: 0;
+    border: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    outline: none !important;
+    font-family: var(--font-sans);
+    font-size: 0.95rem;
+    color: var(--ink-primary);
+  }
+
+  .cmd-close {
+    width: 2rem;
+    height: 2rem;
+    flex-shrink: 0;
+  }
+
+  .cmd-list {
+    max-height: min(56vh, 23.75rem);
+    overflow-y: auto;
+  }
+
+  .cmd-head {
+    padding: 0.5rem 1rem;
+    background-color: var(--bg-recessed);
+    border-bottom: 1px solid var(--rule-subtle);
+    font-family: var(--font-kicker);
+    font-size: var(--text-kicker);
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--ink-muted);
+  }
+
+  .cmd-item {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.625rem 1rem 0.625rem 0.8125rem;
+    text-align: left;
+    border: 0;
+    border-left: 3px solid transparent;
+    border-bottom: 1px solid var(--rule-subtle);
+    background: transparent;
+    color: var(--ink-primary);
+    cursor: pointer;
+    transition:
+      background-color var(--dur-ui) var(--ease-ui),
+      border-left-color var(--dur-ui) var(--ease-ui);
+  }
+
+  .cmd-item:last-child {
+    border-bottom: 0;
+  }
+
+  .cmd-item.is-active {
+    background-color: var(--accent-primary-wash);
+    border-left-color: var(--accent-primary);
+  }
+
+  .cmd-item-copy {
+    display: flex;
+    flex-direction: column;
+    gap: 0.125rem;
+    min-width: 0;
+  }
+
+  .cmd-item-copy strong {
+    font-size: var(--text-sm);
+    font-weight: 600;
+    color: var(--ink-primary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .cmd-item-copy small {
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    color: var(--ink-muted);
+  }
+
+  .cmd-item-arrow {
+    color: var(--ink-muted);
+    flex-shrink: 0;
+  }
+
+  .cmd-item.is-active .cmd-item-arrow {
+    color: var(--accent-primary);
+  }
+
+  .cmd-empty {
+    padding: 1.5rem 1rem;
+    text-align: center;
+    font-family: var(--font-mono);
+    font-size: 0.8rem;
+    color: var(--ink-muted);
+  }
+
+  .cmd-foot {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    padding: 0.5rem 1rem;
+    background-color: var(--bg-recessed);
+    border-top: 1px solid var(--rule-strong);
+    font-family: var(--font-mono);
+    font-size: 0.7rem;
+    color: var(--ink-muted);
+  }
+
+  .cmd-foot kbd {
+    padding: 0.0625rem 0.25rem;
+    margin-right: 0.1875rem;
+    background-color: var(--bg-paper);
+    border: 1px solid var(--rule-strong);
+    border-radius: var(--radius-control);
+    font-size: 0.68rem;
+    color: var(--ink-secondary);
+  }
+</style>

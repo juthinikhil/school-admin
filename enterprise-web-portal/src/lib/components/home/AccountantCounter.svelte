@@ -43,7 +43,7 @@
       loadError = err?.message || 'Could not load fee ledger';
     } finally {
       loading = false;
-      setTimeout(() => searchEl?.focus(), 40);
+      setTimeout(() => searchEl?.focus({ preventScroll: true }), 40);
     }
   }
 
