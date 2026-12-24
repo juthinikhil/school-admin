@@ -13,14 +13,30 @@
 
   let prompt = $state(PRESETS[0].prompt);
   let context = $state('Class 8 · Mathematics · Term 2026–27');
+  let selectedModel = $state('gpt-oss:20b');
+  let models = $state<Array<{ id: string; label: string; backend: string; available: boolean }>>([
+    { id: 'gpt-oss:20b', label: 'GPT-OSS 20B MoE (Recommended)', backend: 'llama-server / ollama', available: true },
+    { id: 'qwen3.5:9b-text-16k', label: 'Qwen 3.5 9B Text-Only', backend: 'ollama', available: true },
+    { id: 'qwen3.5:4b', label: 'Qwen 3.5 4B (Lightweight)', backend: 'ollama', available: true }
+  ]);
   let loading = $state(false);
   let output = $state('');
   let providerInfo = $state('');
+  let backendInfo = $state('');
   let piiRedacted = $state(false);
   let audit = $state<any[]>([]);
   let loadError = $state('');
 
   async function loadAudit(u?: UserProfile) {
+    try {
+      const m = await apiFetch('/api/ai/models');
+      if (Array.isArray(m.models) && m.models.length) {
+        models = m.models;
+      }
+      if (m.defaultModel) {
+        selectedModel = m.defaultModel;
+      }
+    } catch {}
     if (!u || !canAccess(u, 'Principal')) return;
     loadError = '';
     try {
@@ -39,12 +55,13 @@
     try {
       const res = await apiFetch('/api/ai/generate', {
         method: 'POST',
-        body: JSON.stringify({ role: user.role, prompt, context })
+        body: JSON.stringify({ role: user.role, prompt, context, model: selectedModel })
       });
       output = res.reply || 'No response generated.';
-      providerInfo = res.model || 'ai-copilot-gateway';
+      providerInfo = res.model || selectedModel;
+      backendInfo = res.backend || '';
       piiRedacted = Boolean(res.piiSanitized);
-      showToast('AI draft generated');
+      showToast(`Draft ready via ${providerInfo}`);
       await loadAudit(user);
     } catch (err: any) {
       showToast(err.message, true);
@@ -55,8 +72,8 @@
 </script>
 
 <SchoolShell
-  title="Study & Teaching Helper"
-  eyebrow="Safe School Assistant · Privacy Protected"
+  title="Jananvarta AI Desk"
+  eyebrow="Dialogue of Knowledge · Privacy Protected"
   allowedRoles={['Principal', 'Teacher', 'Parent', 'Student']}
   onUser={loadAudit}
 >
@@ -64,37 +81,46 @@
     {@const isPrincipal = canAccess(user, 'Principal')}
 
     <div class="role-scope-banner">
-      <span><strong>Privacy Protection Active:</strong> Student phone numbers, emails, and personal IDs are automatically hidden before generating answers.</span>
-      <span class="badge info">Campus Assistant</span>
+      <span><strong>Privacy Guard Active:</strong> Student phone numbers, emails, and IDs are automatically masked before reaching the local model.</span>
+      <span class="badge info">Local Engine · Zero Cloud</span>
     </div>
 
     <div class="two-col">
       <section class="card">
-        <div class="card-header"><h3>Ask the Study &amp; Teaching Helper</h3></div>
+        <div class="card-header"><h3>Compose a Prompt</h3></div>
         <div class="chip-row" style="margin-bottom: 12px;">
           {#each PRESETS as p}
             <button type="button" class="chip" onclick={() => (prompt = p.prompt)}>{p.label}</button>
           {/each}
         </div>
         <form onsubmit={(e) => runAi(e, user)} class="list">
+          <label class="field">
+            Model Engine
+            <select bind:value={selectedModel}>
+              {#each models as m}
+                <option value={m.id}>{m.label} — {m.backend}</option>
+              {/each}
+            </select>
+          </label>
           <label class="field">Class or Subject Details (optional)<input bind:value={context} /></label>
           <label class="field">Your Question or Topic<textarea required rows={5} bind:value={prompt}></textarea></label>
-          <button class="btn btn-primary" type="submit" disabled={loading}>{loading ? 'Generating...' : '✨ Get Answer'}</button>
+          <button class="btn btn-primary" type="submit" disabled={loading}>{loading ? 'Generating with ' + selectedModel + '…' : 'Generate Draft'}</button>
         </form>
       </section>
 
       <section class="card">
         <div class="card-header">
-          <h3>Generated Answer</h3>
+          <h3>Generated Draft</h3>
           <div class="chip-row">
-            {#if piiRedacted}<span class="badge warn">Personal Info Hidden</span>{/if}
+            {#if piiRedacted}<span class="badge warn">PII Masked</span>{/if}
+            {#if backendInfo}<span class="badge info">{backendInfo}</span>{/if}
             {#if providerInfo}<span class="badge good">{providerInfo}</span>{/if}
           </div>
         </div>
         {#if output}
-          <pre style="white-space: pre-wrap; font-family: inherit; margin: 0; line-height: 1.55;">{output}</pre>
+          <pre style="white-space: pre-wrap; font-family: inherit; margin: 0; line-height: 1.65;">{output}</pre>
         {:else}
-          <p><small>Pick a preset or enter a prompt on the left to generate question papers, lesson plans, or parent circulars.</small></p>
+          <p><small>Choose a model (including <strong>GPT-OSS 20B</strong> on the direct GPU engine) and enter a prompt to draft question papers, lesson plans, circulars, or student study hints.</small></p>
         {/if}
       </section>
     </div>
@@ -102,8 +128,8 @@
     {#if isPrincipal}
       <section class="card">
         <div class="card-header">
-          <h3>School Helper Activity Log</h3>
-          <span class="badge info">{audit.length} requests</span>
+          <h3>Jananvarta AI Audit Ledger</h3>
+          <span class="badge info">{audit.length} entries</span>
         </div>
         {#if loadError}
           <ErrorState message={loadError} onRetry={() => loadAudit(user)} />
@@ -112,12 +138,12 @@
           {#if audit.length}
             {#each audit.slice(0, 12) as a}
               <div class="list-item">
-                <div><strong>{a.username}</strong> ({a.role}) · {a.model}<small>{a.sanitizedPrompt}</small></div>
+                <div><strong>{a.username}</strong> ({a.role}) · <span class="mono">{a.model}</span><small>{a.sanitizedPrompt}</small></div>
                 <span class={`badge ${a.riskFlag && a.riskFlag !== 'None' ? 'bad' : 'good'}`}>{a.riskFlag || 'Clean'}</span>
               </div>
             {/each}
           {:else}
-            <EmptyState title="No AI activity yet" hint="Generated drafts and privacy-redaction events will be logged here." />
+            <EmptyState title="No AI entries yet" hint="Generated drafts and privacy-masking events are logged in this ledger." />
           {/if}
         </div>
       </section>

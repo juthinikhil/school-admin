@@ -5,7 +5,7 @@
   import EmptyState from '#lib/components/EmptyState.svelte';
   import ErrorState from '#lib/components/ErrorState.svelte';
   import { downloadPdfDocument } from '#lib/pdf-export';
-  import { IS_STATIC_DEMO, apiFetch, appHref, canAccess, showToast, type UserProfile } from '#lib/school.svelte';
+  import { IS_STATIC_DEMO, apiFetch, appHref, canAccess, getActiveTenantId, getToken, showToast, type UserProfile } from '#lib/school.svelte';
 
   function exportCertificatePdf(c: any) {
     downloadPdfDocument({
@@ -24,22 +24,53 @@
         `This is to certify that ${c.studentName || 'the student'} (ID: ${c.studentId || '—'}) of ${c.classGrade || 'our school'} is a bonafide student of this institution.`,
         c.details ? `Details & Remarks: ${c.details}` : 'Issued for official academic and scholarship verification purposes.'
       ],
-      footerNote: 'School OS Enterprise • Digitally Generated Official Certificate'
+      footerNote: 'Jananvarta • Digitally Generated Official Certificate'
     });
     showToast(`Downloaded ${c.certType} Certificate PDF`);
   }
 
   const SERVICES = [
-    { key: 'auth', label: 'School Logins & Accounts', port: 4100, url: '/api/auth/health' },
-    { key: 'academic', label: 'Marks, Homework & Syllabus', port: 4101, url: '/api/academic/health' },
-    { key: 'attendance', label: 'Attendance & School Bus', port: 4102, url: '/api/attendance/health' },
-    { key: 'billing', label: 'School Fees & Receipts (₹)', port: 4103, url: '/api/billing/health' },
-    { key: 'comms', label: 'Notices, Library & Certificates', port: 4104, url: '/api/comms/health' },
-    { key: 'hr', label: 'Salaries & School Expenses', port: 4105, url: '/api/hr/health' },
-    { key: 'admissions', label: 'New Admissions', port: 4106, url: '/api/admissions/health' },
-    { key: 'notify', label: 'Email, WhatsApp & SMS Alerts', port: 4107, url: '/api/notify/health' },
-    { key: 'ai', label: 'Study & Teaching Helper', port: 5102, url: '/api/ai/health' }
+    { key: 'auth', label: 'School Logins & Accounts', port: 4000, url: '/api/auth/health' },
+    { key: 'academic', label: 'Marks, Homework & Syllabus', port: 4001, url: '/api/academic/health' },
+    { key: 'attendance', label: 'Attendance & School Bus', port: 4002, url: '/api/attendance/health' },
+    { key: 'billing', label: 'School Fees & Receipts (₹)', port: 4003, url: '/api/billing/health' },
+    { key: 'comms', label: 'Notices, Library & Certificates', port: 4004, url: '/api/comms/health' },
+    { key: 'hr', label: 'Salaries & School Expenses', port: 4005, url: '/api/hr/health' },
+    { key: 'admissions', label: 'New Admissions', port: 4006, url: '/api/admissions/health' },
+    { key: 'notify', label: 'Email, WhatsApp & SMS Alerts', port: 4007, url: '/api/notify/health' },
+    { key: 'ai', label: 'Study & Teaching Helper', port: 5002, url: '/api/ai/health' }
   ];
+
+  async function downloadDocument(doc: any) {
+    if (IS_STATIC_DEMO) {
+      showToast(`Demo preview: ${doc.fileName}`);
+      return;
+    }
+    try {
+      const res = await fetch(appHref(`/api/comms/documents/${doc.id}/download`), {
+        headers: { Authorization: `Bearer ${getToken()}`, 'X-Tenant-Id': getActiveTenantId() }
+      });
+      if (!res.ok) throw new Error('Could not download document');
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = doc.fileName || 'document';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (err: any) {
+      showToast(err.message || 'Download failed', true);
+    }
+  }
+
+  function utf8ToBase64(text: string): string {
+    const bytes = new TextEncoder().encode(text);
+    let bin = '';
+    for (const b of bytes) bin += String.fromCharCode(b);
+    return btoa(bin);
+  }
 
   let tab = $state<'holidays' | 'transport' | 'library' | 'certs' | 'docs' | 'health'>('holidays');
   let loadError = $state('');
@@ -316,18 +347,13 @@
                   <small>{doc.fileName} · {Math.max(1, Math.round((doc.sizeBytes || 0) / 1024))} KB {doc.studentId ? `· Student ${doc.studentId}` : ''} · By {doc.uploadedBy || 'Office'}</small>
                 </div>
                 <div class="chip-row">
-                  <a
+                  <button
                     class="btn btn-soft btn-sm"
-                    href={IS_STATIC_DEMO ? '#' : appHref(`/api/comms/documents/${doc.id}/download`)}
-                    onclick={(e) => {
-                      if (IS_STATIC_DEMO) {
-                        e.preventDefault();
-                        showToast(`Demo preview: ${doc.fileName}`);
-                      }
-                    }}
+                    type="button"
+                    onclick={() => downloadDocument(doc)}
                   >
                     Download ↓
-                  </a>
+                  </button>
                   {#if isAdmin}
                     <button
                       class="btn btn-danger btn-sm"
@@ -466,7 +492,7 @@
           try {
             const payload = docForm.contentBase64
               ? docForm
-              : { ...docForm, contentBase64: btoa(`School OS Document: ${docForm.title}\nGenerated on ${new Date().toISOString()}`) };
+              : { ...docForm, contentBase64: utf8ToBase64(`Jananvarta Document: ${docForm.title}\nGenerated on ${new Date().toISOString()}`) };
             await apiFetch('/api/comms/documents', { method: 'POST', body: JSON.stringify(payload) });
             docOpen = false;
             docForm = { title: '', category: 'Admission Doc', studentId: '', fileName: 'sample-note.txt', mimeType: 'text/plain', contentBase64: '' };

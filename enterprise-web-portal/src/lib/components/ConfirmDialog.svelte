@@ -36,21 +36,19 @@
   <div
     class="confirm-backdrop"
     transition:fade={{ duration: 160 }}
-    onclick={() => !busy && onCancel()}
+    onclick={(e) => {
+      if (e.target === e.currentTarget && !busy) onCancel();
+    }}
     role="presentation"
   >
     <div
       class="confirm-modal card"
       transition:fly={{ y: 14, duration: 220, easing: cubicOut }}
-      onclick={(e) => e.stopPropagation()}
       role="alertdialog"
       aria-modal="true"
       aria-labelledby="confirm-dialog-title"
       aria-describedby="confirm-dialog-message"
       tabindex="-1"
-      onkeydown={(e) => {
-        if (e.key === 'Escape' && !busy) onCancel();
-      }}
     >
       <div class="confirm-head">
         <div class="confirm-icon" class:danger>
@@ -85,9 +83,8 @@
   .confirm-backdrop {
     position: fixed;
     inset: 0;
-    background: rgba(15, 23, 42, 0.45);
-    backdrop-filter: blur(4px);
-    z-index: 60;
+    background: rgba(16, 24, 19, 0.5);
+    z-index: 120;
     display: grid;
     place-items: center;
     padding: 16px;
@@ -95,8 +92,8 @@
   .confirm-modal {
     width: min(440px, 100%);
     padding: 20px;
-    border-radius: 16px;
-    box-shadow: 0 24px 60px rgba(15, 23, 42, 0.28);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow-lg);
   }
   .confirm-head {
     display: flex;
@@ -106,7 +103,7 @@
   .confirm-icon {
     width: 36px;
     height: 36px;
-    border-radius: 10px;
+    border-radius: var(--radius-sm);
     display: grid;
     place-items: center;
     flex-shrink: 0;
@@ -114,8 +111,24 @@
     color: var(--primary, #4338ca);
   }
   .confirm-icon.danger {
-    background: #fee2e2;
-    color: #b91c1c;
+    background: var(--danger-bg, #fee2e2);
+    color: var(--danger, #b91c1c);
+  }
+  .btn-icon {
+    background: transparent;
+    border: 1px solid transparent;
+    color: var(--muted, #64748b);
+    border-radius: var(--radius-sm);
+    width: 30px;
+    height: 30px;
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+  .btn-icon:hover {
+    background: var(--surface-subtle, #f1f5f9);
+    color: var(--text-strong, #0f172a);
   }
   .confirm-copy {
     flex: 1;
@@ -129,7 +142,7 @@
     margin: 0;
     font-size: 13px;
     line-height: 1.5;
-    color: var(--ink-muted, #64748b);
+    color: var(--muted, #64748b);
   }
   .confirm-actions {
     display: flex;

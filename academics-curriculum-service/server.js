@@ -529,7 +529,7 @@ app.put('/grades/:id', requireRole(['Teacher', 'Principal']), async (req, res) =
     const { studentId, studentName, courseId, score, gradeLetter, remarks } = req.body || {};
     const prev = await pool.query('SELECT score::float AS score, student_id AS "studentId", course_id AS "courseId", report_locked AS "reportLocked" FROM grades WHERE id = $1', [req.params.id]);
     if (prev.rows.length === 0) return res.status(404).json({ error: 'Grade not found' });
-    if (prev.rows[0].reportLocked && req.user.role !== 'Principal') {
+    if (prev.rows[0].reportLocked && !['Principal', 'Admin'].includes(req.user.role)) {
       return res.status(403).json({ error: 'Report card is Principal-locked; unlock before editing marks' });
     }
 
@@ -556,10 +556,14 @@ app.put('/grades/:id', requireRole(['Teacher', 'Principal']), async (req, res) =
   }
 });
 
-app.delete('/grades/:id', requireRole(['Teacher']), async (req, res) => {
+app.delete('/grades/:id', requireRole(['Teacher', 'Principal']), async (req, res) => {
   try {
+    const existing = await pool.query('SELECT report_locked AS "reportLocked" FROM grades WHERE id = $1', [req.params.id]);
+    if (existing.rows.length === 0) return res.status(404).json({ error: 'Grade not found' });
+    if (existing.rows[0].reportLocked && !['Principal', 'Admin'].includes(req.user.role)) {
+      return res.status(403).json({ error: 'Report card is locked by Principal and cannot be deleted' });
+    }
     const result = await pool.query('DELETE FROM grades WHERE id = $1 RETURNING id', [req.params.id]);
-    if (result.rows.length === 0) return res.status(404).json({ error: 'Grade not found' });
     await logAudit(req.user.username, req.user.role, 'Grade', 'DELETE', `Deleted grade #${req.params.id}`);
     res.json({ deleted: true, id: req.params.id });
   } catch (err) {
@@ -974,11 +978,18 @@ app.get('/quizzes', async (req, res) => {
               ${hideAnswers ? 'NULL::int' : 'correct_index'} AS "correctIndex", max_points AS "maxPoints", created_by AS "createdBy", created_at AS "createdAt"
        FROM quizzes ORDER BY id DESC`
     );
-    const attRes = await pool.query(
-      `SELECT id, quiz_id AS "quizId", student_id AS "studentId", student_name AS "studentName",
-              selected_index AS "selectedIndex", is_correct AS "isCorrect", score, attempted_at AS "attemptedAt"
-       FROM quiz_attempts ORDER BY id DESC LIMIT 100`
-    );
+    const attRes = scope.restricted
+      ? await pool.query(
+          `SELECT id, quiz_id AS "quizId", student_id AS "studentId", student_name AS "studentName",
+                  selected_index AS "selectedIndex", is_correct AS "isCorrect", score, attempted_at AS "attemptedAt"
+           FROM quiz_attempts WHERE student_id = ANY($1::text[]) ORDER BY id DESC LIMIT 100`,
+          [scope.allowedIds]
+        )
+      : await pool.query(
+          `SELECT id, quiz_id AS "quizId", student_id AS "studentId", student_name AS "studentName",
+                  selected_index AS "selectedIndex", is_correct AS "isCorrect", score, attempted_at AS "attemptedAt"
+           FROM quiz_attempts ORDER BY id DESC LIMIT 100`
+        );
     res.json({ quizzes: qRes.rows, attempts: attRes.rows });
   } catch (err) {
     res.status(500).json({ error: 'Failed to fetch quizzes', details: err.message });
@@ -1006,10 +1017,14 @@ app.post('/quizzes', requireRole(['Teacher', 'Principal']), async (req, res) => 
 app.post('/quizzes/:id/attempt', requireRole(['Student', 'Teacher']), async (req, res) => {
   try {
     const { selectedIndex } = req.body || {};
-    const qRes = await pool.query('SELECT id, correct_index, max_points FROM quizzes WHERE id = $1', [req.params.id]);
+    const qRes = await pool.query('SELECT id, correct_index, max_points, options_json FROM quizzes WHERE id = $1', [req.params.id]);
     if (qRes.rows.length === 0) return res.status(404).json({ error: 'Quiz not found' });
     const qz = qRes.rows[0];
     const sel = Number(selectedIndex);
+    const optCount = Array.isArray(qz.options_json) ? qz.options_json.length : 0;
+    if (!Number.isInteger(sel) || sel < 0 || (optCount > 0 && sel >= optCount)) {
+      return res.status(400).json({ error: 'selectedIndex is out of bounds' });
+    }
     const isCorrect = sel === Number(qz.correct_index);
     const score = isCorrect ? Number(qz.max_points) : 0;
     const stuId = req.user.linkedStudentId || req.user.username;

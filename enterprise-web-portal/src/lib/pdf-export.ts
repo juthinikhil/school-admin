@@ -140,7 +140,7 @@ export function buildSimplePdfBytes(opts: PdfDocumentOptions): Uint8Array {
   ops.push('0.82 0.86 0.92 RG 0.7 w');
   ops.push(`${marginX} 64 m ${pageWidth - marginX} 64 l S`);
   ops.push('0.39 0.45 0.55 rg');
-  const footer = opts.footerNote || 'Generated electronically by School OS Enterprise Edition • Valid without ink stamp for portal verification.';
+  const footer = opts.footerNote || 'Generated electronically by Jananvarta Edition • Valid without ink stamp for portal verification.';
   ops.push(`BT /F1 8.5 Tf ${marginX} 48 Td (${sanitizePdfText(footer)}) Tj ET`);
   ops.push(`BT /F1 8.5 Tf 420 34 Td (${sanitizePdfText('Issued: ' + new Date().toISOString().slice(0, 10))}) Tj ET`);
 

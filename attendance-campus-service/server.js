@@ -1,3 +1,4 @@
+const crypto = require('crypto');
 const fs = require('fs');
 const express = require('express');
 const jwt = require('jsonwebtoken');
@@ -40,10 +41,16 @@ async function notifyAbsenceIfUninformed(actorUsername, row) {
   try {
     const lv = await pool.query('SELECT 1 FROM leave_requests WHERE student_id = $1 AND leave_date = $2 LIMIT 1', [row.studentId, row.date]);
     if (lv.rows.length > 0) return;
-    const internalJwt = jwt.sign({ username: actorUsername || 'attendance-campus-service', role: 'Teacher' }, JWT_SECRET, { expiresIn: '5m' });
+    const tenantId = row.tenantId || 'TS-WARANGAL-01';
+    const internalJwt = jwt.sign(
+      { username: actorUsername || 'attendance-campus-service', role: 'Teacher', tenantId, jti: crypto.randomUUID() },
+      JWT_SECRET,
+      { expiresIn: '5m' }
+    );
     fetch(`${NOTIFY_URL}/notifications/publish`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${internalJwt}` },
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${internalJwt}`, 'X-Tenant-Id': tenantId },
+      signal: AbortSignal.timeout(8000),
       body: JSON.stringify({
         title: `Absence Alert: ${row.studentName}`,
         message: `${row.studentName} (${row.studentId}) was marked absent in ${row.classId} on ${row.date} with no prior leave request.`,
@@ -203,33 +210,42 @@ app.get('/attendance', async (req, res) => {
 
 app.get('/attendance/:classId', async (req, res) => {
   try {
+    const tenantId = resolveTenantId(req);
     const { classId } = req.params;
     const { date } = req.query;
-    const cacheKey = `attendance:${classId}:${date || 'all'}`;
+    const cacheKey = `attendance:${tenantId}:${classId}:${date || 'all'}`;
 
-    if (redisClient.isOpen) {
-      const cached = await redisClient.get(cacheKey);
-      if (cached) return res.json({ classId, cached: true, records: JSON.parse(cached) });
+    if (redisClient.isReady) {
+      try {
+        const cached = await redisClient.get(cacheKey);
+        if (cached) return res.json({ classId, cached: true, records: JSON.parse(cached) });
+      } catch {}
     }
 
     let query = `SELECT id, class_id AS "classId", student_id AS "studentId", student_name AS "studentName", status, date, marked_by AS "markedBy", created_at AS "createdAt"
-                 FROM attendance_logs WHERE class_id = $1`;
-    const params = [classId];
-    if (date) { query += ' AND date = $2'; params.push(date); }
+                 FROM attendance_logs WHERE class_id = $1 AND COALESCE(tenant_id, 'TS-WARANGAL-01') = $2`;
+    const params = [classId, tenantId];
+    if (date) { query += ' AND date = $3'; params.push(date); }
     query += ' ORDER BY date DESC, id DESC';
 
     const result = await pool.query(query, params);
-    if (redisClient.isOpen) await redisClient.setEx(cacheKey, 60, JSON.stringify(result.rows));
+    if (redisClient.isReady) {
+      try {
+        await redisClient.set(cacheKey, JSON.stringify(result.rows), { EX: 60 });
+      } catch {}
+    }
     res.json({ classId, cached: false, records: result.rows });
   } catch (err) {
     res.status(500).json({ error: 'Failed to fetch attendance records', details: err.message });
   }
 });
 
-async function clearClassCache(classId, logDate) {
-  if (redisClient.isOpen) {
-    await redisClient.del(`attendance:${classId}:all`);
-    if (logDate) await redisClient.del(`attendance:${classId}:${logDate}`);
+async function clearClassCache(classId, logDate, tenantId = 'TS-WARANGAL-01') {
+  if (redisClient.isReady) {
+    try {
+      await redisClient.del(`attendance:${tenantId}:${classId}:all`);
+      if (logDate) await redisClient.del(`attendance:${tenantId}:${classId}:${logDate}`);
+    } catch {}
   }
 }
 
@@ -249,9 +265,9 @@ app.post('/attendance/mark', requireRole(['Teacher', 'Principal']), async (req, 
       [classId.trim(), studentId.trim(), studentName || studentId, cleanStatus, logDate, req.user.username, tenantId]
     );
 
-    await clearClassCache(classId.trim(), logDate);
+    await clearClassCache(classId.trim(), logDate, tenantId);
     await logAudit(req.user.username, 'MARK', `Marked ${studentId} as ${cleanStatus} in ${classId} (${logDate})`);
-    notifyAbsenceIfUninformed(req.user.username, result.rows[0]);
+    notifyAbsenceIfUninformed(req.user.username, { ...result.rows[0], tenantId });
     res.status(201).json({ message: 'Attendance recorded', log: result.rows[0] });
   } catch (err) {
     res.status(500).json({ error: 'Failed to mark attendance', details: err.message });
@@ -264,26 +280,24 @@ app.post('/attendance/bulk', requireRole(['Teacher', 'Principal']), async (req, 
     if (!classId || !Array.isArray(entries) || entries.length === 0) {
       return res.status(400).json({ error: 'classId and non-empty entries array are required' });
     }
+    const tenantId = resolveTenantId(req);
     const logDate = (date && date.trim()) || new Date().toISOString().split('T')[0];
     const inserted = [];
     for (const item of entries) {
       const cleanStatus = String(item.status || 'present').trim().toLowerCase();
       if (!VALID_STATUSES.includes(cleanStatus)) continue;
       const r = await pool.query(
-        `INSERT INTO attendance_logs (class_id, student_id, student_name, status, date, marked_by)
-         VALUES ($1, $2, $3, $4, $5, $6)
+        `INSERT INTO attendance_logs (class_id, student_id, student_name, status, date, marked_by, tenant_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)
          RETURNING id, class_id AS "classId", student_id AS "studentId", student_name AS "studentName", status, date, marked_by AS "markedBy"`,
-        [classId.trim(), String(item.studentId).trim(), item.studentName || item.studentId, cleanStatus, logDate, req.user.username]
+        [classId.trim(), String(item.studentId).trim(), item.studentName || item.studentId, cleanStatus, logDate, req.user.username, tenantId]
       );
       inserted.push(r.rows[0]);
     }
-    if (redisClient.isOpen) {
-      await redisClient.del(`attendance:${classId.trim()}:all`);
-      await redisClient.del(`attendance:${classId.trim()}:${logDate}`);
-    }
+    await clearClassCache(classId.trim(), logDate, tenantId);
     await logAudit(req.user.username, 'BULK_ROLLCALL', `Submitted ${inserted.length} roll-call entries for ${classId} (${logDate})`);
     for (const row of inserted) {
-      if (row.status === 'absent') notifyAbsenceIfUninformed(req.user.username, row);
+      if (row.status === 'absent') notifyAbsenceIfUninformed(req.user.username, { ...row, tenantId });
     }
     res.status(201).json({ count: inserted.length, logs: inserted });
   } catch (err) {
@@ -307,10 +321,7 @@ app.put('/attendance/:id', requireRole(['Teacher', 'Principal']), async (req, re
       [cleanStatus, date || null, req.user.username, req.params.id]
     );
     const row = result.rows[0];
-    if (redisClient.isOpen) {
-      await redisClient.del(`attendance:${row.classId}:all`);
-      await redisClient.del(`attendance:${row.classId}:${row.date}`);
-    }
+    await clearClassCache(row.classId, row.date, resolveTenantId(req));
     await logAudit(req.user.username, 'OVERRIDE', `Changed ${row.studentId} (${row.classId}) ${prev.rows[0].status} -> ${row.status}`);
     res.json(row);
   } catch (err) {
@@ -323,10 +334,7 @@ app.delete('/attendance/:id', requireRole(['Teacher', 'Principal']), async (req,
     const result = await pool.query('DELETE FROM attendance_logs WHERE id = $1 RETURNING id, class_id AS "classId", date', [req.params.id]);
     if (result.rows.length === 0) return res.status(404).json({ error: 'Attendance log not found' });
     const row = result.rows[0];
-    if (redisClient.isOpen) {
-      await redisClient.del(`attendance:${row.classId}:all`);
-      await redisClient.del(`attendance:${row.classId}:${row.date}`);
-    }
+    await clearClassCache(row.classId, row.date, resolveTenantId(req));
     await logAudit(req.user.username, 'DELETE', `Deleted attendance log #${row.id} (${row.classId})`);
     res.json({ deleted: true, id: row.id });
   } catch (err) {
@@ -555,11 +563,6 @@ app.patch('/ptm-slots/:id/book', requireRole(['Parent', 'Teacher', 'Principal'])
       if (studentId && !allowed.includes(studentId)) {
         return res.status(403).json({ error: 'Access denied: cannot book PTM for another family student' });
       }
-      const cur = await pool.query('SELECT status FROM ptm_slots WHERE id = $1', [req.params.id]);
-      if (cur.rows.length === 0) return res.status(404).json({ error: 'PTM slot not found' });
-      if (cur.rows[0].status !== 'Available') {
-        return res.status(409).json({ error: 'PTM slot is already booked' });
-      }
     }
     const result = await pool.query(
       `UPDATE ptm_slots
@@ -568,11 +571,17 @@ app.patch('/ptm-slots/:id/book', requireRole(['Parent', 'Teacher', 'Principal'])
            parent_username = CASE WHEN $7 = 'Parent' THEN $3 WHEN $4 = 'Available' THEN NULL ELSE COALESCE(parent_username, $3) END,
            status = $4,
            notes = COALESCE($5, notes)
-       WHERE id = $6
+       WHERE id = $6 AND ($7 <> 'Parent' OR status = 'Available')
        RETURNING id, teacher_username AS "teacherUsername", teacher_name AS "teacherName", slot_date AS "slotDate", slot_time AS "slotTime", student_id AS "studentId", student_name AS "studentName", status, notes`,
       [studentId || null, studentName || null, req.user.username, nextStatus, notes || null, req.params.id, req.user.role]
     );
-    if (result.rows.length === 0) return res.status(404).json({ error: 'PTM slot not found' });
+    if (result.rows.length === 0) {
+      if (req.user.role === 'Parent') {
+        const exists = await pool.query('SELECT id FROM ptm_slots WHERE id = $1', [req.params.id]);
+        if (exists.rows.length > 0) return res.status(409).json({ error: 'PTM slot is already booked' });
+      }
+      return res.status(404).json({ error: 'PTM slot not found' });
+    }
     res.json(result.rows[0]);
   } catch (err) {
     res.status(500).json({ error: 'Failed to book PTM slot', details: err.message });

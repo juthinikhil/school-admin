@@ -3,18 +3,26 @@
   import SchoolShell from '#lib/components/SchoolShell.svelte';
   import Avatar from '#lib/components/Avatar.svelte';
   import {
+    ACCENT_THEMES,
+    DEFAULT_SITE_SETTINGS,
     apiFetch,
     appHref,
+    applyAccentTheme,
     applyTheme,
     canAccess,
     getActiveTenantId,
     getChildIds,
+    getSiteSettings,
     getTheme,
     refreshTenantBranding,
     setActiveTenantId,
+    setLang,
     setSession,
     showToast,
     tenantState,
+    type AccentTheme,
+    type Lang,
+    type SiteSettings,
     type TenantConfig,
     type UserProfile
   } from '#lib/school.svelte';
@@ -35,6 +43,7 @@
     feePrefix: tenantState.value.feePrefix,
     academicYear: tenantState.value.academicYear
   });
+  let siteForm = $state<SiteSettings>({ ...getSiteSettings(tenantState.value) });
   let tenants = $state<TenantConfig[]>([]);
   let activeUser = $state<UserProfile | null>(null);
   let activeTid = $state(getActiveTenantId());
@@ -59,6 +68,7 @@
         feePrefix: cur.feePrefix,
         academicYear: cur.academicYear
       };
+      siteForm = { ...getSiteSettings(cur) };
     }
     if (user.role === 'Principal') {
       try {
@@ -68,21 +78,91 @@
     }
   }
 
+  function applyFeaturePreset(preset: 'all' | 'dayscholar' | 'residential') {
+    const isAll = preset === 'all';
+    const isRes = preset === 'residential';
+    siteForm = {
+      ...siteForm,
+      enableAttendance: true,
+      enableAcademics: true,
+      enableTimetable: true,
+      enableAdmissions: true,
+      enableFees: true,
+      enablePayroll: true,
+      enableReports: true,
+      enableLibrary: true,
+      enableCertificates: true,
+      enableNotices: true,
+      enableTelanganaOps: true,
+      enableHallTicketGate: true,
+      enableEpass: true,
+      enableParentOtp: true,
+      enableOnlinePay: true,
+      enableMultilingual: true,
+      enableTransport: true,
+      enableHostel: isAll || isRes,
+      enableAiHelper: isAll || isRes
+    };
+    showToast(`Applied ${preset === 'all' ? 'All Modules ON' : preset === 'dayscholar' ? 'Day-Scholar' : 'Residential Hostel'} preset — click Save to persist`);
+  }
+
   async function saveSchoolBranding(e: Event) {
     e.preventDefault();
     saving = true;
     try {
+      const swatch = ACCENT_THEMES.find((a) => a.id === siteForm.accentTheme)?.swatch || '#101b2d';
       await apiFetch('/api/auth/tenants/current', {
         method: 'PUT',
-        body: JSON.stringify({ ...brandForm, setupCompleted: true })
+        body: JSON.stringify({
+          ...brandForm,
+          accentColor: swatch,
+          setupCompleted: true,
+          siteSettings: siteForm
+        })
       });
+      applyAccentTheme(siteForm.accentTheme);
+      applyTheme(siteForm.themeMode);
+      setLang(siteForm.defaultLang);
+      theme = siteForm.themeMode;
       await refreshTenantBranding();
-      showToast('School branding & academic details saved');
+      showToast('Full school & website customization saved live!');
     } catch (err: any) {
       showToast(err.message, true);
     } finally {
       saving = false;
     }
+  }
+
+  function applyLiveVisual(nextAccent?: AccentTheme, nextMode?: 'light' | 'dark', nextLang?: Lang) {
+    if (nextAccent) {
+      siteForm.accentTheme = nextAccent;
+      applyAccentTheme(nextAccent);
+    }
+    if (nextMode) {
+      siteForm.themeMode = nextMode;
+      theme = nextMode;
+      applyTheme(nextMode);
+    }
+    if (nextLang) {
+      siteForm.defaultLang = nextLang;
+      setLang(nextLang);
+    }
+  }
+
+  async function resetToDefaultPreset() {
+    brandForm = {
+      schoolName: 'Telangana State Model High School',
+      board: 'Telangana SSC / CBSE',
+      udiseCode: '36090100101',
+      city: 'Hanamkonda',
+      state: 'Telangana',
+      phone: '+91-870-2450100',
+      feePrefix: 'RCPT',
+      academicYear: '2026-27'
+    };
+    siteForm = { ...DEFAULT_SITE_SETTINGS };
+    applyLiveVisual(DEFAULT_SITE_SETTINGS.accentTheme, DEFAULT_SITE_SETTINGS.themeMode, DEFAULT_SITE_SETTINGS.defaultLang);
+    showToast('Restored default school configuration — click Save to persist');
   }
 
   async function applyTelanganaPreset() {
@@ -163,7 +243,7 @@
     {#if isPrincipal}
       <div class="tabs">
         <button type="button" class={`tab-btn ${tab === 'profile' ? 'active' : ''}`} onclick={() => (tab = 'profile')}>Profile &amp; Security</button>
-        <button type="button" class={`tab-btn ${tab === 'setup' ? 'active' : ''}`} onclick={() => (tab = 'setup')}>School Setup Wizard</button>
+        <button type="button" class={`tab-btn ${tab === 'setup' ? 'active' : ''}`} onclick={() => (tab = 'setup')}>Website &amp; School Customizer</button>
         <button type="button" class={`tab-btn ${tab === 'tenants' ? 'active' : ''}`} onclick={() => (tab = 'tenants')}>Multi-School Branches ({tenants.length || 1})</button>
       </div>
     {/if}
@@ -232,23 +312,79 @@
       <div class="two-col">
         <section class="card">
           <div class="card-header">
-            <div><h3>Step 1 · School Branding &amp; UDISE+ Identity</h3><small>Displayed across headers, PDF report cards, and fee receipts</small></div>
-            <span class={`badge ${tenantState.value.setupCompleted ? 'good' : 'warn'}`}>{tenantState.value.setupCompleted ? 'Setup Complete' : 'Pending'}</span>
+            <div><h3>Website Identity, Headlines &amp; Fee QR</h3><small>Changes update the public homepage, portal header, receipts &amp; QR codes</small></div>
+            <a class="btn btn-soft btn-sm" href={appHref('/')}>Preview Homepage ↗</a>
           </div>
           <form onsubmit={saveSchoolBranding} class="form-grid">
             <label class="field" style="grid-column: 1 / -1;">School Name<input required bind:value={brandForm.schoolName} /></label>
-            <label class="field">Board<select bind:value={brandForm.board}><option>Telangana SSC / CBSE</option><option>Telangana State Board (SSC)</option><option>CBSE (Classes 1-10)</option></select></label>
+            <label class="field" style="grid-column: 1 / -1;">Header Tagline / Motto<input bind:value={siteForm.tagline} placeholder="Telangana SSC / CBSE · Residential Campus" /></label>
+            <label class="field" style="grid-column: 1 / -1;">Homepage Hero Headline<input bind:value={siteForm.heroHeadline} /></label>
+            <label class="field" style="grid-column: 1 / -1;">Homepage Hero Description<textarea rows="2" bind:value={siteForm.heroSubhead}></textarea></label>
+            <label class="field" style="grid-column: 1 / -1;">Top Website Announcement Strip (leave blank to hide)<input bind:value={siteForm.announcementBanner} /></label>
+            <label class="field">Board<select bind:value={brandForm.board}><option>Telangana SSC / CBSE</option><option>Telangana State Board (SSC)</option><option>CBSE (Classes 1-10)</option><option>ICSE (Classes 1-10)</option></select></label>
             <label class="field">Academic Year<input required bind:value={brandForm.academicYear} /></label>
             <label class="field">UDISE+ Code<input bind:value={brandForm.udiseCode} /></label>
-            <label class="field">City / Town<input bind:value={brandForm.city} /></label>
+            <label class="field">City / District<input bind:value={brandForm.city} /></label>
+            <label class="field">State<input bind:value={brandForm.state} /></label>
             <label class="field">Office Phone<input bind:value={brandForm.phone} /></label>
+            <label class="field">Official School UPI ID (Live QR)<input bind:value={siteForm.upiId} placeholder="yourschool@sbi" /></label>
             <label class="field">Fee Receipt Prefix<input bind:value={brandForm.feePrefix} /></label>
-            <div style="grid-column: 1 / -1;"><button class="btn btn-primary" type="submit" disabled={saving}>Save Branding &amp; Complete Step 1</button></div>
+            <label class="field" style="grid-column: 1 / -1;">Official Contact Email<input type="email" bind:value={siteForm.officialEmail} /></label>
+            <label class="field" style="grid-column: 1 / -1;">Campus Address (Footer &amp; Certificates)<input bind:value={siteForm.campusAddress} /></label>
+
+            <div style="grid-column: 1 / -1; border-top: 1px solid var(--border); padding-top: 12px;">
+              <strong style="display: block; margin-bottom: 8px; font-size: 0.85rem;">Surface Mode &amp; Language</strong>
+              <div class="chip-row">
+                <button type="button" class={`chip ${siteForm.themeMode === 'light' ? 'active' : ''}`} onclick={() => applyLiveVisual(undefined, 'light')}>☀ Light Paper</button>
+                <button type="button" class={`chip ${siteForm.themeMode === 'dark' ? 'active' : ''}`} onclick={() => applyLiveVisual(undefined, 'dark')}>☾ Dark Ink</button>
+                <button type="button" class={`chip ${siteForm.defaultLang === 'en' ? 'active' : ''}`} onclick={() => applyLiveVisual(undefined, undefined, 'en')}>English</button>
+                <button type="button" class={`chip ${siteForm.defaultLang === 'te' ? 'active' : ''}`} onclick={() => applyLiveVisual(undefined, undefined, 'te')}>తెలుగు</button>
+              </div>
+            </div>
+
+            <div style="grid-column: 1 / -1; border-top: 1px solid var(--border); padding-top: 14px;">
+              <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;">
+                <strong style="font-size: 0.9rem;">Full Principal Control — Every App Module &amp; Feature</strong>
+                <div class="chip-row">
+                  <button type="button" class="btn btn-sm" onclick={() => applyFeaturePreset('all')}>Enable All</button>
+                  <button type="button" class="btn btn-sm" onclick={() => applyFeaturePreset('dayscholar')}>Day-Scholar</button>
+                  <button type="button" class="btn btn-sm" onclick={() => applyFeaturePreset('residential')}>Residential</button>
+                </div>
+              </div>
+              <small style="display:block;color:var(--muted);margin-bottom:10px;">Turning off a module immediately hides it from navigation &amp; sub-tabs for Teachers, Parents, Students, Accountants &amp; Staff.</small>
+
+              <div class="list-stack" style="gap: 8px;">
+                <label class="list-item" style="cursor: pointer;"><span><strong>Daily Attendance &amp; Leave Queue</strong><small>Roll-call register &amp; absence alerts</small></span><input type="checkbox" bind:checked={siteForm.enableAttendance} /></label>
+                <label class="list-item" style="cursor: pointer;"><span><strong>Academics, Marks &amp; Homework</strong><small>FA/SA grading, quizzes, diary &amp; report cards</small></span><input type="checkbox" bind:checked={siteForm.enableAcademics} /></label>
+                <label class="list-item" style="cursor: pointer;"><span><strong>Timetable &amp; Exam Schedules</strong><small>Period grids &amp; exam dates</small></span><input type="checkbox" bind:checked={siteForm.enableTimetable} /></label>
+                <label class="list-item" style="cursor: pointer;"><span><strong>Admissions &amp; Inquiry Pipeline</strong><small>Walk-in enquiries &amp; seat conversion</small></span><input type="checkbox" bind:checked={siteForm.enableAdmissions} /></label>
+                <label class="list-item" style="cursor: pointer;"><span><strong>Fees, Receipts &amp; UPI (₹)</strong><small>Invoices, part-payments &amp; PDF receipts</small></span><input type="checkbox" bind:checked={siteForm.enableFees} /></label>
+                <label class="list-item" style="cursor: pointer;"><span><strong>Online Payment / UPI QR Standee</strong><small>Show scannable UPI QR on fee counter &amp; receipts</small></span><input type="checkbox" bind:checked={siteForm.enableOnlinePay} /></label>
+                <label class="list-item" style="cursor: pointer;"><span><strong>Payroll &amp; School Expenses</strong><small>Salary slips, expenses &amp; Tally CSV</small></span><input type="checkbox" bind:checked={siteForm.enablePayroll} /></label>
+                <label class="list-item" style="cursor: pointer;"><span><strong>Reports &amp; UDISE+ Exports</strong><small>Analytics summaries &amp; official CSVs</small></span><input type="checkbox" bind:checked={siteForm.enableReports} /></label>
+                <label class="list-item" style="cursor: pointer;"><span><strong>Hostel, Mess &amp; Canteen (₹)</strong><small>Rooms, beds, menus, OTP outpass &amp; visiting log</small></span><input type="checkbox" bind:checked={siteForm.enableHostel} /></label>
+                <label class="list-item" style="cursor: pointer;"><span><strong>School Bus Routes &amp; Delay SMS</strong><small>Hanamkonda/Kazipet route board &amp; delay alerts</small></span><input type="checkbox" bind:checked={siteForm.enableTransport} /></label>
+                <label class="list-item" style="cursor: pointer;"><span><strong>Library Catalog &amp; Book Loans</strong><small>Issue/return tracking for students &amp; staff</small></span><input type="checkbox" bind:checked={siteForm.enableLibrary} /></label>
+                <label class="list-item" style="cursor: pointer;"><span><strong>Bonafide &amp; Transfer Certificates</strong><small>Official PDF certificate generation</small></span><input type="checkbox" bind:checked={siteForm.enableCertificates} /></label>
+                <label class="list-item" style="cursor: pointer;"><span><strong>Notices, Circulars &amp; Parent Alerts</strong><small>School broadcasts, SMS &amp; PTM scheduling</small></span><input type="checkbox" bind:checked={siteForm.enableNotices} /></label>
+                <label class="list-item" style="cursor: pointer;"><span><strong>Telangana Operations Suite (/telangana)</strong><small>District calendar, SSC GPA &amp; audit trail</small></span><input type="checkbox" bind:checked={siteForm.enableTelanganaOps} /></label>
+                <label class="list-item" style="cursor: pointer;"><span><strong>SSC Hall-Ticket Fee-Clearance Gate</strong><small>Require ₹0 due or audited Principal override</small></span><input type="checkbox" bind:checked={siteForm.enableHallTicketGate} /></label>
+                <label class="list-item" style="cursor: pointer;"><span><strong>TS ePass Scholarship Tracker</strong><small>SC/ST/BC/Minority reimbursement pipeline</small></span><input type="checkbox" bind:checked={siteForm.enableEpass} /></label>
+                <label class="list-item" style="cursor: pointer;"><span><strong>Parent Mobile OTP Login</strong><small>Allow parents to sign in via phone OTP</small></span><input type="checkbox" bind:checked={siteForm.enableParentOtp} /></label>
+                <label class="list-item" style="cursor: pointer;"><span><strong>Safe Local AI Study &amp; Teaching Helper</strong><small>Enable PII-redacted on-server AI assistant</small></span><input type="checkbox" bind:checked={siteForm.enableAiHelper} /></label>
+                <label class="list-item" style="cursor: pointer;"><span><strong>Bilingual EN / తెలుగు Switcher</strong><small>Allow users to toggle Telugu across UI</small></span><input type="checkbox" bind:checked={siteForm.enableMultilingual} /></label>
+              </div>
+            </div>
+
+            <div class="chip-row" style="grid-column: 1 / -1;">
+              <button class="btn btn-primary" type="submit" disabled={saving}>{saving ? 'Saving...' : 'Save All Website Changes Live →'}</button>
+              <button class="btn btn-soft" type="button" onclick={resetToDefaultPreset}>Reset Defaults</button>
+            </div>
           </form>
         </section>
 
         <section class="card">
-          <div class="card-header"><h3>Step 2 &amp; 3 · One-Click Structure &amp; Data Import</h3></div>
+          <div class="card-header"><h3>One-Click Campus Data &amp; Imports</h3></div>
           <div class="list">
             <div class="list-item">
               <div><strong>Telangana Classes 1–10 Curriculum Preset</strong><small>Activate FA-1 / SA-1 / SA-2 grading &amp; grade levels</small></div>

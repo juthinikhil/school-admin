@@ -9,7 +9,7 @@ window.WORKFLOW_STUDIO_DATA = {
       ]
     },
     {
-      tier: '2. Domain Microservices (Node.js 18 + Express + JWT RBAC)',
+      tier: '2. Domain Microservices (Node.js 22 + Express 5 + JWT RBAC)',
       nodes: [
         { id: 'auth', name: 'identity-access-service', port: ':4100 → :4000', health: '/api/auth/health', tech: 'JWT + bcryptjs', db: 'identity_db', desc: 'Login rate-limited, 6-role RBAC, multi-child parent_student_links, password changes, bulk promotion, audit.' },
         { id: 'academic', name: 'academics-curriculum-service', port: ':4101 → :4001', health: '/api/academic/health', tech: 'Express + Row Scope', db: 'academic_db', desc: 'Courses, homework, submissions, bulk marks, report card lock, co-scholastic, recaps, syllabus, timetables, exams.' },
@@ -19,13 +19,14 @@ window.WORKFLOW_STUDIO_DATA = {
         { id: 'hr', name: 'hr-payroll-service', port: ':4105 → :4005', health: '/api/hr/health', tech: 'Express + Self-Scope', db: 'hr_db', desc: 'Staff salary bands (Basic+HRA+DA-PF), monthly INR payslips, NEFT disbursement, school operational expenses.' },
         { id: 'admissions', name: 'admissions-crm-service', port: ':4106 → :4006', health: '/api/admissions/health', tech: 'Cross-Service Orchestrator', db: 'admissions_db', desc: 'Enquiry pipeline, entrance test scoring, 1-click Enroll -> creates Identity login + Billing Term 1 receipt + SSE alert.' },
         { id: 'notify', name: 'alerts-notification-service', port: ':4107 → :4007', health: '/api/notify/health', tech: 'Redis Pub/Sub + SSE', db: 'notify_db + Redis', desc: 'Real-time Server-Sent Events alert stream (GET /events/stream), role/user push alerts & multi-channel delivery.' },
-        { id: 'ai', name: 'ai-copilot-gateway', port: ':5102 → :5002', health: '/api/ai/health', tech: 'Zero-PII + Ollama HTTP', db: 'ai_db + Ollama :11434', desc: 'Sanitizes emails/phones/IDs, checks safety flags, dispatches role prompts to local qwen3.5:4b.' }
+        { id: 'ai', name: 'ai-copilot-gateway', port: ':5102 → :5002', health: '/api/ai/health', tech: 'Zero-PII + Ollama HTTP', db: 'ai_db + Ollama :11434', desc: 'Sanitizes emails/phones/IDs, checks safety flags, dispatches role prompts to local qwen3.5:4b.' },
+        { id: 'hostel', name: 'hostel-mess-service', port: ':4108 → :4008', health: '/api/hostel/health', tech: 'Express + Row Scope', db: 'hostel_db', desc: 'Hostel rooms & bed allocations, night roll-call with parent SSE alerts, OTP outpasses, weekly mess menu & feedback, canteen wallets.' }
       ]
     },
     {
       tier: '3. Data Persistence, Caching & Local LLM Runtime',
       nodes: [
-        { id: 'pg', name: 'PostgreSQL 16 Server', port: 'postgres-database:5432', tech: 'postgres:16-alpine (postgres_data)', db: '9 Isolated Logical DBs', desc: 'identity_db, academic_db, attendance_db, billing_db, comms_db, hr_db, admissions_db, notify_db, ai_db.' },
+        { id: 'pg', name: 'PostgreSQL 16 Server', port: 'postgres-database:5432', tech: 'postgres:16-alpine (postgres_data)', db: '10 Isolated Logical DBs', desc: 'identity_db, academic_db, attendance_db, billing_db, comms_db, hr_db, admissions_db, notify_db, ai_db, hostel_db.' },
         { id: 'redis', name: 'Redis Event Cache Engine', port: 'redis-event-cache:6379', tech: 'redis:alpine', db: 'attendance:<class>:<date>', desc: 'Sub-millisecond cache-aside reads (60s TTL) with automatic invalidation on roll-call & QR check-in.' },
         { id: 'ollama', name: 'Host Ollama Runtime', port: '172.17.0.1:11434', tech: 'Local LLM (qwen3.5:4b)', db: 'On-Premise Inference', desc: 'Private school AI inference via Docker host-gateway without sending data to cloud LLMs.' }
       ]
@@ -112,7 +113,7 @@ window.WORKFLOW_STUDIO_DATA = {
     },
     {
       id: 'ai_zero_pii',
-      name: '6. Zero-PII AI Pipeline (Ollama 7B)',
+      name: '6. Zero-PII AI Pipeline (Ollama qwen3.5:4b)',
       subtitle: 'Prompt -> Regex PII Redaction -> Safety Flag -> Role System Prompt -> Ollama -> ai_db',
       role: 'Student',
       method: 'POST',
@@ -121,7 +122,7 @@ window.WORKFLOW_STUDIO_DATA = {
       steps: [
         { band: 'trigger', label: 'AI Trigger', title: 'Student / Teacher Asks School AI', sub: 'POST /api/ai/generate', detail: 'Prompt includes an email/phone to demonstrate live PII scrubbing.' },
         { band: 'rbac', label: 'Zero-PII Sanitizer', title: 'Mask Email, Phone & Student Refs', sub: 'sanitizePII() -> [REDACTED_EMAIL]', detail: 'Strips PII and scans for Counselor Alert distress keywords before inference.' },
-        { band: 'ai', label: 'Ollama Gateway', title: 'Host Ollama (qwen3.5:4b)', sub: '172.17.0.1:11434/api/chat', detail: 'Applies deterministic Socratic tutor / Teacher copilot system prompt.' },
+        { band: 'ai', label: 'Ollama Gateway', title: 'Host Ollama (qwen3.5:4b)', sub: '172.17.0.1:11434/api/generate', detail: 'Applies deterministic Socratic tutor / Teacher copilot system prompt.' },
         { band: 'db', label: 'Immutable Ledger', title: 'Log to ai_db.ai_audit_logs', sub: 'Stores sanitizedPrompt, reply, riskFlag', detail: 'Guarantees zero raw PII reaches logs or LLM.' }
       ]
     },
@@ -166,6 +167,22 @@ window.WORKFLOW_STUDIO_DATA = {
         { band: 'trigger', label: 'Accountant Run', title: 'POST /api/hr/payroll/generate', sub: 'Reads salary_structures in hr_db', detail: 'Generates monthly payslips across Principal, Teachers, Accountant, and Staff idempotently.' },
         { band: 'rbac', label: 'Self-Scope Guard', title: 'Teachers View Own Payslip Only', sub: 'staff_username = decoded.username', detail: 'Blocks horizontal salary snooping with HTTP 403 while Principal/Accountant see full payroll.' },
         { band: 'db', label: 'NEFT Settlement', title: 'PATCH /api/hr/payroll/:id', sub: 'Records UTR payment_ref & paid_at', detail: 'Settles salaries and tracks campus operational expenses.' }
+      ]
+    },
+    {
+      id: 'hostel_mess_ops',
+      name: '10. Hostel & Mess (Night Roll-Call, Outpass OTP & Canteen Wallet)',
+      subtitle: 'Warden night roll-call -> Absent parent SSE alert -> Outpass OTP gate checkout -> Canteen wallet top-up/charge',
+      role: 'Staff',
+      method: 'POST',
+      endpoint: '/api/hostel/rollcalls/bulk',
+      body: { blockName: 'Kakatiya Boys Block', session: 'Night', entries: [{ studentId: 'STU-901', studentName: 'Aarav Kumar', status: 'present' }] },
+      steps: [
+        { band: 'trigger', label: 'HTTP Trigger', title: 'Warden Submits Night Roll-Call', sub: 'POST /api/hostel/rollcalls/bulk', detail: 'Warden (Staff) marks present/absent/on-leave/outing for every boarder in the block.' },
+        { band: 'rbac', label: 'RBAC Guard', title: 'requireRole([Principal, Teacher, Staff])', sub: 'Rejects Parent/Student writes with HTTP 403', detail: 'Verifies Bearer JWT role before touching hostel_db.' },
+        { band: 'db', label: 'PostgreSQL Write', title: 'Insert hostel_rollcalls + Audit Log', sub: 'hostel_db.hostel_rollcalls & hostel_audit_logs', detail: 'Persists each boarder entry; any absent status publishes a warn alert to alerts-notification-service (Redis -> SSE) for Parents.' },
+        { band: 'gateway', label: 'Outpass OTP & Wallet', title: 'POST /outpasses + PATCH /outpasses/:id', sub: '6-digit pickup OTP verified at gate (Checked Out)', detail: 'Parent/Student requests outpass, Principal/Staff auto-approve, gate staff verify otp_code; canteen wallets top-up (UPI) & charge run in SQL transactions with 409 on insufficient balance.' },
+        { band: 'ai', label: 'JSON Response', title: 'Return 201 Created Summary', sub: '{ count, rollcalls[] }', detail: 'Click Run Workflow to execute this live call and inspect the real JSON payload.' }
       ]
     }
   ],

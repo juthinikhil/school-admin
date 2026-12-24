@@ -1,10 +1,11 @@
-const CACHE_NAME = 'school-os-enterprise-v2';
+const CACHE_PREFIX = 'school-os-enterprise-';
+const CACHE_NAME = `${CACHE_PREFIX}v16`;
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches
       .open(CACHE_NAME)
-      .then((cache) => cache.addAll(['./', './manifest.json', './icon-192.png', './school-icon.svg']))
+      .then((cache) => cache.addAll(['./manifest.json', './icon-192.png', './icon-512.png', './icon-maskable-512.png', './school-icon.svg']))
       .catch(() => {})
   );
   self.skipWaiting();
@@ -13,7 +14,7 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
+      Promise.all(keys.filter((k) => k.startsWith(CACHE_PREFIX) && k !== CACHE_NAME).map((k) => caches.delete(k)))
     )
   );
   self.clients.claim();
@@ -21,6 +22,11 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET' || event.request.url.includes('/api/')) return;
+  const isNavigation = event.request.mode === 'navigate' || (event.request.headers.get('accept') || '').includes('text/html');
+  if (isNavigation) {
+    event.respondWith(fetch(event.request, { cache: 'no-store' }).catch(() => caches.match(event.request) || Response.error()));
+    return;
+  }
   event.respondWith(
     fetch(event.request)
       .then((response) => {
@@ -30,6 +36,6 @@ self.addEventListener('fetch', (event) => {
         }
         return response;
       })
-      .catch(() => caches.match(event.request).then((hit) => hit || caches.match('./')))
+      .catch(() => caches.match(event.request).then((hit) => hit || Response.error()))
   );
 });

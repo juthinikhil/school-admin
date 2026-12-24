@@ -1,12 +1,108 @@
 <script lang="ts">
   import { page } from '$app/state';
+  import {
+    Activity,
+    BarChart3,
+    CheckCircle2,
+    FileText,
+    Mail,
+    MessageSquare,
+    Plus,
+    RefreshCw,
+    ShieldCheck,
+    Smartphone,
+    Sparkles,
+    Trash2
+  } from '@lucide/svelte';
   import SchoolShell from '#lib/components/SchoolShell.svelte';
   import Drawer from '#lib/components/Drawer.svelte';
   import EmptyState from '#lib/components/EmptyState.svelte';
   import ErrorState from '#lib/components/ErrorState.svelte';
-  import { apiFetch, canAccess, showToast, type UserProfile } from '#lib/school.svelte';
+  import AreaChart from '#lib/components/charts/AreaChart.svelte';
+  import { apiFetch, showToast, type UserProfile } from '#lib/school.svelte';
 
-  let tab = $state<'notices' | 'messages' | 'alerts'>('notices');
+  type CommsTab = 'notices' | 'messages' | 'alerts' | 'templates' | 'routing' | 'consent' | 'analytics';
+
+  interface MessageTemplate {
+    id: number;
+    eventKey: string;
+    channel: 'email' | 'whatsapp' | 'sms';
+    lang: 'en' | 'te' | 'ur';
+    name: string;
+    body: string;
+    subject?: string;
+    waTemplateName?: string;
+    dltTemplateId?: string;
+    updatedBy?: string;
+    updatedAt?: string;
+  }
+
+  interface RoutingRow {
+    eventKey: string;
+    channels: string[];
+    enabled: boolean;
+    updatedBy?: string;
+    updatedAt?: string;
+  }
+
+  interface ConsentRow {
+    id?: number;
+    studentId: string;
+    channel: 'email' | 'whatsapp' | 'sms';
+    optedIn: boolean;
+    lang: 'en' | 'te' | 'ur';
+    guardianPhone?: string;
+    email?: string;
+    updatedAt?: string;
+  }
+
+  interface AnalyticsChannelRow {
+    channel: string;
+    total: number;
+    sent: number;
+    sandbox: number;
+    failed: number;
+    skipped: number;
+  }
+
+  interface AnalyticsDayRow {
+    day: string;
+    total: number;
+    sent?: number;
+    sandbox?: number;
+    failed?: number;
+    skipped?: number;
+  }
+
+  interface DeliveryAnalytics {
+    total: number;
+    byStatus: { sent: number; sandbox: number; failed: number; skipped: number };
+    byChannel: AnalyticsChannelRow[];
+    days: AnalyticsDayRow[];
+    successRate: number;
+  }
+
+  const ROUTING_CHANNELS = ['in_app', 'email', 'whatsapp', 'sms'] as const;
+  const EVENT_KEY_SUGGESTIONS = [
+    'attendance_absent',
+    'fee_due',
+    'fee_receipt',
+    'hall_ticket',
+    'bus_delay',
+    'hostel_outpass',
+    'notice',
+    'ptm',
+    'principal_digest'
+  ];
+
+  // Admin is a group-level super-role and passes every Principal/Staff guard.
+  function hasRole(u: UserProfile | null, ...roles: string[]): boolean {
+    if (!u) return false;
+    const role = u.role as string;
+    return role === 'Admin' || roles.includes(role);
+  }
+
+  let tab = $state<CommsTab>('notices');
   let loading = $state(true);
   let loadError = $state('');
   let notices = $state<any[]>([]);
@@ -18,9 +114,62 @@
   let rules = $state<any[]>([]);
   let runningRule = $state('');
 
+  // Templates state
+  let templates = $state<MessageTemplate[]>([]);
+  let tplFilterChannel = $state('');
+  let tplFilterLang = $state('');
+  let tplSearch = $state('');
+  let tplSaving = $state(false);
+  let tplDeletingId = $state<number | null>(null);
+  let tplForm = $state({
+    eventKey: 'attendance_absent',
+    channel: 'whatsapp' as 'email' | 'whatsapp' | 'sms',
+    lang: 'en' as 'en' | 'te' | 'ur',
+    name: '',
+    subject: '',
+    body: '',
+    waTemplateName: '',
+    dltTemplateId: ''
+  });
+
+  // Routing state
+  let routing = $state<RoutingRow[]>([]);
+  let routingBusyKey = $state('');
+
+  // Consent state
+  let consentRows = $state<ConsentRow[]>([]);
+  let consentSaving = $state(false);
+  let consentForm = $state({
+    studentId: '',
+    channel: 'whatsapp' as 'email' | 'whatsapp' | 'sms',
+    optedIn: true,
+    lang: 'en' as 'en' | 'te' | 'ur',
+    guardianPhone: '',
+    email: ''
+  });
+
+  // Analytics state
+  let analytics = $state<DeliveryAnalytics>({
+    total: 0,
+    byStatus: { sent: 0, sandbox: 0, failed: 0, skipped: 0 },
+    byChannel: [],
+    days: [],
+    successRate: 0
+  });
+
   $effect(() => {
     const t = page.url.searchParams.get('tab');
-    if (t === 'notices' || t === 'messages' || t === 'alerts') tab = t;
+    if (
+      t === 'notices' ||
+      t === 'messages' ||
+      t === 'alerts' ||
+      t === 'templates' ||
+      t === 'routing' ||
+      t === 'consent' ||
+      t === 'analytics'
+    ) {
+      tab = t;
+    }
   });
 
   let noticeOpen = $state(false);
@@ -53,14 +202,28 @@
     loading = true;
     loadError = '';
     try {
-      const canAlerts = u ? canAccess(u, 'Principal', 'Teacher', 'Staff', 'Accountant') : false;
-      const [nRes, mRes, uRes, dRes, cRes, rRes] = await Promise.all([
+      const canAlerts = u ? hasRole(u, 'Principal', 'Teacher', 'Staff', 'Accountant') : false;
+      const canRouteConsent = u ? hasRole(u, 'Principal', 'Staff', 'Accountant') : false;
+      const [nRes, mRes, uRes, dRes, cRes, rRes, tplRes, rtRes, csRes, anRes] = await Promise.all([
         apiFetch('/api/comms/notices'),
         apiFetch('/api/comms/messages'),
         apiFetch('/api/auth/users').catch(() => ({ users: [] })),
         canAlerts ? apiFetch('/api/notify/deliveries').catch(() => ({ deliveries: [], summary: {} })) : Promise.resolve({ deliveries: [], summary: {} }),
         canAlerts ? apiFetch('/api/notify/channels/config').catch(() => ({ channels: {} })) : Promise.resolve({ channels: {} }),
-        canAlerts ? apiFetch('/api/notify/automation/rules').catch(() => ({ rules: [] })) : Promise.resolve({ rules: [] })
+        canAlerts ? apiFetch('/api/notify/automation/rules').catch(() => ({ rules: [] })) : Promise.resolve({ rules: [] }),
+        canAlerts ? apiFetch<{ templates?: MessageTemplate[] }>('/api/notify/templates').catch(() => ({ templates: [] })) : Promise.resolve({ templates: [] }),
+        canRouteConsent ? apiFetch<{ routing?: RoutingRow[] }>('/api/notify/routing').catch(() => ({ routing: [] })) : Promise.resolve({ routing: [] }),
+        canRouteConsent ? apiFetch<{ consent?: ConsentRow[] }>('/api/notify/consent').catch(() => ({ consent: [] })) : Promise.resolve({ consent: [] }),
+        canAlerts
+          ? apiFetch<{
+              total?: number;
+              byStatus?: { sent: number; sandbox: number; failed: number; skipped: number };
+              byChannel?: AnalyticsChannelRow[];
+              days?: AnalyticsDayRow[];
+              last7Days?: AnalyticsDayRow[];
+              successRate?: number;
+            }>('/api/notify/deliveries/analytics').catch(() => null)
+          : Promise.resolve(null)
       ]);
       notices = nRes.notices || [];
       messages = mRes.messages || [];
@@ -68,6 +231,23 @@
       deliverySum = dRes.summary || { sent: 0, sandbox: 0, failed: 0, skipped: 0 };
       channels = cRes.channels || {};
       rules = rRes.rules || [];
+      templates = tplRes.templates || [];
+      routing = rtRes.routing || [];
+      consentRows = csRes.consent || [];
+      if (anRes) {
+        analytics = {
+          total: Number(anRes.total || 0),
+          byStatus: {
+            sent: Number(anRes.byStatus?.sent || 0),
+            sandbox: Number(anRes.byStatus?.sandbox || 0),
+            failed: Number(anRes.byStatus?.failed || 0),
+            skipped: Number(anRes.byStatus?.skipped || 0)
+          },
+          byChannel: anRes.byChannel || [],
+          days: anRes.last7Days || anRes.days || [],
+          successRate: Number(anRes.successRate || 0)
+        };
+      }
       const uList = (uRes.users || []).filter((x: UserProfile) => x.username !== u?.username);
       users = uList;
       if (!msgForm.recipientUsername && uList[0]) {
@@ -81,6 +261,176 @@
       loading = false;
     }
   }
+
+  function channelBadgeClass(ch: string): string {
+    if (ch === 'whatsapp') return 'good';
+    if (ch === 'sms') return 'warn';
+    if (ch === 'email') return 'info';
+    return '';
+  }
+
+  function editTemplate(tpl: MessageTemplate) {
+    tplForm = {
+      eventKey: tpl.eventKey,
+      channel: tpl.channel,
+      lang: tpl.lang,
+      name: tpl.name,
+      subject: tpl.subject || '',
+      body: tpl.body,
+      waTemplateName: tpl.waTemplateName || '',
+      dltTemplateId: tpl.dltTemplateId || ''
+    };
+  }
+
+  function resetTemplateForm() {
+    tplForm = {
+      eventKey: 'attendance_absent',
+      channel: 'whatsapp',
+      lang: 'en',
+      name: '',
+      subject: '',
+      body: '',
+      waTemplateName: '',
+      dltTemplateId: ''
+    };
+  }
+
+  async function saveTemplate(e: Event, user: UserProfile) {
+    e.preventDefault();
+    if (!tplForm.eventKey.trim() || !tplForm.name.trim() || !tplForm.body.trim()) {
+      showToast('Event key, template name, and body are required', true);
+      return;
+    }
+    tplSaving = true;
+    try {
+      await apiFetch('/api/notify/templates', {
+        method: 'POST',
+        body: JSON.stringify({
+          eventKey: tplForm.eventKey.trim(),
+          channel: tplForm.channel,
+          lang: tplForm.lang,
+          name: tplForm.name.trim(),
+          subject: tplForm.subject.trim(),
+          body: tplForm.body,
+          waTemplateName: tplForm.waTemplateName.trim(),
+          dltTemplateId: tplForm.dltTemplateId.trim()
+        })
+      });
+      showToast(`Saved template "${tplForm.name.trim()}"`);
+      await loadAll(user);
+    } catch (err: any) {
+      showToast(err?.message || 'Could not save template', true);
+    } finally {
+      tplSaving = false;
+    }
+  }
+
+  async function deleteTemplate(tpl: MessageTemplate, user: UserProfile) {
+    const ok = window.confirm(`Delete template "${tpl.name}" (${tpl.eventKey} · ${tpl.channel} · ${tpl.lang})?`);
+    if (!ok) return;
+    tplDeletingId = tpl.id;
+    try {
+      await apiFetch(`/api/notify/templates/${encodeURIComponent(String(tpl.id))}`, { method: 'DELETE' });
+      showToast(`Deleted template "${tpl.name}"`);
+      await loadAll(user);
+    } catch (err: any) {
+      showToast(err?.message || 'Could not delete template', true);
+    } finally {
+      tplDeletingId = null;
+    }
+  }
+
+  async function updateRoutingRow(row: RoutingRow, nextChannels: string[], nextEnabled: boolean, user: UserProfile) {
+    routingBusyKey = row.eventKey;
+    try {
+      const updated = await apiFetch<RoutingRow>(`/api/notify/routing/${encodeURIComponent(row.eventKey)}`, {
+        method: 'PUT',
+        body: JSON.stringify({ channels: nextChannels, enabled: nextEnabled })
+      });
+      routing = routing.map((r) => (r.eventKey === row.eventKey ? { ...r, ...updated } : r));
+      showToast(`Updated routing for ${row.eventKey}`);
+    } catch (err: any) {
+      showToast(err?.message || 'Could not update routing', true);
+      await loadAll(user);
+    } finally {
+      routingBusyKey = '';
+    }
+  }
+
+  function toggleRoutingChannel(row: RoutingRow, ch: string, user: UserProfile) {
+    const cur = Array.isArray(row.channels) ? row.channels : [];
+    const next = cur.includes(ch) ? cur.filter((c) => c !== ch) : [...cur, ch];
+    updateRoutingRow(row, next, row.enabled, user);
+  }
+
+  function editConsentRow(row: ConsentRow) {
+    consentForm = {
+      studentId: row.studentId,
+      channel: row.channel,
+      optedIn: Boolean(row.optedIn),
+      lang: row.lang || 'en',
+      guardianPhone: row.guardianPhone || '',
+      email: row.email || ''
+    };
+  }
+
+  async function saveConsent(e: Event, user: UserProfile) {
+    e.preventDefault();
+    if (!consentForm.studentId.trim()) {
+      showToast('Student ID is required', true);
+      return;
+    }
+    consentSaving = true;
+    try {
+      await apiFetch('/api/notify/consent', {
+        method: 'PUT',
+        body: JSON.stringify({
+          studentId: consentForm.studentId.trim(),
+          channel: consentForm.channel,
+          optedIn: Boolean(consentForm.optedIn),
+          lang: consentForm.lang,
+          guardianPhone: consentForm.guardianPhone.trim(),
+          email: consentForm.email.trim()
+        })
+      });
+      showToast(`Saved ${consentForm.channel} consent for ${consentForm.studentId.trim()}`);
+      await loadAll(user);
+    } catch (err: any) {
+      showToast(err?.message || 'Could not save consent preference', true);
+    } finally {
+      consentSaving = false;
+    }
+  }
+
+  const filteredTemplates = $derived.by(() => {
+    const q = tplSearch.trim().toLowerCase();
+    return templates.filter((t) => {
+      if (tplFilterChannel && t.channel !== tplFilterChannel) return false;
+      if (tplFilterLang && t.lang !== tplFilterLang) return false;
+      if (!q) return true;
+      return (
+        t.eventKey.toLowerCase().includes(q) ||
+        t.name.toLowerCase().includes(q) ||
+        t.body.toLowerCase().includes(q)
+      );
+    });
+  });
+
+  const analyticsLabels = $derived(analytics.days.map((d) => String(d.day || '').slice(5) || d.day));
+  const analyticsSeries = $derived([
+    { label: 'Total', color: 'var(--viz-1)', points: analytics.days.map((d) => Number(d.total || 0)) },
+    { label: 'Sent live', color: 'var(--viz-2)', points: analytics.days.map((d) => Number(d.sent || 0)) },
+    { label: 'Sandbox', color: 'var(--viz-3)', points: analytics.days.map((d) => Number(d.sandbox || 0)) }
+  ]);
+  const liveSharePct = $derived(
+    analytics.total > 0 ? Math.round((analytics.byStatus.sent / analytics.total) * 1000) / 10 : 0
+  );
+  const sandboxSharePct = $derived(
+    analytics.total > 0 ? Math.round((analytics.byStatus.sandbox / analytics.total) * 1000) / 10 : 0
+  );
+  const unconfiguredChannels = $derived(
+    (['email', 'whatsapp', 'sms'] as const).filter((ch) => !channels[ch]?.configured)
+  );
 
   function openChannelConfig(ch: 'email' | 'whatsapp' | 'sms') {
     cfgChannel = ch;
@@ -135,12 +485,15 @@
   }
 </script>
 
-<SchoolShell title="Notices & Messages" eyebrow="School Announcements · Direct Inbox · WhatsApp / SMS / Email" onUser={loadAll}>
+<SchoolShell title="Notices & Messages" eyebrow="School Announcements · Templates · Routing · Consent · Analytics" onUser={loadAll}>
   {#snippet children(user)}
-    {@const canPostNotice = canAccess(user, 'Principal', 'Teacher', 'Staff')}
-    {@const canDeleteNotice = canAccess(user, 'Principal', 'Teacher')}
-    {@const canAlerts = canAccess(user, 'Principal', 'Teacher', 'Staff', 'Accountant')}
-    {@const isPrincipal = canAccess(user, 'Principal')}
+    {@const canPostNotice = hasRole(user, 'Principal', 'Teacher', 'Staff')}
+    {@const canDeleteNotice = hasRole(user, 'Principal', 'Teacher')}
+    {@const canAlerts = hasRole(user, 'Principal', 'Teacher', 'Staff', 'Accountant')}
+    {@const canRouteConsent = hasRole(user, 'Principal', 'Staff', 'Accountant')}
+    {@const canManageComms = hasRole(user, 'Principal', 'Staff')}
+    {@const canEditConsent = hasRole(user, 'Principal', 'Staff', 'Parent')}
+    {@const isPrincipal = hasRole(user, 'Principal')}
 
     {#if loadError && !loading}
       <ErrorState message={loadError} onRetry={() => loadAll(user)} />
@@ -148,11 +501,19 @@
 
     <section class="card">
       <div class="card-header">
-        <div class="tabs" style="margin-bottom: 0; border-bottom: none; width: auto;">
+        <div class="tabs" style="margin-bottom: 0; border-bottom: none; width: auto; flex-wrap: wrap;">
           <button type="button" class={`tab-btn ${tab === 'notices' ? 'active' : ''}`} onclick={() => (tab = 'notices')}>Notice Board ({notices.length})</button>
           <button type="button" class={`tab-btn ${tab === 'messages' ? 'active' : ''}`} onclick={() => (tab = 'messages')}>Direct Messages ({messages.length})</button>
           {#if canAlerts}
             <button type="button" class={`tab-btn ${tab === 'alerts' ? 'active' : ''}`} onclick={() => (tab = 'alerts')}>Alert Channels &amp; Logs ({deliveries.length})</button>
+            <button type="button" class={`tab-btn ${tab === 'templates' ? 'active' : ''}`} onclick={() => (tab = 'templates')}>Templates ({templates.length})</button>
+          {/if}
+          {#if canRouteConsent}
+            <button type="button" class={`tab-btn ${tab === 'routing' ? 'active' : ''}`} onclick={() => (tab = 'routing')}>Routing ({routing.length})</button>
+            <button type="button" class={`tab-btn ${tab === 'consent' ? 'active' : ''}`} onclick={() => (tab = 'consent')}>Consent ({consentRows.length})</button>
+          {/if}
+          {#if canAlerts}
+            <button type="button" class={`tab-btn ${tab === 'analytics' ? 'active' : ''}`} onclick={() => (tab = 'analytics')}>Analytics</button>
           {/if}
         </div>
         <div class="chip-row">
@@ -202,7 +563,7 @@
             <p><small>No direct messages in your inbox.</small></p>
           {/if}
         </div>
-      {:else if canAlerts}
+      {:else if tab === 'alerts' && canAlerts}
         <div class="kpi-grid" style="margin-bottom: 14px;">
           {#each ['email', 'whatsapp', 'sms'] as ch}
             {@const c = channels[ch] || {}}
@@ -312,6 +673,469 @@
               {/if}
             </tbody>
           </table>
+        </div>
+      {:else if tab === 'templates' && canAlerts}
+        <div class="dash-grid">
+          <div class={canManageComms ? 'dash-8' : 'dash-12'} style="display: flex; flex-direction: column; gap: 12px;">
+            <div class="form-row" style="align-items: flex-end;">
+              <label class="field">
+                Search templates
+                <input placeholder="Event key, name, or text…" bind:value={tplSearch} />
+              </label>
+              <label class="field">
+                Channel
+                <select bind:value={tplFilterChannel}>
+                  <option value="">All channels</option>
+                  <option value="email">email</option>
+                  <option value="whatsapp">whatsapp</option>
+                  <option value="sms">sms</option>
+                </select>
+              </label>
+              <label class="field">
+                Language
+                <select bind:value={tplFilterLang}>
+                  <option value="">All languages</option>
+                  <option value="en">English (en)</option>
+                  <option value="te">Telugu (te)</option>
+                  <option value="ur">Urdu (ur)</option>
+                </select>
+              </label>
+            </div>
+
+            {#if filteredTemplates.length}
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Event</th>
+                      <th>Channel</th>
+                      <th>Lang</th>
+                      <th>Name</th>
+                      <th>Body Preview</th>
+                      {#if canManageComms}<th>Actions</th>{/if}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {#each filteredTemplates as tpl (tpl.id)}
+                      <tr>
+                        <td><code class="mono">{tpl.eventKey}</code></td>
+                        <td><span class={`badge ${channelBadgeClass(tpl.channel)}`} style="text-transform: uppercase;">{tpl.channel}</span></td>
+                        <td><span class="badge">{tpl.lang.toUpperCase()}</span></td>
+                        <td>
+                          <strong>{tpl.name}</strong>
+                          {#if tpl.subject}<br /><small style="color: var(--muted);">{tpl.subject}</small>{/if}
+                        </td>
+                        <td style="max-width: 280px;">
+                          <small style="display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;">{tpl.body}</small>
+                        </td>
+                        {#if canManageComms}
+                          <td>
+                            <div class="chip-row" style="flex-wrap: nowrap;">
+                              <button type="button" class="btn btn-soft btn-sm" onclick={() => editTemplate(tpl)}>Edit</button>
+                              <button
+                                type="button"
+                                class="btn btn-danger btn-sm"
+                                disabled={tplDeletingId === tpl.id}
+                                onclick={() => deleteTemplate(tpl, user)}
+                              >
+                                <Trash2 size={13} />
+                              </button>
+                            </div>
+                          </td>
+                        {/if}
+                      </tr>
+                    {/each}
+                  </tbody>
+                </table>
+              </div>
+            {:else}
+              <EmptyState title="No templates match" hint="Adjust filters or create a new template in the editor." />
+            {/if}
+          </div>
+
+          {#if canManageComms}
+            <div class="card dash-4" style="align-self: flex-start;">
+              <div class="card-header">
+                <div>
+                  <h3 style="margin: 0;">Template Editor</h3>
+                  <small style="color: var(--muted);">Upserts by event, channel &amp; language.</small>
+                </div>
+                <button type="button" class="btn btn-sm" onclick={resetTemplateForm}>New</button>
+              </div>
+              <form class="list" onsubmit={(e) => saveTemplate(e, user)}>
+                <label class="field">
+                  Event Key
+                  <input required list="comms-event-keys" bind:value={tplForm.eventKey} placeholder="attendance_absent" />
+                  <datalist id="comms-event-keys">
+                    {#each EVENT_KEY_SUGGESTIONS as ek}<option value={ek}></option>{/each}
+                  </datalist>
+                </label>
+                <div class="form-row">
+                  <label class="field">
+                    Channel
+                    <select bind:value={tplForm.channel}>
+                      <option value="email">email</option>
+                      <option value="whatsapp">whatsapp</option>
+                      <option value="sms">sms</option>
+                    </select>
+                  </label>
+                  <label class="field">
+                    Language
+                    <select bind:value={tplForm.lang}>
+                      <option value="en">English (en)</option>
+                      <option value="te">Telugu (te)</option>
+                      <option value="ur">Urdu (ur)</option>
+                    </select>
+                  </label>
+                </div>
+                <label class="field">
+                  Template Name
+                  <input required bind:value={tplForm.name} placeholder="Fee Due Reminder (WhatsApp)" />
+                </label>
+                <label class="field">
+                  Subject (Email)
+                  <input bind:value={tplForm.subject} placeholder={'Term Fee Reminder: {{studentName}}'} />
+                </label>
+                <label class="field">
+                  Body
+                  <textarea required rows={5} bind:value={tplForm.body} placeholder={'Namaste Guardian, {{studentName}} ...'}></textarea>
+                </label>
+                <small style="color: var(--muted);">
+                  Placeholders: <code class="mono">{'{{studentName}}'}</code>, <code class="mono">{'{{className}}'}</code>, <code class="mono">{'{{date}}'}</code>, <code class="mono">{'{{schoolName}}'}</code>
+                </small>
+                <div class="form-row">
+                  <label class="field">
+                    WA Template Name
+                    <input bind:value={tplForm.waTemplateName} placeholder="attendance_absent_en" />
+                  </label>
+                  <label class="field">
+                    DLT Template ID
+                    <input bind:value={tplForm.dltTemplateId} placeholder="120716..." />
+                  </label>
+                </div>
+                <button type="submit" class="btn btn-primary" disabled={tplSaving}>
+                  <Plus size={14} /> {tplSaving ? 'Saving…' : 'Save Template'}
+                </button>
+              </form>
+            </div>
+          {/if}
+        </div>
+      {:else if tab === 'routing' && canRouteConsent}
+        <div class="section-title" style="margin-bottom: 10px;">
+          <h2>Event Routing Matrix</h2>
+          <small>{canManageComms ? 'Toggle channels or disable events directly.' : 'Read-only view — Principal or Staff required to edit.'}</small>
+        </div>
+        {#if routing.length}
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Event Key</th>
+                  <th>Channels</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {#each routing as row (row.eventKey)}
+                  {@const busy = routingBusyKey === row.eventKey}
+                  <tr>
+                    <td><code class="mono">{row.eventKey}</code></td>
+                    <td>
+                      <div class="chip-row">
+                        {#each ROUTING_CHANNELS as ch}
+                          {@const active = Array.isArray(row.channels) && row.channels.includes(ch)}
+                          <button
+                            type="button"
+                            class={`chip ${active ? 'active' : ''}`}
+                            disabled={!canManageComms || busy}
+                            onclick={() => toggleRoutingChannel(row, ch, user)}
+                          >
+                            {#if ch === 'email'}<Mail size={12} style="vertical-align: -1px;" />
+                            {:else if ch === 'whatsapp'}<MessageSquare size={12} style="vertical-align: -1px;" />
+                            {:else if ch === 'sms'}<Smartphone size={12} style="vertical-align: -1px;" />
+                            {:else}<Activity size={12} style="vertical-align: -1px;" />
+                            {/if}
+                            {ch}
+                          </button>
+                        {/each}
+                      </div>
+                    </td>
+                    <td>
+                      <button
+                        type="button"
+                        class={`invoice-pill ${row.enabled ? 'paid' : 'overdue'}`}
+                        style="border: none; cursor: pointer;"
+                        disabled={!canManageComms || busy}
+                        onclick={() => updateRoutingRow(row, row.channels || [], !row.enabled, user)}
+                      >
+                        {row.enabled ? 'Enabled' : 'Disabled'}
+                      </button>
+                    </td>
+                  </tr>
+                {/each}
+              </tbody>
+            </table>
+          </div>
+        {:else}
+          <EmptyState title="No routing rules loaded" hint="Event routing rows will appear once configured in the notification service." />
+        {/if}
+      {:else if tab === 'consent' && canRouteConsent}
+        <div class="dash-grid">
+          <div class={canEditConsent ? 'dash-8' : 'dash-12'}>
+            <div class="section-title" style="margin-bottom: 10px;">
+              <h2>Guardian Channel Consent</h2>
+              <small>Opt-in status and preferred language per student &amp; channel.</small>
+            </div>
+            {#if consentRows.length}
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Student ID</th>
+                      <th>Channel</th>
+                      <th>Consent</th>
+                      <th>Lang</th>
+                      <th>Phone</th>
+                      <th>Email</th>
+                      {#if canEditConsent}<th>Action</th>{/if}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {#each consentRows as c (`${c.studentId}-${c.channel}`)}
+                      <tr>
+                        <td><code class="mono">{c.studentId}</code></td>
+                        <td><span class={`badge ${channelBadgeClass(c.channel)}`} style="text-transform: uppercase;">{c.channel}</span></td>
+                        <td>
+                          <span class={`invoice-pill ${c.optedIn ? 'paid' : 'overdue'}`}>
+                            {c.optedIn ? 'Opted in' : 'Opted out'}
+                          </span>
+                        </td>
+                        <td><span class="badge">{String(c.lang || 'en').toUpperCase()}</span></td>
+                        <td><small class="mono">{c.guardianPhone || '—'}</small></td>
+                        <td><small>{c.email || '—'}</small></td>
+                        {#if canEditConsent}
+                          <td>
+                            <button type="button" class="btn btn-soft btn-sm" onclick={() => editConsentRow(c)}>Edit</button>
+                          </td>
+                        {/if}
+                      </tr>
+                    {/each}
+                  </tbody>
+                </table>
+              </div>
+            {:else}
+              <EmptyState title="No consent records yet" hint="Use the form to add or update guardian opt-in preferences." />
+            {/if}
+          </div>
+
+          {#if canEditConsent}
+            <div class="card dash-4" style="align-self: flex-start;">
+              <div class="card-header">
+                <div>
+                  <h3 style="margin: 0;">Update Consent</h3>
+                  <small style="color: var(--muted);">Set opt-in, language &amp; contact details.</small>
+                </div>
+                <ShieldCheck size={16} style="color: var(--primary);" />
+              </div>
+              <form class="list" onsubmit={(e) => saveConsent(e, user)}>
+                <label class="field">
+                  Student ID
+                  <input required bind:value={consentForm.studentId} placeholder="STU-901" />
+                </label>
+                <div class="form-row">
+                  <label class="field">
+                    Channel
+                    <select bind:value={consentForm.channel}>
+                      <option value="whatsapp">whatsapp</option>
+                      <option value="sms">sms</option>
+                      <option value="email">email</option>
+                    </select>
+                  </label>
+                  <label class="field">
+                    Language
+                    <select bind:value={consentForm.lang}>
+                      <option value="en">English (en)</option>
+                      <option value="te">Telugu (te)</option>
+                      <option value="ur">Urdu (ur)</option>
+                    </select>
+                  </label>
+                </div>
+                <label class="field">
+                  Guardian Phone
+                  <input bind:value={consentForm.guardianPhone} placeholder="+919849020001" />
+                </label>
+                <label class="field">
+                  Email
+                  <input type="email" bind:value={consentForm.email} placeholder="guardian@example.com" />
+                </label>
+                <label class="soft-panel" style="display: flex; align-items: center; gap: 8px; cursor: pointer;">
+                  <input type="checkbox" bind:checked={consentForm.optedIn} />
+                  <span><strong>Opted in</strong> to receive {consentForm.channel} alerts</span>
+                </label>
+                <button type="submit" class="btn btn-primary" disabled={consentSaving}>
+                  {consentSaving ? 'Saving…' : 'Save Consent'}
+                </button>
+              </form>
+            </div>
+          {/if}
+        </div>
+      {:else if tab === 'analytics' && canAlerts}
+        <div class="dash-grid" style="margin-bottom: 16px;">
+          <div class="stat-tile dash-3">
+            <div class="stat-label"><BarChart3 size={14} /> Total Dispatched</div>
+            <div class="stat-value">{analytics.total}</div>
+            <div class="stat-foot">
+              <span class="delta flat">All channels</span>
+              <button type="button" class="btn btn-sm" onclick={() => loadAll(user)} aria-label="Refresh analytics">
+                <RefreshCw size={12} />
+              </button>
+            </div>
+          </div>
+          <div class="stat-tile dash-3">
+            <div class="stat-label"><CheckCircle2 size={14} /> Success Rate</div>
+            <div class="stat-value">{analytics.successRate}%</div>
+            <div class="stat-foot">
+              <span class={`delta ${analytics.successRate >= 90 ? 'up' : analytics.successRate >= 60 ? 'flat' : 'down'}`}>
+                {analytics.byStatus.failed} failed
+              </span>
+            </div>
+          </div>
+          <div class="stat-tile dash-3">
+            <div class="stat-label"><FileText size={14} /> Sent Live</div>
+            <div class="stat-value money-pos">{analytics.byStatus.sent}</div>
+            <div class="stat-foot">
+              <span class={`delta ${liveSharePct > 0 ? 'up' : 'flat'}`}>{liveSharePct}% of total</span>
+            </div>
+          </div>
+          <div class="stat-tile dash-3">
+            <div class="stat-label"><Activity size={14} /> Sandbox</div>
+            <div class="stat-value">{analytics.byStatus.sandbox}</div>
+            <div class="stat-foot">
+              <span class={`delta ${analytics.byStatus.sandbox > 0 ? 'flat' : 'up'}`}>
+                {analytics.byStatus.skipped} skipped
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <div class="dash-grid" style="margin-bottom: 16px;">
+          <div class="chart-card dash-8">
+            <div class="chart-head">
+              <div>
+                <h3>Last 7 Days Delivery Volume</h3>
+                <small>Daily multi-channel alert dispatches (total, live sent, sandbox).</small>
+              </div>
+              <div class="viz-legend">
+                <span class="legend-dot"><i style="background: var(--viz-1);"></i> Total</span>
+                <span class="legend-dot"><i style="background: var(--viz-2);"></i> Sent live</span>
+                <span class="legend-dot"><i style="background: var(--viz-3);"></i> Sandbox</span>
+              </div>
+            </div>
+            {#if analytics.days.length}
+              <AreaChart
+                series={analyticsSeries}
+                labels={analyticsLabels}
+                height={220}
+                valueFormat={(n) => String(Math.round(n))}
+              />
+            {:else}
+              <EmptyState title="No 7-day delivery activity yet" hint="Send a test or broadcast alert to populate trend analytics." />
+            {/if}
+          </div>
+
+          <aside class="insight-card dash-4">
+            <div class="insight-head">
+              <span class="insight-ico"><Sparkles size={16} /></span>
+              <h3>Delivery Health</h3>
+              <span class="ai-tag">Summary</span>
+            </div>
+            <p>
+              <strong>{liveSharePct}%</strong> delivered live ({analytics.byStatus.sent});
+              <strong>{sandboxSharePct}%</strong> in sandbox ({analytics.byStatus.sandbox})
+              {#if analytics.byStatus.sandbox > 0}
+                — add provider credentials to go live.
+              {:else if analytics.total === 0}
+                — no deliveries recorded for this branch yet.
+              {:else}
+                — live delivery pipeline is active.
+              {/if}
+            </p>
+            <ul class="insight-list">
+              <li>
+                <CheckCircle2 size={15} />
+                <span>Combined reach (sent + sandbox) stands at <strong>{analytics.successRate}%</strong>.</span>
+              </li>
+              <li>
+                <Activity size={15} />
+                <span>
+                  {#if analytics.byStatus.failed > 0}
+                    {analytics.byStatus.failed} failed delivery attempt(s) queued for automatic retry.
+                  {:else}
+                    Zero failed deliveries across recorded traffic.
+                  {/if}
+                </span>
+              </li>
+              <li>
+                <ShieldCheck size={15} />
+                <span>
+                  {#if unconfiguredChannels.length}
+                    Sandbox channels: <code class="mono">{unconfiguredChannels.join(', ')}</code>.
+                  {:else}
+                    All external channels (email, whatsapp, sms) have live credentials.
+                  {/if}
+                </span>
+              </li>
+            </ul>
+          </aside>
+        </div>
+
+        <div class="chart-card dash-12">
+          <div class="chart-head">
+            <div>
+              <h3>Per-Channel Breakdown</h3>
+              <small>Status distribution and live delivery share per messaging channel.</small>
+            </div>
+          </div>
+          {#if analytics.byChannel.length}
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Channel</th>
+                    <th>Total</th>
+                    <th>Sent</th>
+                    <th>Sandbox</th>
+                    <th>Failed</th>
+                    <th>Skipped</th>
+                    <th style="min-width: 140px;">Live Rate</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {#each analytics.byChannel as row (row.channel)}
+                    {@const chLivePct = row.total > 0 ? Math.round((row.sent / row.total) * 100) : 0}
+                    <tr>
+                      <td><span class={`badge ${channelBadgeClass(row.channel)}`} style="text-transform: uppercase;">{row.channel}</span></td>
+                      <td class="mono"><strong>{row.total}</strong></td>
+                      <td><span class="invoice-pill paid">{row.sent}</span></td>
+                      <td><span class="invoice-pill partial">{row.sandbox}</span></td>
+                      <td><span class={`invoice-pill ${row.failed > 0 ? 'overdue' : 'pending'}`}>{row.failed}</span></td>
+                      <td><span class="invoice-pill pending">{row.skipped}</span></td>
+                      <td>
+                        <div style="display: flex; align-items: center; gap: 8px;">
+                          <div class="meter" style="flex: 1;">
+                            <i style:width={`${chLivePct}%`}></i>
+                          </div>
+                          <small class="mono" style="min-width: 34px; text-align: right;">{chLivePct}%</small>
+                        </div>
+                      </td>
+                    </tr>
+                  {/each}
+                </tbody>
+              </table>
+            </div>
+          {:else}
+            <EmptyState title="No per-channel data yet" hint="Channel metrics populate automatically after dispatches occur." />
+          {/if}
         </div>
       {/if}
         </div>

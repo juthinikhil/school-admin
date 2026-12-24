@@ -40,9 +40,14 @@ async function verifyRemoteRevocation(decoded) {
 
 function extractRawToken(req) {
   const header = req.headers['authorization'];
-  const qTok = req.query && req.query.token ? String(req.query.token) : '';
+  const isSseStream = req.path && String(req.path).endsWith('/events/stream');
+  const qTok = isSseStream && req.query && req.query.token ? String(req.query.token) : '';
   if (!header && !qTok) return null;
   return header ? (header.startsWith('Bearer ') ? header.slice(7).trim() : header.trim()) : qTok;
+}
+
+function escapePromLabel(val) {
+  return String(val ?? '').replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\n/g, '\\n');
 }
 
 /**
@@ -58,7 +63,7 @@ function applyObservability(app, serviceName) {
     const start = process.hrtime.bigint();
     res.on('finish', () => {
       const ms = Number(process.hrtime.bigint() - start) / 1e6;
-      const route = (req.baseUrl || '') + (req.route ? req.route.path : req.path);
+      const route = req.route ? `${req.baseUrl || ''}${req.route.path}` : (res.statusCode === 404 ? 'unmatched' : req.path);
       const key = `${req.method}|${route}|${res.statusCode}`;
       requestCounts.set(key, (requestCounts.get(key) || 0) + 1);
       durations.push(ms);
@@ -124,7 +129,7 @@ function applyObservability(app, serviceName) {
     let out = '# TYPE http_requests_total counter\n';
     for (const [key, n] of requestCounts) {
       const [method, route, status] = key.split('|');
-      out += `http_requests_total{service="${serviceName}",method="${method}",route="${route}",status="${status}"} ${n}\n`;
+      out += `http_requests_total{service="${escapePromLabel(serviceName)}",method="${escapePromLabel(method)}",route="${escapePromLabel(route)}",status="${escapePromLabel(status)}"} ${n}\n`;
     }
     const sorted = [...durations].sort((a, b) => a - b);
     const q = (p) => (sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(p * sorted.length))] : 0);
@@ -153,11 +158,10 @@ function applyCors(app, rawOrigins = process.env.CORS_ORIGIN || '*') {
       res.header('Access-Control-Allow-Origin', reqOrigin);
       res.header('Vary', 'Origin');
     } else {
-      res.header('Access-Control-Allow-Origin', allowedList[0]);
       res.header('Vary', 'Origin');
     }
     res.header('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
-    res.header('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Webhook-Signature, X-Tenant-Id');
+    res.header('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Webhook-Signature, X-Tenant-Id, X-Request-Id');
     if (req.method === 'OPTIONS') return res.sendStatus(204);
     next();
   });
@@ -214,10 +218,17 @@ function createAuthHelpers(jwt, jwtSecret) {
     }
   }
 
+  // 'Admin' is a group-level super-role: it satisfies every role gate across all
+  // services (it inherits Principal/Teacher/Accountant/Staff capabilities).
+  function roleSatisfies(role, allowedRoles) {
+    if (role === 'Admin') return true;
+    return !Array.isArray(allowedRoles) || !allowedRoles.length || allowedRoles.includes(role);
+  }
+
   function requireRole(allowedRoles = []) {
     return (req, res, next) => {
       if (req.verifiedUser) {
-        if (Array.isArray(allowedRoles) && allowedRoles.length && !allowedRoles.includes(req.verifiedUser.role)) {
+        if (!roleSatisfies(req.verifiedUser.role, allowedRoles)) {
           return res.status(403).json({ error: `Access denied. Required role: ${allowedRoles.join(' or ')}` });
         }
         req.user = req.verifiedUser;
@@ -227,7 +238,7 @@ function createAuthHelpers(jwt, jwtSecret) {
       if (!raw) return res.status(401).json({ error: 'Authorization token required' });
       jwt.verify(raw, jwtSecret, (err, decoded) => {
         if (err) return res.status(403).json({ error: 'Invalid or expired token' });
-        if (Array.isArray(allowedRoles) && allowedRoles.length && !allowedRoles.includes(decoded.role)) {
+        if (!roleSatisfies(decoded.role, allowedRoles)) {
           return res.status(403).json({ error: `Access denied. Required role: ${allowedRoles.join(' or ')}` });
         }
         req.user = decoded;
@@ -238,7 +249,10 @@ function createAuthHelpers(jwt, jwtSecret) {
 
   function resolveStudentScope(req, res, requestedStudentId, entityLabel = 'record') {
     const decoded = extractUser(req);
-    if (!decoded) return { restricted: false, studentId: requestedStudentId || null };
+    if (!decoded) {
+      res.status(401).json({ error: 'Authorization token required' });
+      return null;
+    }
     req.user = decoded;
     if (decoded.role === 'Parent' || decoded.role === 'Student') {
       const allowed = Array.isArray(decoded.linkedStudentIds) && decoded.linkedStudentIds.length

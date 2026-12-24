@@ -43,6 +43,7 @@ assert_http "Communications Portal Service" "http://localhost:4104/health" "200"
 assert_http "HR & Payroll Service"          "http://localhost:4105/health" "200"
 assert_http "Admissions CRM Service"        "http://localhost:4106/health" "200"
 assert_http "Alerts & Notification Service" "http://localhost:4107/health" "200"
+assert_http "Hostel & Mess Service"         "http://localhost:4108/health" "200"
 assert_http "AI Copilot Gateway (Ollama)"   "http://localhost:5102/health" "200"
 
 echo ""
@@ -151,14 +152,16 @@ assert_http "Post Escalation Ticket"  "http://localhost:4104/escalations" "201" 
 
 echo ""
 echo "4b. HR Payroll, Admissions CRM, Notifications & Enhanced Academic/Billing:"
-assert_http "GET /salary-structures"    "http://localhost:4105/salary-structures" "200"
+assert_http "GET /salary-structures 401" "http://localhost:4105/salary-structures" "401"
+assert_http "GET /salary-structures"    "http://localhost:4105/salary-structures" "200" "GET" "" "$ACCOUNTANT_TOKEN"
 assert_http "HR Self-Scope Deny (Tch)"  "http://localhost:4105/payroll?staffUsername=enterprise.principal" "403" "GET" "" "$TEACHER_TOKEN"
 assert_http "HR Principal Payroll List" "http://localhost:4105/payroll" "200" "GET" "" "$PRINCIPAL_TOKEN"
 assert_http "POST /payroll/generate"    "http://localhost:4105/payroll/generate" "201" "POST" '{"monthLabel":"2027-01 (Jan)","staffMembers":[{"username":"ramesh.sharma","fullName":"Sri Ramesh Sharma","role":"Teacher"}]}' "$ACCOUNTANT_TOKEN"
 assert_http "POST /hr/expenses"         "http://localhost:4105/expenses" "201" "POST" '{"category":"Science Lab","title":"Voltmeter Kit","amount":3200}' "$STAFF_TOKEN"
 ENQ_RESP=$(curl -s -X POST http://localhost:4106/enquiries -H "Content-Type: application/json" -d '{"studentName":"Diya Automated","targetGrade":"Class 5","guardianName":"Sri Hari","guardianPhone":"+91-98800-11223"}')
 ENQ_ID=$(echo "$ENQ_RESP" | node -e "try{const d=JSON.parse(require('fs').readFileSync(0,'utf8'));console.log(d.id||'')}catch{}" 2>/dev/null || true)
-assert_http "GET /admissions/enquiries" "http://localhost:4106/enquiries" "200"
+assert_http "GET /enquiries unauth 401" "http://localhost:4106/enquiries" "401"
+assert_http "GET /admissions/enquiries" "http://localhost:4106/enquiries" "200" "GET" "" "$STAFF_TOKEN"
 assert_http "POST /assessments"         "http://localhost:4106/assessments" "201" "POST" "{\"enquiryId\":${ENQ_ID:-1},\"testScore\":91,\"readinessRating\":\"Highly Recommended\"}" "$TEACHER_TOKEN"
 assert_http "Enroll -> Auth+Bill+Notify" "http://localhost:4106/enquiries/${ENQ_ID:-1}/enroll" "201" "POST" '{}' "$PRINCIPAL_TOKEN"
 assert_http "GET /notifications"        "http://localhost:4107/notifications" "200" "GET" "" "$PRINCIPAL_TOKEN"
@@ -172,7 +175,8 @@ assert_http "POST /notify/test (Email)" "http://localhost:4107/channels/test" "2
 assert_http "POST /notify/multichannel" "http://localhost:4107/notifications/publish" "201" "POST" '{"title":"Fee Reminder","message":"Term 3 reminder","targetRole":"Parent","studentId":"STU-901","channels":["in_app","email","whatsapp","sms"]}' "$PRINCIPAL_TOKEN"
 assert_http "GET /notify/deliveries"    "http://localhost:4107/deliveries" "200" "GET" "" "$PRINCIPAL_TOKEN"
 assert_http "CBSE Weighted Transcript"  "http://localhost:4101/transcript?studentId=STU-901" "200" "GET" "" "$STUDENT_TOKEN"
-assert_http "GET /academic/quizzes"     "http://localhost:4101/quizzes" "200"
+assert_http "GET /quizzes unauth 401"   "http://localhost:4101/quizzes" "401"
+assert_http "GET /academic/quizzes"     "http://localhost:4101/quizzes" "200" "GET" "" "$STUDENT_TOKEN"
 QUIZ_MASK=$(curl -s "http://localhost:4101/quizzes" -H "Authorization: Bearer $STUDENT_TOKEN" | node -e "const d=JSON.parse(require('fs').readFileSync(0,'utf8'));console.log((d.quizzes||[]).every(q=>q.correctIndex===null)?'ok':'leaked')" 2>/dev/null || echo "fail")
 if [ "$QUIZ_MASK" = "ok" ]; then
   printf "  ✔ [%-32s] correctIndex masked for Student\n" "Quiz Answer Protection"
@@ -196,7 +200,8 @@ assert_http "GET /notify/auto-rules"    "http://localhost:4107/automation/rules"
 assert_http "POST /notify/auto-run"     "http://localhost:4107/automation/rules/daily_absence_digest/run" "201" "POST" '{}' "$PRINCIPAL_TOKEN"
 WEBHOOK_INV_ID=$(curl -s "http://localhost:4103/invoices" -H "Authorization: Bearer $ACCOUNTANT_TOKEN" | node -e "const d=JSON.parse(require('fs').readFileSync(0,'utf8'));console.log((d.invoices||[])[0]?.id||'')" 2>/dev/null || true)
 if [ -n "$WEBHOOK_INV_ID" ]; then
-  assert_http "POST /webhooks/payment"  "http://localhost:4103/webhooks/payment" "200" "POST" "{\"invoiceId\":\"${WEBHOOK_INV_ID}\",\"transactionRef\":\"UTR-VERIFY-01\",\"paymentMode\":\"UPI Gateway\",\"status\":\"Paid\"}"
+  assert_http "POST /webhooks unauth 401" "http://localhost:4103/webhooks/payment" "401" "POST" "{\"invoiceId\":\"${WEBHOOK_INV_ID}\",\"transactionRef\":\"UTR-VERIFY-01\",\"paymentMode\":\"UPI Gateway\",\"status\":\"Paid\"}"
+  assert_http "POST /webhooks/payment"  "http://localhost:4103/webhooks/payment" "200" "POST" "{\"invoiceId\":\"${WEBHOOK_INV_ID}\",\"transactionRef\":\"UTR-VERIFY-01\",\"paymentMode\":\"UPI Gateway\",\"status\":\"Paid\"}" "$ACCOUNTANT_TOKEN"
 fi
 RL_HEADER=$(curl -sI "http://localhost:4100/users?role=Student" -H "Authorization: Bearer $PRINCIPAL_TOKEN" | tr -d '\r' | awk -F': ' 'tolower($1)=="x-ratelimit-limit"{print $2}' | head -n 1)
 if [ -n "$RL_HEADER" ]; then
@@ -208,9 +213,9 @@ else
 fi
 
 echo ""
-echo "5. All 22 SvelteKit Frontend Pages, Proxy & Swagger:"
+echo "5. All 23 SvelteKit Frontend Pages, Proxy & Swagger:"
 assert_http "Page / (Root)" "http://localhost:3300/" "200"
-for p in overview login logins principal-ops parent-portal timetable schoolinfo academics attendance attendance-class students student-profile teachers parents finance payroll admissions communication reports ai settings; do
+for p in overview login logins principal-ops parent-portal timetable schoolinfo hostel academics attendance attendance-class students student-profile teachers parents finance payroll admissions communication reports ai settings; do
   assert_http "Route /${p}" "http://localhost:3300/${p}" "200"
 done
 assert_http "Legacy Redirect .html" "http://localhost:3300/overview.html" "307"
@@ -220,6 +225,14 @@ assert_http "SvelteKit /api/academic" "http://localhost:3300/api/academic/course
 assert_http "SvelteKit /api/hr"       "http://localhost:3300/api/hr/health" "200"
 assert_http "SvelteKit /api/admit"    "http://localhost:3300/api/admissions/health" "200"
 assert_http "SvelteKit /api/notify"   "http://localhost:3300/api/notify/health" "200"
+assert_http "SvelteKit /api/hostel"   "http://localhost:3300/api/hostel/health" "200"
+assert_http "Hostel /rooms unauth 401" "http://localhost:4108/rooms" "401"
+assert_http "Hostel /rooms (Staff)"   "http://localhost:4108/rooms" "200" "GET" "" "$STAFF_TOKEN"
+assert_http "Hostel /mess/menu"       "http://localhost:4108/mess/menu" "200" "GET" "" "$STUDENT_TOKEN"
+assert_http "Hostel Row-Scope 403"    "http://localhost:4108/outpasses?studentId=STU-802" "403" "GET" "" "$STUDENT_TOKEN"
+assert_http "Hostel Night Roll-Call"  "http://localhost:4108/rollcalls/bulk" "201" "POST" '{"blockName":"Kakatiya Boys Block","session":"Night","entries":[{"studentId":"STU-901","studentName":"Aarav Kumar","status":"present"}]}' "$STAFF_TOKEN"
+assert_http "Hostel Canteen Top-Up"   "http://localhost:4108/canteen/wallets/topup" "201" "POST" '{"studentId":"STU-901","studentName":"Aarav Kumar","amount":50,"note":"Verify Top-Up"}' "$PARENT_TOKEN"
+assert_http "Hostel Canteen Charge"   "http://localhost:4108/canteen/wallets/charge" "201" "POST" '{"studentId":"STU-901","amount":25,"itemNote":"Verify Snack"}' "$STAFF_TOKEN"
 assert_http "Swagger UI"              "http://localhost:8181" "200"
 assert_http "Edge Gateway (:8088)"    "http://localhost:8088/" "200"
 assert_http "Block Internal via Portal" "http://localhost:3300/api/auth/internal/token-check" "403"
@@ -234,8 +247,9 @@ fi
 DOC_RESP=$(curl -s -X POST http://localhost:4104/documents -H "Authorization: Bearer $STAFF_TOKEN" -H "Content-Type: application/json" -d '{"title":"Verify Test Circular","category":"Circular / Notice","studentId":"","fileName":"test.txt","mimeType":"text/plain","contentBase64":"U2Nob29sIE9TIFRlc3Q="}')
 DOC_ID=$(echo "$DOC_RESP" | node -e "try{const d=JSON.parse(require('fs').readFileSync(0,'utf8'));console.log(d.id||'')}catch{}" 2>/dev/null || true)
 if [ -n "$DOC_ID" ]; then
-  assert_http "GET /comms/documents"     "http://localhost:4104/documents" "200"
-  assert_http "GET /comms/docs/:id/dl"   "http://localhost:4104/documents/${DOC_ID}/download" "200"
+  assert_http "GET /comms/docs unauth 401" "http://localhost:4104/documents" "401"
+  assert_http "GET /comms/documents"     "http://localhost:4104/documents" "200" "GET" "" "$STAFF_TOKEN"
+  assert_http "GET /comms/docs/:id/dl"   "http://localhost:4104/documents/${DOC_ID}/download" "200" "GET" "" "$STAFF_TOKEN"
   assert_http "DELETE /comms/docs/:id"   "http://localhost:4104/documents/${DOC_ID}" "200" "DELETE" "" "$STAFF_TOKEN"
 fi
 assert_http "Cert Row-Scope: Other 403" "http://localhost:4104/certificates?studentId=STU-802" "403" "GET" "" "$STUDENT_TOKEN"
@@ -258,7 +272,32 @@ else
   printf "  ✖ [%-32s] %s\n" "AI /generate + PII Guardrail" "$AI_TEST"
   FAIL=$((FAIL + 1))
 fi
-assert_http "AI Audit Ledger"         "http://localhost:5102/audit" "200"
+assert_http "AI Audit unauth 401"     "http://localhost:5102/audit" "401"
+assert_http "AI Audit Ledger"         "http://localhost:5102/audit" "200" "GET" "" "$PRINCIPAL_TOKEN"
+
+echo ""
+echo "7. Admin Super-Role, Branch Management & Comms Center:"
+ADMIN_TOKEN=$(curl -s -X POST http://localhost:4100/login -H "Content-Type: application/json" -d '{"username":"enterprise.admin","password":"password123"}' | node -e "const d=JSON.parse(require('fs').readFileSync(0,'utf8'));console.log(d.token||'')")
+assert_http "Admin login /me"            "http://localhost:4100/me" "200" "GET" "" "$ADMIN_TOKEN"
+assert_http "Admin lists branches"       "http://localhost:4100/tenants" "200" "GET" "" "$ADMIN_TOKEN"
+assert_http "Admin branch setup progress" "http://localhost:4100/tenants/TS-WARANGAL-01/setup" "200" "GET" "" "$ADMIN_TOKEN"
+assert_http "Admin CSV import (dry-run)" "http://localhost:4100/users/import" "200" "POST" '{"csv":"username,fullName,role,grade\nverify.tmp,Verify Temp,Student,Class 8","dryRun":true}' "$ADMIN_TOKEN"
+assert_http "Admin auth audit"           "http://localhost:4100/audit" "200" "GET" "" "$ADMIN_TOKEN"
+assert_http "Principal cannot make Admin" "http://localhost:4100/register" "403" "POST" '{"username":"verify.blocked","password":"password123","fullName":"Verify Blocked","role":"Admin"}' "$PRINCIPAL_TOKEN"
+assert_http "Admin sees Principal route" "http://localhost:4101/courses" "200" "GET" "" "$ADMIN_TOKEN"
+# Branch lifecycle (idempotent: hard-remove any prior verify branch first)
+curl -s -o /dev/null -X DELETE "http://localhost:4100/tenants/TS-VERIFY-01?hard=true" -H "Authorization: Bearer $ADMIN_TOKEN"
+assert_http "Admin creates branch"       "http://localhost:4100/tenants" "201" "POST" '{"id":"TS-VERIFY-01","schoolName":"Verify Branch","city":"Warangal"}' "$ADMIN_TOKEN"
+assert_http "Admin assigns principal"    "http://localhost:4100/tenants/TS-VERIFY-01/assign-principal" "200" "POST" '{"username":"verify.principal","fullName":"Verify Principal"}' "$ADMIN_TOKEN"
+assert_http "Admin deactivates branch"   "http://localhost:4100/tenants/TS-VERIFY-01" "200" "DELETE" "" "$ADMIN_TOKEN"
+# Comms Center
+assert_http "Comms templates list"       "http://localhost:4107/templates" "200" "GET" "" "$ADMIN_TOKEN"
+assert_http "Comms routing list"         "http://localhost:4107/routing" "200" "GET" "" "$ADMIN_TOKEN"
+assert_http "Comms consent list"         "http://localhost:4107/consent" "200" "GET" "" "$ADMIN_TOKEN"
+assert_http "Comms delivery analytics"   "http://localhost:4107/deliveries/analytics" "200" "GET" "" "$ADMIN_TOKEN"
+assert_http "Comms channel config"       "http://localhost:4107/channels/config" "200" "GET" "" "$ADMIN_TOKEN"
+assert_http "Teacher cannot edit routing" "http://localhost:4107/routing/fee_due" "403" "PUT" '{"channels":["in_app"],"enabled":true}' "$TEACHER_TOKEN"
+assert_http "Admin upserts template"     "http://localhost:4107/templates" "201" "POST" '{"eventKey":"verify_evt","channel":"sms","lang":"en","name":"Verify","body":"Hi {{studentName}}"}' "$ADMIN_TOKEN"
 
 rm -f /tmp/school_os_enterprise_test_body
 echo "=========================================================="

@@ -2,7 +2,9 @@
 
 > **Interactive Browser Demo (GitHub Pages):** **[https://juthinikhil.github.io/school-admin/](https://juthinikhil.github.io/school-admin/)** *(Password for demo accounts: `password123`)*
 
-A complete, Dockerized **14-container enterprise microservices platform** built for **Class 1–10 school operations (India, INR `₹`)**, powered by a **SvelteKit 3 + Svelte 5 + Tailwind CSS v4** `enterprise-web-portal` (`http://localhost:3300`), **9 clearly named domain & gateway microservices**, **PostgreSQL 16 (9 isolated logical databases)**, **Redis Pub/Sub + attendance caching**, **Server-Sent Events (SSE)** + SMTP/WhatsApp/SMS multi-channel alerts, an interactive **Workflow Orchestration Studio** (`:8282`), and a privacy-preserving local **Ollama AI Copilot Gateway** (`:5102`).
+A complete, Dockerized **15-container enterprise microservices platform** built for **Class 1–10 school operations (India, INR `₹`)**, powered by a **SvelteKit 3 + Svelte 5 + Tailwind CSS v4 + TypeScript 6** `enterprise-web-portal` (`http://localhost:3300`), an **Nginx Edge Gateway** (`http://localhost:8088`), **9 domain & gateway microservices (Node 22 + Express 5)**, **PostgreSQL 16 (9 isolated logical databases)**, **Redis 8 Pub/Sub + tenant-scoped attendance caching**, **Server-Sent Events (SSE)** + SMTP/WhatsApp/SMS multi-channel alerts, an interactive **Workflow Orchestration Studio** (`:8282`), and a privacy-preserving local **Ollama AI Copilot Gateway** (`:5102`).
+
+> **Public Live URL (Tailscale Funnel):** `https://juthi.tailf4e26d.ts.net/` *(proxies to `http://127.0.0.1:3300`)*
 
 > For deep technical architecture, all 9 logical database schemas, API routing, and *why* each technology was chosen, see **[ARCHITECTURE.md](ARCHITECTURE.md)**.
 
@@ -60,7 +62,7 @@ Default variables in `.env.example`:
 - `AI_MODEL=qwen3.5:4b`
 - `ENABLE_DEMO_MODE=true` *(set `false` in live production to disable demo account switching/impersonation)*
 
-### 2. Build & Start All 14 Containers
+### 2. Build & Start All 15 Containers
 ```bash
 docker compose up -d --build
 ```
@@ -76,27 +78,28 @@ docker compose up -d --build
 
 | Port (Host → Container) | Directory / Compose Service | Purpose & Database |
 | :--- | :--- | :--- |
-| **`3300` → `3000`** | `enterprise-web-portal` (**SvelteKit 3 + Svelte 5**) | Main 22-Route Web & Mobile PWA Portal (Tailwind v4 / TypeScript) + `/api/*` Reverse Proxy |
-| **`8282` → `80`** | `workflow-orchestration-studio` (Nginx) | Enterprise Microservice Workflow Designer, Live JSON Runner & Topology Map |
+| **`3300` → `3000`** | `enterprise-web-portal` (**SvelteKit 3 + Svelte 5 + Vite 8**) | Main 22-Route Web & Mobile PWA Portal (Tailwind v4 / TS 6) + `/api/*` Reverse Proxy |
+| **`8088` → `80`** | `edge-gateway` (Nginx 1.31) | Rate-limited public reverse proxy (`/api/*`, `/docs/`, `/studio/`, SSE streams, security headers) |
+| **`8282` → `80`** | `workflow-orchestration-studio` (Nginx 1.31) | Enterprise Microservice Workflow Designer, Live JSON Runner & Topology Map |
 | **`8181` → `8080`** | `api-docs-gateway` (`swagger-ui`) | Interactive OpenAPI 3.0 Docs (`/docs/swagger.json`) |
-| **`4100` → `4000`** | `identity-access-service` | Authentication, 6-role RBAC, Multi-child links (`identity_db`) |
-| **`4101` → `4001`** | `academics-curriculum-service` | Subjects, Homework, Quizzes, Marks, CBSE Transcript, Syllabus (`academic_db`) |
-| **`4102` → `4002`** | `attendance-campus-service` | Roll-Call, QR Check-in, PTM, Holidays, Bus (`attendance_db`) |
-| **`4103` → `4003`** | `finance-billing-service` | INR (`₹`) Fee Ledger, Bulk Fee Gen, UPI/UTR Receipts, Structures (`billing_db`) |
-| **`4104` → `4004`** | `communications-portal-service` | Notices, Messages, Escalations, Library, Certificates (`comms_db`) |
-| **`4105` → `4005`** | `hr-payroll-service` | Staff Salary Structures, Monthly Payroll (₹), Expense Ledger (`hr_db`) |
-| **`4106` → `4006`** | `admissions-crm-service` | Enquiry Pipeline, Assessments, 1-Click Enroll -> Identity+Billing (`admissions_db`) |
-| **`4107` → `4007`** | `alerts-notification-service` | Real-time Redis Pub/Sub + SSE Alert Stream + Email/WhatsApp/SMS (`notify_db`) |
-| **`5102` → `5002`** | `ai-copilot-gateway` | Zero-PII AI Gateway (`ai_db` → Host Ollama `11434`) |
-| *Internal `5432`* | `postgres-database` (`postgres:16`) | Shared PostgreSQL server hosting all 9 logical databases (`postgres_data` volume) |
-| *Internal `6379`* | `redis-event-cache` (`redis:alpine`) | Attendance cache-aside store & Pub/Sub event bus for SSE notifications |
-| *Profile `named-tunnel`* | `cloudflare-edge-tunnel` (`cloudflared`) | Optional persistent Cloudflare Tunnel connector |
+| *`127.0.0.1:4100` → `4000`* | `identity-access-service` (Express 5 + bcryptjs 3) | Authentication, 6-role RBAC, token revocation, multi-child links (`identity_db`) |
+| *`127.0.0.1:4101` → `4001`* | `academics-curriculum-service` (Express 5) | Subjects, Homework, Quizzes, Marks, CBSE Transcript, Syllabus (`academic_db`) |
+| *`127.0.0.1:4102` → `4002`* | `attendance-campus-service` (Express 5 + Redis 6) | Roll-Call, QR Check-in, PTM, Holidays, Bus (`attendance_db`) |
+| *`127.0.0.1:4103` → `4003`* | `finance-billing-service` (Express 5) | INR (`₹`) Fee Ledger, Bulk Fee Gen, UPI/UTR Receipts, Tally CSV, HMAC Webhooks (`billing_db`) |
+| *`127.0.0.1:4104` → `4004`* | `communications-portal-service` (Express 5) | Notices, Messages, Escalations, Library, Certificates, Document Vault (`comms_db`) |
+| *`127.0.0.1:4105` → `4005`* | `hr-payroll-service` (Express 5) | Staff Salary Structures, Monthly Payroll (₹), Expense Ledger (`hr_db`) |
+| *`127.0.0.1:4106` → `4006`* | `admissions-crm-service` (Express 5) | Enquiry Pipeline, Assessments, Idempotent Enrollment Saga (`admissions_db`) |
+| *`127.0.0.1:4107` → `4007`* | `alerts-notification-service` (Express 5 + Nodemailer 10 + Redis 6) | Real-time Tenant-Scoped Redis Pub/Sub + SSE Alert Stream + Email/WhatsApp/SMS (`notify_db`) |
+| *`127.0.0.1:5102` → `5002`* | `ai-copilot-gateway` (Express 5) | Zero-PII AI Gateway (`ai_db` → Host Ollama `11434`) |
+| *Internal `5432`* | `postgres-database` (`postgres:16-alpine`) | Shared PostgreSQL 16 server hosting all 9 logical databases (`postgres_data` volume) |
+| *Internal `6379`* | `redis-event-cache` (`redis:alpine`) | Redis 8 tenant-scoped attendance cache-aside store & Pub/Sub event bus for SSE notifications |
+| *Profile `named-tunnel`* | `cloudflare-edge-tunnel` (`cloudflared`) | Optional persistent Cloudflare Tunnel connector (requires custom domain) |
 
 ---
 
 ## Automated Verification Suite
 
-Run the end-to-end verification script (`110+` HTTP, RBAC, row-isolation, CRUD, Redis cache, PostgreSQL seed, cross-service admissions/payroll/SSE flows, multi-channel alert dispatch, SvelteKit `/api/*` proxy, PWA, Workflow Studio, Swagger, and AI PII-sanitization checks):
+Run the end-to-end verification script (`165+` HTTP, auth/401, RBAC, row-isolation, tenant isolation, CRUD, Redis cache, PostgreSQL seed, cross-service admissions/payroll/SSE flows, multi-channel alert dispatch, SvelteKit `/api/*` proxy, Edge Gateway, PWA, Workflow Studio, Swagger, and AI PII-sanitization checks):
 
 ```bash
 ./verify-enterprise-stack.sh

@@ -7,9 +7,13 @@
 {#if toastData.value}
   <div
     class="snackbar"
-    role="status"
+    role={toastData.value.isError ? 'alert' : 'status'}
+    aria-live={toastData.value.isError ? 'assertive' : 'polite'}
     transition:fly={{ y: 16, duration: 220, easing: cubicOut }}
-    style:background={toastData.value.isError ? '#b91c1c' : '#0f172a'}
+    style:background={toastData.value.isError ? 'var(--danger)' : 'var(--primary)'}
+    style:color="#ffffff"
+    style:border="1px solid rgba(255,255,255,0.22)"
+    style:border-radius="var(--radius-sm)"
   >
     {toastData.value.message}
   </div>

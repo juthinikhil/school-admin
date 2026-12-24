@@ -51,7 +51,11 @@
   }
 
   function exportUdiseCsv() {
-    const esc = (v: any) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const esc = (v: any) => {
+      const s = String(v ?? '');
+      const safe = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
+      return `"${safe.replace(/"/g, '""')}"`;
+    };
     const header = 'AdmissionNo,FullName,Username,ClassGrade,Section,BloodGroup,GuardianPhone,CampusID,MedicalNotes';
     const rows = filtered.map((s) => [
       s.admissionNo || s.linkedStudentId || s.username,
@@ -266,6 +270,7 @@
             value={q}
             oninput={(e) => {
               q = (e.target as HTMLInputElement).value;
+              pageNum = 1;
               loadStudents();
             }}
             style="min-width: 200px; width: auto;"

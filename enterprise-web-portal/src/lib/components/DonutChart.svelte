@@ -7,7 +7,7 @@
   const dash = $derived((p / 100) * c);
 </script>
 
-<svg width="64" height="64" viewBox="0 0 64 64" style="flex-shrink: 0;">
+<svg width="64" height="64" viewBox="0 0 64 64" role="img" aria-label={`${p}%`} style="flex-shrink: 0;">
   <circle cx="32" cy="32" r={r} fill="none" stroke="var(--surface-subtle)" stroke-width="7" />
   <circle
     cx="32"

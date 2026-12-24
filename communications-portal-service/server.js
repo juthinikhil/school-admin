@@ -212,7 +212,7 @@ app.get('/messages', requireRole(['Principal', 'Teacher', 'Parent', 'Student', '
                         recipient_role AS "recipientRole", recipient_username AS "recipientUsername", subject, body, created_at AS "createdAt"
                  FROM messages WHERE COALESCE(tenant_id, 'TS-WARANGAL-01') = $1`;
     const params = [tenantId];
-    if (req.user.role !== 'Principal') {
+    if (!['Principal', 'Admin'].includes(req.user.role)) {
       params.push(req.user.username, req.user.role);
       query += ` AND (sender_username = $2 OR recipient_username = $2 OR recipient_username = 'all' OR recipient_role = $3)`;
     }
@@ -448,11 +448,43 @@ app.get('/documents', async (req, res) => {
   }
 });
 
+const SAFE_MIME_ALLOWLIST = new Set([
+  'application/pdf',
+  'text/plain',
+  'text/csv',
+  'image/png',
+  'image/jpeg',
+  'image/webp',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+]);
+
+function safeMime(mime) {
+  const clean = String(mime || '').trim().toLowerCase().split(';')[0];
+  return SAFE_MIME_ALLOWLIST.has(clean) ? clean : 'application/octet-stream';
+}
+
+function safeDownloadName(name) {
+  return String(name || 'document')
+    .replace(/[\r\n"\\\/]/g, '_')
+    .replace(/[^\x20-\x7E]/g, '_')
+    .slice(0, 120) || 'document';
+}
+
 app.post('/documents', requireRole(['Principal', 'Teacher', 'Staff', 'Parent', 'Student']), async (req, res) => {
   try {
     const { title, category = 'Admission Doc', studentId = '', fileName, mimeType = 'application/pdf', contentBase64 } = req.body || {};
     if (!title || !fileName || !contentBase64) {
       return res.status(400).json({ error: 'title, fileName, and contentBase64 are required' });
+    }
+    const cleanStudentId = String(studentId || '').trim();
+    if (req.user.role === 'Parent' || req.user.role === 'Student') {
+      const allowed = Array.isArray(req.user.linkedStudentIds) && req.user.linkedStudentIds.length
+        ? req.user.linkedStudentIds
+        : (req.user.linkedStudentId ? [req.user.linkedStudentId] : [req.user.username]);
+      if (!cleanStudentId || !allowed.includes(cleanStudentId)) {
+        return res.status(403).json({ error: 'Access denied: cannot upload document for another student' });
+      }
     }
     const rawB64 = String(contentBase64).replace(/^data:[^;]+;base64,/, '').trim();
     const buf = Buffer.from(rawB64, 'base64');
@@ -463,7 +495,7 @@ app.post('/documents', requireRole(['Principal', 'Teacher', 'Staff', 'Parent', '
       `INSERT INTO campus_documents (title, category, student_id, file_name, mime_type, size_bytes, content_base64, uploaded_by)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
        RETURNING id, title, category, student_id AS "studentId", file_name AS "fileName", mime_type AS "mimeType", size_bytes AS "sizeBytes", uploaded_by AS "uploadedBy", created_at AS "createdAt"`,
-      [String(title).trim(), String(category).trim(), String(studentId || '').trim(), String(fileName).trim(), String(mimeType).trim(), buf.length, rawB64, req.user.fullName || req.user.username]
+      [String(title).trim(), String(category).trim(), cleanStudentId, safeDownloadName(fileName), safeMime(mimeType), buf.length, rawB64, req.user.fullName || req.user.username]
     );
     res.status(201).json(r.rows[0]);
   } catch (err) {
@@ -482,8 +514,9 @@ app.get('/documents/:id/download', async (req, res) => {
       return res.status(403).json({ error: 'Access denied to student document' });
     }
     const buf = Buffer.from(doc.content_base64, 'base64');
-    res.setHeader('Content-Type', doc.mime_type || 'application/octet-stream');
-    res.setHeader('Content-Disposition', `attachment; filename="${String(doc.file_name).replace(/"/g, '')}"`);
+    res.setHeader('Content-Type', safeMime(doc.mime_type));
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Content-Disposition', `attachment; filename="${safeDownloadName(doc.file_name)}"`);
     res.send(buf);
   } catch (err) {
     res.status(500).json({ error: 'Failed to download document', details: err.message });

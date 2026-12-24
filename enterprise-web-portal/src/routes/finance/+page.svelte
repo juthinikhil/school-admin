@@ -6,7 +6,7 @@
   import EmptyState from '#lib/components/EmptyState.svelte';
   import ErrorState from '#lib/components/ErrorState.svelte';
   import { downloadPdfDocument } from '#lib/pdf-export';
-  import { IS_STATIC_DEMO, apiFetch, canAccess, getChildIds, getToken, inr, showToast, type UserProfile } from '#lib/school.svelte';
+  import { IS_STATIC_DEMO, apiFetch, canAccess, getActiveTenantId, getChildIds, getToken, inr, showToast, type UserProfile } from '#lib/school.svelte';
 
   let tab = $state<'ledger' | 'struct' | 'credit'>('ledger');
   let loading = $state(true);
@@ -67,7 +67,7 @@
       rows: [
         [String(inv.id), String(inv.term || 'School Fee'), String(inv.paymentRef || inv.paymentMode || inv.status), `INR ${Number(inv.amount || 0).toLocaleString('en-IN')}`]
       ],
-      footerNote: 'School OS Enterprise Finance • Electronically verified fee receipt'
+      footerNote: 'Jananvarta Finance • Electronically verified fee receipt'
     });
     showToast(`Downloaded Receipt ${inv.id} PDF`);
   }
@@ -134,7 +134,11 @@
       let csv = '';
       if (IS_STATIC_DEMO) {
         const header = 'VoucherDate,ReceiptNo,StudentID,StudentName,LedgerGroup,FeeTerm,PaymentMode,ReferenceUTR,AmountINR,Status';
-        const esc = (v: any) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+        const esc = (v: any) => {
+          const s = String(v ?? '');
+          const safe = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
+          return `"${safe.replace(/"/g, '""')}"`;
+        };
         const rows = invoices.map((i) => [
           (i.paidAt || i.createdAt || new Date().toISOString()).slice(0, 10),
           i.id,
@@ -150,7 +154,7 @@
         csv = [header, ...rows].join('\n');
       } else {
         const res = await fetch('/api/billing/exports/tally.csv', {
-          headers: { Authorization: `Bearer ${getToken()}` }
+          headers: { Authorization: `Bearer ${getToken()}`, 'X-Tenant-Id': getActiveTenantId() }
         });
         if (!res.ok) throw new Error('Could not export Tally CSV');
         csv = await res.text();
@@ -218,7 +222,7 @@
     {/if}
 
     <div class="print-only-seal">
-      <div><h2 style="margin: 0;">School OS Enterprise — Institutional Fee Statement</h2><small>Official Tuition &amp; Fee Receipt Statement · Term 2026–27</small></div>
+      <div><h2 style="margin: 0;">Jananvarta — Institutional Fee Statement</h2><small>Official Tuition &amp; Fee Receipt Statement · Term 2026–27</small></div>
       <div style="text-align: right;"><strong>Enterprise Finance &amp; Accounts Office</strong><br /><small>All amounts in Indian Rupees (₹)</small></div>
     </div>
 
@@ -405,7 +409,7 @@
       {#if payInv}
         <div class="list-item" style="justify-content: center; gap: 14px;">
           <div style="color: var(--text-strong);">
-            <QrSvg value={`upi://pay?pa=fees.enterprise@sbi&pn=SchoolOSEnterprise&am=${payInv.amount}&cu=INR&tr=${payInv.id}`} />
+            <QrSvg value={`upi://pay?pa=fees.enterprise@sbi&pn=Jananvarta&am=${payInv.amount}&cu=INR&tr=${payInv.id}`} />
           </div>
           <div><strong>Pay {inr(payInv.amount)} via UPI</strong><small>fees.enterprise@sbi (Enterprise Accounts) · Receipt {payInv.id}</small></div>
         </div>

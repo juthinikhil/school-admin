@@ -42,16 +42,21 @@
   const supportFlags = $derived(grades.filter((g) => Number(g.score || 0) < 75));
 
   function downloadCsv(filename: string, headers: string[], rows: (string | number)[][]) {
-    const csv = [headers, ...rows]
-      .map((r) => r.map((v) => `"${String(v ?? '').replaceAll('"', '""')}"`).join(','))
-      .join('\n');
+    const esc = (v: any) => {
+      const s = String(v ?? '');
+      const safe = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
+      return `"${safe.replaceAll('"', '""')}"`;
+    };
+    const csv = [headers, ...rows].map((r) => r.map(esc).join(',')).join('\n');
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
     a.download = filename;
+    document.body.appendChild(a);
     a.click();
-    URL.revokeObjectURL(url);
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
     showToast(`Exported ${filename}`);
   }
 </script>

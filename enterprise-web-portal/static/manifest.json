@@ -1,14 +1,14 @@
 {
   "id": "./",
-  "name": "School OS Enterprise — Institutional Operations Platform",
-  "short_name": "School OS Enterprise",
+  "name": "Jananvarta — Campus Intelligence & School Ledger",
+  "short_name": "Jananvarta",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "any",
-  "background_color": "#f8fafc",
-  "theme_color": "#0f766e",
-  "description": "Enterprise Class 1–10 school administration, admissions CRM, HR payroll, INR fee ledger, and parent transparency portal for School OS Enterprise.",
+  "background_color": "#f7f3ea",
+  "theme_color": "#1b4332",
+  "description": "Handcrafted Class 1–10 school operations ledger, admissions CRM, HR payroll, INR fee accounting, parent portal, and local AI desk for Jananvarta.",
   "icons": [
     {
       "src": "./icon-192.png",

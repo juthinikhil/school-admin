@@ -83,24 +83,34 @@ interface DemoState {
 
 function buildInitialState(): DemoState {
   const coreUsers: (UserProfile & { password?: string })[] = [
-    { id: 1, username: 'enterprise.principal', fullName: 'Dr. Ananya Rao', role: 'Principal', email: 'principal@schoolos-enterprise.edu', grade: 'Administration', admissionNo: 'ADM-001', section: 'Office', bloodGroup: 'O+', guardianPhone: '+91-98400-10001', qualification: 'M.A., B.Ed., Ph.D.', homeroomClass: 'All Classes', weeklyHours: 40, officeHours: 'Mon–Sat 09:30–12:00', campusId: 'CAMPUS-MAIN' },
-    { id: 2, username: 'meena.accounts', fullName: 'Smt. Meena Deshmukh', role: 'Accountant', email: 'accounts@schoolos-enterprise.edu', grade: 'Accounts & Fees', admissionNo: 'FIN-001', section: 'Accounts Office', bloodGroup: 'B+', guardianPhone: '+91-98400-10005', qualification: 'M.Com., Tally ERP', homeroomClass: 'Fee Desk', weeklyHours: 40, officeHours: 'Mon–Sat 09:00–15:30', campusId: 'CAMPUS-MAIN' },
-    { id: 3, username: 'suresh.clerk', fullName: 'Sri Suresh Nair', role: 'Staff', email: 'office@schoolos-enterprise.edu', grade: 'School Office & Library', admissionNo: 'STF-001', section: 'Front Desk', bloodGroup: 'O+', guardianPhone: '+91-98400-10006', qualification: 'B.A., Office Admin', homeroomClass: 'Front Office', weeklyHours: 40, officeHours: 'Mon–Sat 08:30–16:00', campusId: 'CAMPUS-MAIN' },
-    { id: 4, username: 'ramesh.sharma', fullName: 'Sri Ramesh Sharma', role: 'Teacher', email: 'ramesh@schoolos-enterprise.edu', grade: 'Mathematics', admissionNo: 'FAC-101', section: 'High School', bloodGroup: 'A+', guardianPhone: '+91-98400-10011', qualification: 'M.Sc. Mathematics, B.Ed.', homeroomClass: 'cls9-math', weeklyHours: 22, officeHours: 'Tue/Thu 15:30–16:30', campusId: 'CAMPUS-MAIN' },
-    { id: 5, username: 'lakshmi.nair', fullName: 'Smt. Lakshmi Nair', role: 'Teacher', email: 'lakshmi@schoolos-enterprise.edu', grade: 'General Science', admissionNo: 'FAC-102', section: 'High School', bloodGroup: 'B+', guardianPhone: '+91-98400-10012', qualification: 'M.Sc. Physics, B.Ed.', homeroomClass: 'cls9-sci', weeklyHours: 20, officeHours: 'Mon/Wed 15:30–16:30', campusId: 'CAMPUS-MAIN' },
-    { id: 6, username: 'arjun.verma', fullName: 'Sri Arjun Verma', role: 'Teacher', email: 'arjun@schoolos-enterprise.edu', grade: 'Social Studies', admissionNo: 'FAC-103', section: 'High School', bloodGroup: 'O+', guardianPhone: '+91-98400-10013', qualification: 'M.A. History, B.Ed.', homeroomClass: 'cls10-soc', weeklyHours: 20, officeHours: 'Fri 14:30–16:00', campusId: 'CAMPUS-MAIN' },
-    { id: 7, username: 'ananya.iyer', fullName: 'Smt. Ananya Iyer', role: 'Teacher', email: 'ananya@schoolos-enterprise.edu', grade: 'English & Hindi', admissionNo: 'FAC-104', section: 'Middle School', bloodGroup: 'AB+', guardianPhone: '+91-98400-10014', qualification: 'M.A. English, B.Ed.', homeroomClass: 'cls8-eng', weeklyHours: 20, officeHours: 'Wed/Fri 15:30–16:30', campusId: 'CAMPUS-MAIN' },
-    { id: 8, username: 'priya.menon', fullName: 'Smt. Priya Menon', role: 'Teacher', email: 'priya@schoolos-enterprise.edu', grade: 'Primary & EVS', admissionNo: 'FAC-105', section: 'Primary Wing', bloodGroup: 'O+', guardianPhone: '+91-98400-10015', qualification: 'B.Sc., D.El.Ed.', homeroomClass: 'cls4-evs', weeklyHours: 24, officeHours: 'Tue/Fri 14:00–15:30', campusId: 'CAMPUS-MAIN' },
-    { id: 9, username: 'karthik.rao', fullName: 'Sri Karthik Rao', role: 'Teacher', email: 'karthik@schoolos-enterprise.edu', grade: 'Computer Science', admissionNo: 'FAC-106', section: 'High School', bloodGroup: 'B+', guardianPhone: '+91-98400-10016', qualification: 'B.Tech., B.Ed.', homeroomClass: 'cls6-comp', weeklyHours: 18, officeHours: 'Thu 15:00–16:30', campusId: 'CAMPUS-MAIN' },
+    { id: 1, username: 'enterprise.principal', fullName: 'Dr. Ananya Rao', role: 'Principal', email: 'principal@jananvarta.edu', grade: 'Administration', admissionNo: 'ADM-001', section: 'Office', bloodGroup: 'O+', guardianPhone: '+91-98400-10001', qualification: 'M.A., B.Ed., Ph.D.', homeroomClass: 'All Classes', weeklyHours: 40, officeHours: 'Mon–Sat 09:30–12:00', campusId: 'CAMPUS-MAIN' },
+    { id: 101, username: 'madhavi.vp', fullName: 'Smt. Madhavi Reddy', role: 'Principal', email: 'vp@jananvarta.edu', grade: 'Vice Principal · Academics', admissionNo: 'ADM-002', section: 'Office', bloodGroup: 'A+', guardianPhone: '+91-98400-10002', qualification: 'M.Sc., M.Ed.', homeroomClass: 'All Classes', weeklyHours: 40, officeHours: 'Mon–Sat 09:00–15:30', campusId: 'CAMPUS-MAIN' },
+    { id: 102, username: 'srinivas.director', fullName: 'Sri Srinivas Rao', role: 'Principal', email: 'director@jananvarta.edu', grade: 'Correspondent & Chairman', admissionNo: 'ADM-003', section: 'Management', bloodGroup: 'O+', guardianPhone: '+91-98400-10003', qualification: 'MBA, Educational Trust', homeroomClass: 'All Campuses', weeklyHours: 30, officeHours: 'Mon/Wed/Fri 10:00–13:00', campusId: 'CAMPUS-MAIN' },
+    { id: 2, username: 'meena.accounts', fullName: 'Smt. Meena Deshmukh', role: 'Accountant', email: 'accounts@jananvarta.edu', grade: 'Accounts & Fees', admissionNo: 'FIN-001', section: 'Accounts Office', bloodGroup: 'B+', guardianPhone: '+91-98400-10005', qualification: 'M.Com., Tally ERP', homeroomClass: 'Fee Desk', weeklyHours: 40, officeHours: 'Mon–Sat 09:00–15:30', campusId: 'CAMPUS-MAIN' },
+    { id: 103, username: 'venkatesh.fees', fullName: 'Sri Venkatesh Goud', role: 'Accountant', email: 'fees@jananvarta.edu', grade: 'Fee Counter & Hostel Accounts', admissionNo: 'FIN-002', section: 'Accounts Office', bloodGroup: 'O+', guardianPhone: '+91-98400-10021', qualification: 'B.Com., GST & UPI Ops', homeroomClass: 'Fee Counter 2', weeklyHours: 40, officeHours: 'Mon–Sat 08:45–15:45', campusId: 'CAMPUS-MAIN' },
+    { id: 104, username: 'srilatha.payroll', fullName: 'Smt. Srilatha Naidu', role: 'Accountant', email: 'payroll@jananvarta.edu', grade: 'Payroll & Compliance Officer', admissionNo: 'FIN-003', section: 'Accounts Office', bloodGroup: 'A+', guardianPhone: '+91-98400-10022', qualification: 'M.Com., PF/ESI Specialist', homeroomClass: 'Payroll Desk', weeklyHours: 40, officeHours: 'Mon–Sat 09:30–16:00', campusId: 'CAMPUS-MAIN' },
+    { id: 105, username: 'prashanth.audit', fullName: 'Sri Prashanth Kulkarni', role: 'Accountant', email: 'audit@jananvarta.edu', grade: 'Internal Auditor & Tally Lead', admissionNo: 'FIN-004', section: 'Accounts Office', bloodGroup: 'AB+', guardianPhone: '+91-98400-10023', qualification: 'CA Inter, Tally Prime', homeroomClass: 'Audit Desk', weeklyHours: 40, officeHours: 'Tue–Sat 09:30–16:30', campusId: 'CAMPUS-MAIN' },
+    { id: 3, username: 'suresh.clerk', fullName: 'Sri Suresh Nair', role: 'Staff', email: 'office@jananvarta.edu', grade: 'School Office & Library', admissionNo: 'STF-001', section: 'Front Desk', bloodGroup: 'O+', guardianPhone: '+91-98400-10006', qualification: 'B.A., Office Admin', homeroomClass: 'Front Office', weeklyHours: 40, officeHours: 'Mon–Sat 08:30–16:00', campusId: 'CAMPUS-MAIN' },
+    { id: 106, username: 'prakash.warden', fullName: 'Sri Prakash Reddy', role: 'Staff', email: 'warden@jananvarta.edu', grade: 'Hostel Warden · Kakatiya Block', admissionNo: 'STF-002', section: 'Residential Wing', bloodGroup: 'O+', guardianPhone: '+91-98400-10031', qualification: 'B.A., Residential Care', homeroomClass: 'Kakatiya Block', weeklyHours: 48, officeHours: '24x7 Campus Duty', campusId: 'CAMPUS-MAIN' },
+    { id: 107, username: 'ramesh.driver', fullName: 'Sri Ramesh Yadav', role: 'Staff', email: 'transport@jananvarta.edu', grade: 'Bus Driver · Route 1 (Kazipet)', admissionNo: 'STF-003', section: 'Transport Fleet', bloodGroup: 'B+', guardianPhone: '+91-98400-10032', qualification: 'Heavy Badge · 12 Yrs Exp', homeroomClass: 'Bus #1 TS-03-UA-1042', weeklyHours: 44, officeHours: '06:45–09:00 / 15:15–17:45', campusId: 'CAMPUS-MAIN' },
+    { id: 108, username: 'kiran.gate', fullName: 'Sri Kiran Kumar', role: 'Staff', email: 'security@jananvarta.edu', grade: 'Chief Gatekeeper & Pickup Desk', admissionNo: 'STF-004', section: 'Main Gate', bloodGroup: 'O-', guardianPhone: '+91-98400-10033', qualification: 'Ex-Serviceman · Safety Lead', homeroomClass: 'Main Campus Gate', weeklyHours: 48, officeHours: 'Mon–Sat 07:30–18:00', campusId: 'CAMPUS-MAIN' },
+    { id: 109, username: 'kavitha.nurse', fullName: 'Smt. Kavitha Rao', role: 'Staff', email: 'infirmary@jananvarta.edu', grade: 'School Nurse · Sick Bay', admissionNo: 'STF-005', section: 'Infirmary', bloodGroup: 'A+', guardianPhone: '+91-98400-10034', qualification: 'B.Sc. Nursing, First Aid', homeroomClass: 'Sick Bay Room G-04', weeklyHours: 40, officeHours: 'Mon–Sat 08:30–16:00', campusId: 'CAMPUS-MAIN' },
+    { id: 110, username: 'swapna.admissions', fullName: 'Smt. Swapna Joshi', role: 'Staff', email: 'admissions@jananvarta.edu', grade: 'Admissions Desk & Library', admissionNo: 'STF-006', section: 'Admissions Wing', bloodGroup: 'B+', guardianPhone: '+91-98400-10035', qualification: 'M.A., M.Lib.Sc.', homeroomClass: 'Admissions & Library', weeklyHours: 40, officeHours: 'Mon–Sat 09:00–16:30', campusId: 'CAMPUS-MAIN' },
+    { id: 4, username: 'ramesh.sharma', fullName: 'Sri Ramesh Sharma', role: 'Teacher', email: 'ramesh@jananvarta.edu', grade: 'Mathematics', admissionNo: 'FAC-101', section: 'High School', bloodGroup: 'A+', guardianPhone: '+91-98400-10011', qualification: 'M.Sc. Mathematics, B.Ed.', homeroomClass: 'cls9-math', weeklyHours: 22, officeHours: 'Tue/Thu 15:30–16:30', campusId: 'CAMPUS-MAIN' },
+    { id: 5, username: 'lakshmi.nair', fullName: 'Smt. Lakshmi Nair', role: 'Teacher', email: 'lakshmi@jananvarta.edu', grade: 'General Science', admissionNo: 'FAC-102', section: 'High School', bloodGroup: 'B+', guardianPhone: '+91-98400-10012', qualification: 'M.Sc. Physics, B.Ed.', homeroomClass: 'cls9-sci', weeklyHours: 20, officeHours: 'Mon/Wed 15:30–16:30', campusId: 'CAMPUS-MAIN' },
+    { id: 6, username: 'arjun.verma', fullName: 'Sri Arjun Verma', role: 'Teacher', email: 'arjun@jananvarta.edu', grade: 'Social Studies', admissionNo: 'FAC-103', section: 'High School', bloodGroup: 'O+', guardianPhone: '+91-98400-10013', qualification: 'M.A. History, B.Ed.', homeroomClass: 'cls10-soc', weeklyHours: 20, officeHours: 'Fri 14:30–16:00', campusId: 'CAMPUS-MAIN' },
+    { id: 7, username: 'ananya.iyer', fullName: 'Smt. Ananya Iyer', role: 'Teacher', email: 'ananya@jananvarta.edu', grade: 'English & Hindi', admissionNo: 'FAC-104', section: 'Middle School', bloodGroup: 'AB+', guardianPhone: '+91-98400-10014', qualification: 'M.A. English, B.Ed.', homeroomClass: 'cls8-eng', weeklyHours: 20, officeHours: 'Wed/Fri 15:30–16:30', campusId: 'CAMPUS-MAIN' },
+    { id: 8, username: 'priya.menon', fullName: 'Smt. Priya Menon', role: 'Teacher', email: 'priya@jananvarta.edu', grade: 'Primary & EVS', admissionNo: 'FAC-105', section: 'Primary Wing', bloodGroup: 'O+', guardianPhone: '+91-98400-10015', qualification: 'B.Sc., D.El.Ed.', homeroomClass: 'cls4-evs', weeklyHours: 24, officeHours: 'Tue/Fri 14:00–15:30', campusId: 'CAMPUS-MAIN' },
+    { id: 9, username: 'karthik.rao', fullName: 'Sri Karthik Rao', role: 'Teacher', email: 'karthik@jananvarta.edu', grade: 'Computer Science', admissionNo: 'FAC-106', section: 'High School', bloodGroup: 'B+', guardianPhone: '+91-98400-10016', qualification: 'B.Tech., B.Ed.', homeroomClass: 'cls6-comp', weeklyHours: 18, officeHours: 'Thu 15:00–16:30', campusId: 'CAMPUS-MAIN' },
     { id: 10, username: 'rajesh.kumar', fullName: 'Sri Rajesh Kumar', role: 'Parent', email: 'rajesh.kumar@gmail.com', grade: 'Parent (Aarav & Ishaan)', linkedStudentId: 'STU-901', linkedStudentIds: ['STU-901', 'STU-404'], guardianPhone: '+91-98490-20001', campusId: 'CAMPUS-MAIN' },
     { id: 11, username: 'sunita.reddy', fullName: 'Smt. Sunita Reddy', role: 'Parent', email: 'sunita.reddy@gmail.com', grade: 'Parent (Diya & Kavya)', linkedStudentId: 'STU-802', linkedStudentIds: ['STU-802', 'STU-202'], guardianPhone: '+91-98490-20002' },
-    { id: 12, username: 'aarav.kumar', fullName: 'Aarav Kumar', role: 'Student', email: 'aarav@schoolos-enterprise.edu', grade: 'Class 9', linkedStudentId: 'STU-901', admissionNo: 'ENT-2026-901', section: 'Section A', bloodGroup: 'O+', guardianPhone: '+91-98490-20001', medicalNotes: 'Locality: Subedari, Hanamkonda · No alerts', homeroomClass: 'cls9-math' },
-    { id: 13, username: 'ishaan.kumar', fullName: 'Ishaan Kumar', role: 'Student', email: 'ishaan@schoolos-enterprise.edu', grade: 'Class 4', linkedStudentId: 'STU-404', admissionNo: 'ENT-2026-404', section: 'Section A', bloodGroup: 'O+', guardianPhone: '+91-98490-20001', medicalNotes: 'Locality: Subedari, Hanamkonda · No alerts', homeroomClass: 'cls4-evs' },
-    { id: 14, username: 'diya.reddy', fullName: 'Diya Reddy', role: 'Student', email: 'diya@schoolos-enterprise.edu', grade: 'Class 8', linkedStudentId: 'STU-802', admissionNo: 'ENT-2026-802', section: 'Section B', bloodGroup: 'A+', guardianPhone: '+91-98490-20002', medicalNotes: 'Locality: Kazipet Dargah · Mild dust allergy', homeroomClass: 'cls8-eng' },
-    { id: 15, username: 'kavya.reddy', fullName: 'Kavya Reddy', role: 'Student', email: 'kavya@schoolos-enterprise.edu', grade: 'Class 2', linkedStudentId: 'STU-202', admissionNo: 'ENT-2026-202', section: 'Section A', bloodGroup: 'A+', guardianPhone: '+91-98490-20002', medicalNotes: 'Wears reading glasses', homeroomClass: 'cls1-eng' },
-    { id: 16, username: 'rohan.patel', fullName: 'Rohan Patel', role: 'Student', email: 'rohan@schoolos-enterprise.edu', grade: 'Class 10', linkedStudentId: 'STU-1003', admissionNo: 'ENT-2026-1003', section: 'Section A', bloodGroup: 'B+', guardianPhone: '+91-98490-20003', medicalNotes: 'Carries asthma inhaler', homeroomClass: 'cls10-soc' },
-    { id: 17, username: 'anvi.gupta', fullName: 'Anvi Gupta', role: 'Student', email: 'anvi@schoolos-enterprise.edu', grade: 'Class 7', linkedStudentId: 'STU-704', admissionNo: 'ENT-2026-704', section: 'Section A', bloodGroup: 'AB+', guardianPhone: '+91-98490-20004', medicalNotes: 'No alerts on file', homeroomClass: 'cls7-hin' },
-    { id: 18, username: 'saanvi.nair', fullName: 'Saanvi Nair', role: 'Student', email: 'saanvi@schoolos-enterprise.edu', grade: 'Class 10', linkedStudentId: 'STU-1006', admissionNo: 'ENT-2026-1006', section: 'Section A', bloodGroup: 'O-', guardianPhone: '+91-98490-20006', medicalNotes: 'No alerts on file', homeroomClass: 'cls10-soc' }
+    { id: 12, username: 'aarav.kumar', fullName: 'Aarav Kumar', role: 'Student', email: 'aarav@jananvarta.edu', grade: 'Class 9', linkedStudentId: 'STU-901', admissionNo: 'ENT-2026-901', section: 'Section A', bloodGroup: 'O+', guardianPhone: '+91-98490-20001', medicalNotes: 'Locality: Subedari, Hanamkonda · No alerts', homeroomClass: 'cls9-math' },
+    { id: 13, username: 'ishaan.kumar', fullName: 'Ishaan Kumar', role: 'Student', email: 'ishaan@jananvarta.edu', grade: 'Class 4', linkedStudentId: 'STU-404', admissionNo: 'ENT-2026-404', section: 'Section A', bloodGroup: 'O+', guardianPhone: '+91-98490-20001', medicalNotes: 'Locality: Subedari, Hanamkonda · No alerts', homeroomClass: 'cls4-evs' },
+    { id: 14, username: 'diya.reddy', fullName: 'Diya Reddy', role: 'Student', email: 'diya@jananvarta.edu', grade: 'Class 8', linkedStudentId: 'STU-802', admissionNo: 'ENT-2026-802', section: 'Section B', bloodGroup: 'A+', guardianPhone: '+91-98490-20002', medicalNotes: 'Locality: Kazipet Dargah · Mild dust allergy', homeroomClass: 'cls8-eng' },
+    { id: 15, username: 'kavya.reddy', fullName: 'Kavya Reddy', role: 'Student', email: 'kavya@jananvarta.edu', grade: 'Class 2', linkedStudentId: 'STU-202', admissionNo: 'ENT-2026-202', section: 'Section A', bloodGroup: 'A+', guardianPhone: '+91-98490-20002', medicalNotes: 'Wears reading glasses', homeroomClass: 'cls1-eng' },
+    { id: 16, username: 'rohan.patel', fullName: 'Rohan Patel', role: 'Student', email: 'rohan@jananvarta.edu', grade: 'Class 10', linkedStudentId: 'STU-1003', admissionNo: 'ENT-2026-1003', section: 'Section A', bloodGroup: 'B+', guardianPhone: '+91-98490-20003', medicalNotes: 'Carries asthma inhaler', homeroomClass: 'cls10-soc' },
+    { id: 17, username: 'anvi.gupta', fullName: 'Anvi Gupta', role: 'Student', email: 'anvi@jananvarta.edu', grade: 'Class 7', linkedStudentId: 'STU-704', admissionNo: 'ENT-2026-704', section: 'Section A', bloodGroup: 'AB+', guardianPhone: '+91-98490-20004', medicalNotes: 'No alerts on file', homeroomClass: 'cls7-hin' },
+    { id: 18, username: 'saanvi.nair', fullName: 'Saanvi Nair', role: 'Student', email: 'saanvi@jananvarta.edu', grade: 'Class 10', linkedStudentId: 'STU-1006', admissionNo: 'ENT-2026-1006', section: 'Section A', bloodGroup: 'O-', guardianPhone: '+91-98490-20006', medicalNotes: 'No alerts on file', homeroomClass: 'cls10-soc' }
   ];
 
   let uid = 20;
@@ -118,7 +128,7 @@ function buildInitialState(): DemoState {
       username: `stu.bulk.${i}`,
       fullName,
       role: 'Student',
-      email: `stu.bulk.${i}@schoolos-enterprise.edu`,
+      email: `stu.bulk.${i}@jananvarta.edu`,
       grade: `Class ${1 + ((i - 1) % 10)}`,
       linkedStudentId: sid,
       admissionNo: `ENT-2026-${1100 + i}`,
@@ -159,7 +169,7 @@ function buildInitialState(): DemoState {
       username: `teach.bulk.${i}`,
       fullName: `${i % 2 === 0 ? 'Sri ' : 'Smt. '}${fn}`,
       role: 'Teacher',
-      email: `teach.bulk.${i}@schoolos-enterprise.edu`,
+      email: `teach.bulk.${i}@jananvarta.edu`,
       grade: ['Telugu & Sanskrit', 'Mathematics', 'Physical Science', 'Biological Science', 'Social Studies', 'English Literature', 'Computer Robotics', 'Primary Wing', 'Art & Craft'][i % 9],
       admissionNo: `FAC-${200 + i}`,
       section: ['High School (HNK)', 'Middle School (KZP)', 'Primary Wing (WGL)'][i % 3],
@@ -414,12 +424,12 @@ function buildInitialState(): DemoState {
       { id: 4, holidayDate: '2027-02-26', title: 'Maha Shivaratri & Thousand Pillar Temple Fair', category: 'Festival' }
     ],
     routes: [
-      { id: 1, routeName: 'Route 1 — Kazipet Junction & NIT Campus', vehicleNo: 'TS-03-UA-4101', driverName: 'Sri Venkat Rao', driverPhone: '+91-98480-33001', stops: 'Kazipet Rly Junction → NIT Warangal Gate → Waddepally → School OS Enterprise', morningStatus: 'On Time' },
-      { id: 2, routeName: 'Route 2 — Hanamkonda & Subedari', vehicleNo: 'TS-03-UA-4102', driverName: 'Sri Mahender Reddy', driverPhone: '+91-98480-33002', stops: 'Public Garden → Subedari Bus Stand → Nakkalagutta → School OS Enterprise', morningStatus: 'On Time' },
-      { id: 3, routeName: 'Route 3 — Warangal Chowrasta & MGM', vehicleNo: 'TS-03-UA-4103', driverName: 'Sri Prakash Goud', driverPhone: '+91-98480-33003', stops: 'Warangal Rly Station → Chowrasta → MGM Hospital → Mulugu X Road → School OS Enterprise', morningStatus: 'Reached Campus' },
-      { id: 4, routeName: 'Route 4 — Hunter Road & Bhadrakali Bund', vehicleNo: 'TS-03-UA-4104', driverName: 'Sri Srinivasulu', driverPhone: '+91-98480-33004', stops: 'Bhadrakali Bund → Hunter Road → Kaloji Junction → KUDA Ground → School OS Enterprise', morningStatus: 'On Time' },
-      { id: 5, routeName: 'Route 5 — Waddepally & Kakatiya University', vehicleNo: 'TS-03-UA-4105', driverName: 'Sri Narasimha Swamy', driverPhone: '+91-98480-33005', stops: 'KU Cross Road → Ashoka Colony → Waddepally Church → School OS Enterprise', morningStatus: 'On Time' },
-      { id: 6, routeName: 'Route 6 — Madikonda & Kazipet Diesel Colony', vehicleNo: 'TS-03-UA-4106', driverName: 'Sri Bikshapathi', driverPhone: '+91-98480-33006', stops: 'Madikonda → Diesel Colony → Fatima Nagar → School OS Enterprise', morningStatus: 'On Time' }
+      { id: 1, routeName: 'Route 1 — Kazipet Junction & NIT Campus', vehicleNo: 'TS-03-UA-4101', driverName: 'Sri Venkat Rao', driverPhone: '+91-98480-33001', stops: 'Kazipet Rly Junction → NIT Warangal Gate → Waddepally → Jananvarta', morningStatus: 'On Time' },
+      { id: 2, routeName: 'Route 2 — Hanamkonda & Subedari', vehicleNo: 'TS-03-UA-4102', driverName: 'Sri Mahender Reddy', driverPhone: '+91-98480-33002', stops: 'Public Garden → Subedari Bus Stand → Nakkalagutta → Jananvarta', morningStatus: 'On Time' },
+      { id: 3, routeName: 'Route 3 — Warangal Chowrasta & MGM', vehicleNo: 'TS-03-UA-4103', driverName: 'Sri Prakash Goud', driverPhone: '+91-98480-33003', stops: 'Warangal Rly Station → Chowrasta → MGM Hospital → Mulugu X Road → Jananvarta', morningStatus: 'Reached Campus' },
+      { id: 4, routeName: 'Route 4 — Hunter Road & Bhadrakali Bund', vehicleNo: 'TS-03-UA-4104', driverName: 'Sri Srinivasulu', driverPhone: '+91-98480-33004', stops: 'Bhadrakali Bund → Hunter Road → Kaloji Junction → KUDA Ground → Jananvarta', morningStatus: 'On Time' },
+      { id: 5, routeName: 'Route 5 — Waddepally & Kakatiya University', vehicleNo: 'TS-03-UA-4105', driverName: 'Sri Narasimha Swamy', driverPhone: '+91-98480-33005', stops: 'KU Cross Road → Ashoka Colony → Waddepally Church → Jananvarta', morningStatus: 'On Time' },
+      { id: 6, routeName: 'Route 6 — Madikonda & Kazipet Diesel Colony', vehicleNo: 'TS-03-UA-4106', driverName: 'Sri Bikshapathi', driverPhone: '+91-98480-33006', stops: 'Madikonda → Diesel Colony → Fatima Nagar → Jananvarta', morningStatus: 'On Time' }
     ],
     invoices,
     feeStructures: [
@@ -579,6 +589,11 @@ export async function demoApiFetch<T = any>(path: string, options: RequestInit =
   }
 
   if (p === '/api/auth/me') return { profile: actor } as T;
+  if (p === '/api/auth/demo-accounts') {
+    const roles = ['Principal', 'Teacher', 'Parent', 'Student', 'Accountant', 'Staff'];
+    const sample = roles.flatMap((r) => st.users.filter((u) => u.role === r).slice(0, 2));
+    return { demoMode: true, users: sample } as T;
+  }
 
   if (p.startsWith('/api/auth/tenants')) {
     const tenants = (st as any).tenants || [
@@ -660,7 +675,7 @@ export async function demoApiFetch<T = any>(path: string, options: RequestInit =
       password: body.password,
       fullName: fn || uname,
       role: roleVal,
-      email: body.email || `${uname}@schoolos-enterprise.edu`,
+      email: body.email || `${uname}@jananvarta.edu`,
       grade: gradeVal,
       section: 'Section A',
       admissionNo: body.admissionNo || `ENT-2026-${st.nextId}`,
@@ -1299,7 +1314,7 @@ export async function demoApiFetch<T = any>(path: string, options: RequestInit =
       const enq = st.enquiries[idx];
       enq.stage = 'Enrolled';
       enq.assignedStudentId = sid;
-      st.users.unshift({ id: st.nextId++, username: `stu.${sid.toLowerCase()}`, fullName: enq.studentName, role: 'Student', email: enq.guardianEmail || `${sid.toLowerCase()}@schoolos-enterprise.edu`, grade: enq.targetGrade, linkedStudentId: sid, section: 'Section A', guardianPhone: enq.guardianPhone });
+      st.users.unshift({ id: st.nextId++, username: `stu.${sid.toLowerCase()}`, fullName: enq.studentName, role: 'Student', email: enq.guardianEmail || `${sid.toLowerCase()}@jananvarta.edu`, grade: enq.targetGrade, linkedStudentId: sid, section: 'Section A', guardianPhone: enq.guardianPhone });
       st.invoices.unshift({ id: `RCPT-${st.nextId++}`, studentId: sid, studentName: enq.studentName, term: `Admission & Term 1 (${enq.targetGrade})`, amount: 14500, status: 'Pending', paymentMode: '', paymentRef: '', discountAmount: Math.round(14500 * (Number(enq.concessionPct || 0) / 100)), lateFee: 0 });
       saveState(st);
     }
@@ -1355,7 +1370,7 @@ export async function demoApiFetch<T = any>(path: string, options: RequestInit =
   }
   if (p === '/api/notify/channels/config') {
     const demoChannels = (st as any).channels || {
-      email: { channel: 'email', enabled: false, provider: 'smtp', config: { host: '', port: '587', from: 'noreply@schoolos-enterprise.edu' } },
+      email: { channel: 'email', enabled: false, provider: 'smtp', config: { host: '', port: '587', from: 'noreply@jananvarta.edu' } },
       whatsapp: { channel: 'whatsapp', enabled: false, provider: 'meta-cloud', config: { phoneNumberId: '', templateName: '' } },
       sms: { channel: 'sms', enabled: false, provider: 'msg91', config: { senderId: 'SCHLOS' } }
     };
@@ -1368,7 +1383,7 @@ export async function demoApiFetch<T = any>(path: string, options: RequestInit =
     return { channels: demoChannels } as T;
   }
   if (p === '/api/notify/channels/test' && method === 'POST') {
-    const delivery = { id: st.nextId++, channel: body.channel || 'email', recipient: body.recipient || 'demo@schoolos-enterprise.edu', status: 'sandbox', providerRef: `DEMO-${Date.now()}`, createdAt: new Date().toISOString() };
+    const delivery = { id: st.nextId++, channel: body.channel || 'email', recipient: body.recipient || 'demo@jananvarta.edu', status: 'sandbox', providerRef: `DEMO-${Date.now()}`, createdAt: new Date().toISOString() };
     (st as any).deliveries = [delivery, ...((st as any).deliveries || [])];
     saveState(st);
     return { delivery } as T;
@@ -1417,13 +1432,69 @@ export async function demoApiFetch<T = any>(path: string, options: RequestInit =
     }
   }
 
+  // --- HOSTEL & MESS ---
+  if (p === '/api/hostel/summary') {
+    return { totalBeds: 16, occupiedBeds: 4, activeOutpasses: 2, todayRollcalls: 4, canteenFloatInr: 1640 } as T;
+  }
+  if (p === '/api/hostel/rooms') {
+    return {
+      rooms: [
+        { id: 1, blockName: 'Kakatiya Boys Block', roomNo: 'KB-101', floorLabel: '1st Floor', wing: 'Boys', capacity: 4, occupied: 2, wardenName: 'Sri Venkat Rao', status: 'Available' },
+        { id: 2, blockName: 'Rudrama Girls Block', roomNo: 'RG-201', floorLabel: '2nd Floor', wing: 'Girls', capacity: 4, occupied: 1, wardenName: 'Smt. Padma Devi', status: 'Available' }
+      ]
+    } as T;
+  }
+  if (p === '/api/hostel/allocations') {
+    return {
+      allocations: [
+        { id: 1, studentId: 'STU-901', studentName: 'Aarav Kumar', classGrade: 'Class 9', roomId: 1, blockName: 'Kakatiya Boys Block', roomNo: 'KB-101', wing: 'Boys', wardenName: 'Sri Venkat Rao', bedNo: 'Bed-A', guardianPhone: '+91-98490-20001', status: 'Active' },
+        { id: 2, studentId: 'STU-404', studentName: 'Ishaan Kumar', classGrade: 'Class 4', roomId: 1, blockName: 'Kakatiya Boys Block', roomNo: 'KB-101', wing: 'Boys', wardenName: 'Sri Venkat Rao', bedNo: 'Bed-B', guardianPhone: '+91-98490-20001', status: 'Active' }
+      ]
+    } as T;
+  }
+  if (p === '/api/hostel/rollcalls') return { rollcalls: [] } as T;
+  if (p === '/api/hostel/rollcalls/bulk' && method === 'POST') return { count: (body.entries || []).length, rollcalls: body.entries || [] } as T;
+  if (p === '/api/hostel/outpasses') {
+    return {
+      outpasses: [
+        { id: 1, studentId: 'STU-901', studentName: 'Aarav Kumar', reason: 'Weekend Home Visit', destination: 'Subedari, Hanamkonda', leaveFrom: '2026-12-19 16:00', returnBy: '2026-12-20 19:00', pickupPerson: 'Sri Rajesh Kumar', otpCode: '482910', status: 'Approved' }
+      ]
+    } as T;
+  }
+  if (p.startsWith('/api/hostel/outpasses') && (method === 'POST' || method === 'PATCH')) return { id: 2, ...body, otpCode: '619420', status: body.status || 'Pending' } as T;
+  if (p === '/api/hostel/mess/menu') {
+    return {
+      menu: [
+        { id: 1, dayOfWeek: 'Monday', breakfast: 'Idli, Sambar & Peanut Chutney', lunch: 'Rice, Tomato Pappu, Bendakaya Fry & Curd', snacks: 'Ragi Malt & Banana', dinner: 'Phulka, Paneer Masala, Jeera Rice & Milk', specialNote: 'Zero-oil tiffin option' },
+        { id: 2, dayOfWeek: 'Tuesday', breakfast: 'Pesarattu & Allam Chutney', lunch: 'Rice, Palak Dal, Aloo Fry & Buttermilk', snacks: 'Boiled Groundnuts', dinner: 'Chapati, Mixed Veg Kurma, Curd Rice', specialNote: 'Iron-rich greens lunch' },
+        { id: 3, dayOfWeek: 'Wednesday', breakfast: 'Upma & Coconut Chutney', lunch: 'Veg Pulao, Raita & Paneer Curry', snacks: 'Sprouts Chaat', dinner: 'Phulka, Chana Masala & Rice', specialNote: 'Mid-week protein special' },
+        { id: 4, dayOfWeek: 'Thursday', breakfast: 'Vada & Poha', lunch: 'Rice, Mudda Pappu, Avakaya & Curd', snacks: 'Roasted Makhana', dinner: 'Chapati, Aloo Gobi & Rasam', specialNote: 'Traditional Telangana lunch' },
+        { id: 5, dayOfWeek: 'Friday', breakfast: 'Masala Dosa & Sambar', lunch: 'Rice, Gongura Pappu & Poriyal', snacks: 'Badam Milk', dinner: 'Phulka, Dal Tadka & Veg Rice', specialNote: 'Fresh fruit dessert' },
+        { id: 6, dayOfWeek: 'Saturday', breakfast: 'Poori & Bhaji', lunch: 'Kichdi, Kadhi & Curd', snacks: 'Sweet Corn', dinner: 'Chapati, Methi Mutter & Curd Rice', specialNote: 'Parents visit tea at 4 PM' },
+        { id: 7, dayOfWeek: 'Sunday', breakfast: 'Aloo Paratha & Curd', lunch: 'Hyderabadi Biryani & Raita', snacks: 'Samosa & Juice', dinner: 'Jeera Rice, Dal Fry & Milk', specialNote: 'Sunday special feast' }
+      ]
+    } as T;
+  }
+  if (p === '/api/hostel/mess/feedback') return { feedback: [] } as T;
+  if (p === '/api/hostel/canteen/wallets') {
+    return {
+      wallets: [
+        { studentId: 'STU-901', studentName: 'Aarav Kumar', balance: 480, dailyLimit: 150 },
+        { studentId: 'STU-404', studentName: 'Ishaan Kumar', balance: 320, dailyLimit: 100 }
+      ],
+      transactions: []
+    } as T;
+  }
+  if (p.startsWith('/api/hostel/canteen/wallets/')) return { studentId: body.studentId || 'STU-901', balance: 530 } as T;
+
   // --- AI ---
   if (p === '/api/ai/generate' && method === 'POST') {
-    const clean = maskPii(body.prompt || '');
-    const reply = `[Static Demo Tutor · ${actor.role}] Received sanitized query: "${clean}". In full Docker mode this calls local Ollama (qwen2.5-coder:7b). Tip: Break the topic into definitions, worked Warangal/CBSE textbook examples, and check step-by-step reasoning.`;
-    st.aiAudit.unshift({ id: st.nextId++, username: actor.username, role: actor.role, promptSanitized: clean, responsePreview: reply, safetyFlag: 'None', createdAt: new Date().toISOString() });
+    const raw = String(body.prompt || '').trim();
+    const clean = maskPii(raw);
+    const reply = `[Static Demo Tutor · ${actor.role}] Received sanitized query: "${clean}". In full Docker mode this calls local Ollama (qwen3.5:4b). Tip: Break the topic into definitions, worked Warangal/CBSE textbook examples, and check step-by-step reasoning.`;
+    st.aiAudit.unshift({ id: st.nextId++, username: actor.username, role: actor.role, sanitizedPrompt: clean, promptSanitized: clean, model: 'qwen3.5:4b', reply, responsePreview: reply, riskFlag: 'None', safetyFlag: 'None', createdAt: new Date().toISOString() } as any);
     saveState(st);
-    return { reply, promptSanitized: clean, safetyFlag: 'None' } as T;
+    return { reply, model: 'qwen3.5:4b', piiSanitized: clean !== raw, promptSanitized: clean, riskFlag: 'None', safetyFlag: 'None' } as T;
   }
   if (p === '/api/ai/audit') return { logs: st.aiAudit } as T;
 

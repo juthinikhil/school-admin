@@ -303,7 +303,7 @@
                           method: 'POST',
                           body: JSON.stringify({ selectedIndex: sel })
                         });
-                        showToast(res.isCorrect ? `Correct! +${res.score} pts` : 'Submitted — review concept!', !res.isCorrect);
+                        showToast(res.isCorrect ? `Correct! +${res.score} pts` : 'Submitted — review concept!', false);
                         loadAll();
                       } catch (err: any) {
                         showToast(err.message, true);

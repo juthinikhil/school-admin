@@ -3,23 +3,30 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#0f766e" />
+    <meta name="color-scheme" content="dark light" />
+    <meta name="theme-color" content="#0B0E14" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-title" content="School OS Enterprise" />
-    <title>School OS Enterprise · Institutional Operations Platform</title>
+    <meta name="apple-mobile-web-app-title" content="Jananvarta" />
+    <title>Jananvarta · Campus Intelligence &amp; School Ledger</title>
     <link rel="icon" type="image/svg+xml" href="%sveltekit.assets%/school-icon.svg" />
     <link rel="apple-touch-icon" href="%sveltekit.assets%/icon-192.png" />
     <link rel="manifest" href="%sveltekit.assets%/manifest.json" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap"
-      rel="stylesheet"
-    />
+    <link rel="preload" href="%sveltekit.assets%/fonts/space-grotesk-latin-var.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="%sveltekit.assets%/fonts/dm-sans-latin-var.woff2" as="font/woff2" crossorigin />
     %sveltekit.head%
   </head>
   <body>
+    <script>
+      try {
+        if (window.location.hostname.endsWith('.ts.net')) {
+          document.documentElement.style.setProperty('--banner-offset', '28px');
+        }
+        if (localStorage.getItem('jananvarta_theme') !== 'light') {
+          document.body.classList.add('theme-dark');
+        }
+      } catch {}
+    </script>
     <div style="display: contents">%sveltekit.body%</div>
   </body>
 </html>

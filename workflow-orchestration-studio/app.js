@@ -10,10 +10,12 @@
   let activeRole = 'Principal';
   let directoryUsers = [];
 
+  const esc = (v) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+
   async function initRoles() {
     try {
-      const res = await fetch('/api/auth/users').then((r) => r.json());
-      directoryUsers = res.users || [];
+      const res = await fetch('/api/auth/demo-accounts').then((r) => (r.ok ? r.json() : { accounts: [] }));
+      directoryUsers = res.accounts || res.users || [];
     } catch {
       directoryUsers = [];
     }
@@ -21,7 +23,7 @@
     const roles = ['Principal', 'Teacher', 'Parent', 'Student', 'Accountant', 'Staff'];
     sel.innerHTML = roles.map((r) => {
       const u = directoryUsers.find((x) => x.role === r);
-      return `<option value="${r}">${r}${u ? `: ${u.fullName}` : ''}</option>`;
+      return `<option value="${esc(r)}">${esc(r)}${u ? `: ${esc(u.fullName)}` : ''}</option>`;
     }).join('');
     sel.value = activeRole;
   }
@@ -42,7 +44,7 @@
   async function refreshHealth() {
     const svcMap = {};
     await Promise.all(
-      ['auth', 'academic', 'attendance', 'billing', 'comms', 'hr', 'admissions', 'notify', 'ai'].map(async (k) => {
+      ['auth', 'academic', 'attendance', 'billing', 'comms', 'hr', 'admissions', 'notify', 'ai', 'hostel'].map(async (k) => {
         const t0 = performance.now();
         try {
           const r = await fetch(`/api/${k}/health`);
@@ -58,11 +60,12 @@
       el.className = `badge ${st.ok ? 'b-ok' : 'b-err'}`;
       el.textContent = st.ok ? `Healthy · ${st.ms}ms` : 'Offline';
     });
+    const totalSvcs = 10;
     const okCount = Object.values(svcMap).filter((x) => x.ok).length;
     const pill = document.getElementById('az-health-pill');
     if (pill) {
-      pill.className = `badge ${okCount === 6 ? 'b-ok' : 'b-warn'}`;
-      pill.textContent = `${okCount}/6 Services Up`;
+      pill.className = `badge ${okCount === totalSvcs ? 'b-ok' : 'b-warn'}`;
+      pill.textContent = `${okCount}/${totalSvcs} Services Up`;
     }
   }
 
@@ -70,7 +73,7 @@
     const list = document.getElementById('az-left-list');
     const title = document.getElementById('az-left-title');
     if (activeTab === 'workflows') {
-      title.textContent = 'School Workflows (7)';
+      title.textContent = `School Workflows (${DATA.workflows.length})`;
       list.innerHTML = DATA.workflows.map((wf) => `
         <button type="button" class="wf-item ${wf.id === selectedWorkflowId ? 'active' : ''}" data-wf="${wf.id}">
           <strong>${wf.name}</strong>
@@ -97,7 +100,7 @@
       `).join('');
     } else {
       title.textContent = `All Microservice APIs (${DATA.endpoints.length})`;
-      const services = ['all', 'auth', 'academic', 'attendance', 'billing', 'comms', 'ai'];
+      const services = ['all', 'auth', 'academic', 'attendance', 'billing', 'comms', 'hr', 'admissions', 'notify', 'ai', 'hostel'];
       list.innerHTML = services.map((s) => `
         <button type="button" class="wf-item ${window._svcFilter === s ? 'active' : ''}" data-svc-filter="${s}">
           <strong>${s === 'all' ? 'All Microservices' : `${s}-service`}</strong>
@@ -199,15 +202,15 @@
             <h2>All Microservice JSON APIs (${filtered.length})</h2>
             <p>Click any endpoint to edit its JSON request body and send a live HTTP call.</p>
           </div>
-          <input class="az-input" id="api-search-inp" placeholder="Filter endpoints..." value="${window._apiSearch || ''}" style="min-width:220px;">
+          <input class="az-input" id="api-search-inp" placeholder="Filter endpoints..." value="${esc(window._apiSearch || '')}" style="min-width:220px;">
         </div>
         <div class="api-table-wrap">
           ${filtered.map(({ ep, idx }) => `
             <div class="api-row ${idx === selectedEndpointIndex ? 'active' : ''}" data-ep-idx="${idx}">
-              <span class="method-pill m-${ep.method}">${ep.method}</span>
-              <div><code style="color:var(--text-strong);font-weight:700;">${ep.path}</code><br><small style="color:var(--muted)">${ep.desc}</small></div>
-              <small class="hide-sm" style="color:var(--muted)">${ep.tables}</small>
-              <span class="badge b-info hide-sm">${ep.roles}</span>
+              <span class="method-pill m-${esc(ep.method)}">${esc(ep.method)}</span>
+              <div><code style="color:var(--text-strong);font-weight:700;">${esc(ep.path)}</code><br><small style="color:var(--muted)">${esc(ep.desc)}</small></div>
+              <small class="hide-sm" style="color:var(--muted)">${esc(ep.tables)}</small>
+              <span class="badge b-info hide-sm">${esc(ep.roles)}</span>
             </div>
           `).join('')}
         </div>
@@ -266,8 +269,8 @@
       ${extraMeta}
       <div class="inspector-box">
         <div class="inspector-label"><span>HTTP Endpoint</span><span class="method-pill m-${method}">${method}</span></div>
-        <input class="az-input" id="insp-path" value="${path}" style="width:100%;font-family:monospace;">
-        <small style="color:var(--muted);">${desc || title}</small>
+        <input class="az-input" id="insp-path" value="${esc(path)}" style="width:100%;font-family:monospace;">
+        <small style="color:var(--muted);">${esc(desc || title)}</small>
       </div>
 
       <div class="inspector-box">

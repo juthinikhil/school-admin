@@ -163,7 +163,7 @@
         <div class="two-col">
           <div class="card" style="margin: 0;">
             <div class="card-header">
-              <div><h4 style="margin: 0;">Digital Student ID Card</h4><small>School OS Enterprise · Institutional Campus</small></div>
+              <div><h4 style="margin: 0;">Digital Student ID Card</h4><small>Jananvarta · Institutional Campus</small></div>
               <span class="badge info">{student?.grade || 'Class'}</span>
             </div>
             <div style="display: flex; justify-content: space-between; align-items: center; gap: 16px;">
@@ -201,7 +201,7 @@
       {:else if tab === 'report'}
         <div>
             <div class="report-seal">
-              <div><h2 style="margin: 0;">School OS Enterprise — Progress Report Card</h2><small>Institutional Campus · {student?.fullName || studentId} · {student?.grade || ''} {student?.section ? `Sec ${student.section}` : ''}</small></div>
+              <div><h2 style="margin: 0;">Jananvarta — Progress Report Card</h2><small>Institutional Campus · {student?.fullName || studentId} · {student?.grade || ''} {student?.section ? `Sec ${student.section}` : ''}</small></div>
               <div style="text-align: right; display: flex; gap: 8px; align-items: center; justify-content: flex-end; flex-wrap: wrap;">
                 <button
                   class="btn btn-soft btn-sm no-print"

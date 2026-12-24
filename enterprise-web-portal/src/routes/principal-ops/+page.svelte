@@ -329,6 +329,7 @@
                   onclick={() => {
                     escId = String(e.id);
                     escStatus = e.status;
+                    escReply = e.principalReply || '';
                     escDrawer = true;
                   }}
                 >

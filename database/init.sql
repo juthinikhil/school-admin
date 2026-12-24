@@ -6,3 +6,4 @@ CREATE DATABASE ai_db;
 CREATE DATABASE hr_db;
 CREATE DATABASE admissions_db;
 CREATE DATABASE notify_db;
+CREATE DATABASE hostel_db;

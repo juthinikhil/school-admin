@@ -90,11 +90,16 @@ async function initDb(retries = 10) {
   throw new Error('Failed to connect to billing_db');
 }
 
-function notifyFeeEvent(actorUsername, payload) {
-  const internalJwt = jwt.sign({ username: actorUsername || 'finance-billing-service', role: 'Accountant' }, JWT_SECRET, { expiresIn: '5m' });
+function notifyFeeEvent(actorUsername, payload, tenantId = 'TS-WARANGAL-01') {
+  const internalJwt = jwt.sign(
+    { username: actorUsername || 'finance-billing-service', role: 'Accountant', tenantId, jti: crypto.randomUUID() },
+    JWT_SECRET,
+    { expiresIn: '5m' }
+  );
   fetch(`${NOTIFY_URL}/notifications/publish`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${internalJwt}` },
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${internalJwt}`, 'X-Tenant-Id': tenantId },
+    signal: AbortSignal.timeout(8000),
     body: JSON.stringify(payload)
   }).catch(() => {});
 }
@@ -139,6 +144,7 @@ app.get('/invoices', async (req, res) => {
 
     const summary = result.rows.reduce(
       (acc, inv) => {
+        if (inv.status === 'Cancelled') return acc;
         acc.totalAmount += inv.amount;
         if (inv.status === 'Paid') acc.paidAmount += inv.amount;
         else acc.pendingAmount += inv.amount;
@@ -401,7 +407,11 @@ app.get('/exports/tally.csv', requireRole(['Principal', 'Accountant']), async (_
               COALESCE(paid_at, created_at) AS "voucherDate"
        FROM invoices ORDER BY created_at DESC`
     );
-    const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const esc = (v) => {
+      const s = String(v ?? '');
+      const safe = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
+      return `"${safe.replace(/"/g, '""')}"`;
+    };
     const header = 'VoucherDate,ReceiptNo,StudentID,StudentName,LedgerGroup,FeeTerm,PaymentMode,ReferenceUTR,AmountINR,Status';
     const lines = r.rows.map((row) => [
       new Date(row.voucherDate).toISOString().slice(0, 10),
@@ -461,12 +471,24 @@ app.post('/fee-structures', requireRole(['Principal', 'Accountant']), async (req
 // Payment Gateway Webhook (Razorpay / UPI / PhonePe reconciliation)
 app.post('/webhooks/payment', async (req, res) => {
   try {
-    if (PAYMENT_WEBHOOK_SECRET) {
-      const sig = String(req.headers['x-webhook-signature'] || '');
+    const sig = String(req.headers['x-webhook-signature'] || '').trim();
+    let authenticated = false;
+
+    if (PAYMENT_WEBHOOK_SECRET && sig) {
       const expected = crypto.createHmac('sha256', PAYMENT_WEBHOOK_SECRET).update(req.rawBody || JSON.stringify(req.body || {})).digest('hex');
-      if (!sig || sig !== expected) {
+      const sigBuf = Buffer.from(sig, 'utf8');
+      const expBuf = Buffer.from(expected, 'utf8');
+      if (sigBuf.length === expBuf.length && crypto.timingSafeEqual(sigBuf, expBuf)) {
+        authenticated = true;
+      } else {
         return res.status(401).json({ error: 'Invalid webhook signature' });
       }
+    } else if (req.verifiedUser && ['Principal', 'Accountant'].includes(req.verifiedUser.role)) {
+      authenticated = true;
+    }
+
+    if (!authenticated) {
+      return res.status(401).json({ error: 'Valid webhook signature or Accountant/Principal authorization required' });
     }
     const { invoiceId, transactionRef, paymentMode = 'UPI', status = 'Paid' } = req.body || {};
     if (!invoiceId || !transactionRef) {
@@ -495,7 +517,7 @@ app.post('/webhooks/payment', async (req, res) => {
         studentId: inv.studentId,
         linkHref: '/finance',
         channels: ['in_app', 'email', 'whatsapp', 'sms']
-      });
+      }, resolveTenantId(req));
     }
     res.json({ verified: true, invoice: inv });
   } catch (err) {

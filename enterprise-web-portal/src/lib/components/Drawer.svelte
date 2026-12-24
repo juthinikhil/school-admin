@@ -15,6 +15,17 @@
     children: Snippet;
   } = $props();
 
+  const headingId = `drawer-title-${Math.random().toString(36).slice(2, 8)}`;
+
+  $effect(() => {
+    if (typeof document === 'undefined' || !open) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prev;
+    };
+  });
+
   function handleKeydown(e: KeyboardEvent) {
     if (open && e.key === 'Escape') onClose();
   }
@@ -36,11 +47,11 @@
       class="drawer-panel"
       role="dialog"
       aria-modal="true"
-      aria-label={title}
+      aria-labelledby={headingId}
       transition:fly={{ x: 280, duration: 240, easing: cubicOut }}
     >
       <div class="card-header">
-        <h3>{title}</h3>
+        <h3 id={headingId}>{title}</h3>
         <button class="btn btn-sm" type="button" onclick={onClose} aria-label="Close">✕</button>
       </div>
       {@render children()}

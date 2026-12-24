@@ -24,6 +24,7 @@ services:
       - hr-payroll-service
       - admissions-crm-service
       - alerts-notification-service
+      - hostel-mess-service
 
   api-docs-gateway:
     image: swaggerapi/swagger-ui
@@ -36,6 +37,7 @@ services:
       start_period: 30s
     ports:
       - "127.0.0.1:8181:8080"
+      - "192.168.31.174:8181:8080"
     environment:
       - SWAGGER_JSON=/spec/swagger.json
     volumes:
@@ -54,6 +56,7 @@ services:
       start_period: 30s
     ports:
       - "127.0.0.1:8282:80"
+      - "192.168.31.174:8282:80"
     depends_on:
       - identity-access-service
       - academics-curriculum-service
@@ -64,6 +67,7 @@ services:
       - hr-payroll-service
       - admissions-crm-service
       - alerts-notification-service
+      - hostel-mess-service
 
   identity-access-service:
     build:
@@ -212,8 +216,13 @@ services:
       - JWT_SECRET=${JWT_SECRET:?JWT_SECRET must be set in .env}
       - OLLAMA_HOST=172.17.0.1
       - OLLAMA_PORT=11434
-      - AI_MODEL=${AI_MODEL:-qwen3.5:4b}
+      - LLAMA_HOST=${LLAMA_HOST:-ollama}
+      - LLAMA_PORT=${LLAMA_PORT:-18080}
+      - AI_MODEL=${AI_MODEL:-gpt-oss:20b}
       - CORS_ORIGIN=${CORS_ORIGIN:-*}
+    networks:
+      - default
+      - ai-network
     extra_hosts:
       - "host.docker.internal:host-gateway"
     depends_on:
@@ -313,6 +322,30 @@ services:
       redis-event-cache:
         condition: service_healthy
 
+  hostel-mess-service:
+    build:
+      context: .
+      dockerfile: ./hostel-mess-service/Dockerfile
+      network: host
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:4008/health || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    ports:
+      - "127.0.0.1:4108:4008"
+    environment:
+      - PORT=4008
+      - DATABASE_URL=postgresql://${POSTGRES_USER:-user}:${POSTGRES_PASSWORD:-password}@postgres-database:5432/hostel_db
+      - NOTIFY_URL=http://alerts-notification-service:4007
+      - JWT_SECRET=${JWT_SECRET:?JWT_SECRET must be set in .env}
+      - CORS_ORIGIN=${CORS_ORIGIN:-*}
+    depends_on:
+      postgres-database:
+        condition: service_healthy
+
   postgres-database:
     image: postgres:16-alpine
     restart: unless-stopped
@@ -366,3 +399,7 @@ services:
 
 volumes:
   postgres_data:
+
+networks:
+  ai-network:
+    external: true

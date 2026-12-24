@@ -88,17 +88,6 @@ async function initDb(retries = 10) {
   throw new Error('Failed to connect to hr_db');
 }
 
-function authenticateOptional(req) {
-  const authHeader = req.headers['authorization'];
-  if (!authHeader) return null;
-  const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : authHeader.trim();
-  try {
-    return jwt.verify(token, JWT_SECRET);
-  } catch {
-    return null;
-  }
-}
-
 async function logAudit(actor, role, action, details) {
   try {
     await pool.query(
@@ -117,7 +106,7 @@ app.get('/health', async (req, res) => {
   }
 });
 
-app.get('/salary-structures', async (req, res) => {
+app.get('/salary-structures', requireRole(['Principal', 'Accountant', 'Teacher', 'Staff']), async (req, res) => {
   try {
     const result = await pool.query(
       `SELECT id, role, base_salary::float AS "baseSalary", hra::float AS hra, da::float AS da,
@@ -137,10 +126,13 @@ app.post('/salary-structures', requireRole(['Principal', 'Accountant']), async (
       return res.status(400).json({ error: 'role and baseSalary are required' });
     }
     const base = Number(baseSalary);
-    if (Number.isNaN(base) || base <= 0) {
-      return res.status(400).json({ error: 'baseSalary must be a positive number' });
+    const hraNum = Number(hra) || 0;
+    const daNum = Number(da) || 0;
+    const pfNum = Number(pfDeduction) || 0;
+    if (!Number.isFinite(base) || base <= 0 || hraNum < 0 || daNum < 0 || pfNum < 0) {
+      return res.status(400).json({ error: 'baseSalary must be positive and allowances/deductions must be non-negative' });
     }
-    const net = base + (Number(hra) || 0) + (Number(da) || 0) - (Number(pfDeduction) || 0);
+    const net = Math.max(0, base + hraNum + daNum - pfNum);
     const result = await pool.query(
       `INSERT INTO salary_structures (role, base_salary, hra, da, pf_deduction, net_salary)
        VALUES ($1, $2, $3, $4, $5, $6)
@@ -149,7 +141,7 @@ app.post('/salary-structures', requireRole(['Principal', 'Accountant']), async (
            pf_deduction = EXCLUDED.pf_deduction, net_salary = EXCLUDED.net_salary
        RETURNING id, role, base_salary::float AS "baseSalary", hra::float AS hra, da::float AS da,
                  pf_deduction::float AS "pfDeduction", net_salary::float AS "netSalary"`,
-      [role.trim(), base, Number(hra), Number(da), Number(pfDeduction), net]
+      [role.trim(), base, hraNum, daNum, pfNum, net]
     );
     await logAudit(req.user.username, req.user.role, 'UPSERT_SALARY_STRUCTURE', `Updated ${role} net INR ${net}`);
     res.status(201).json(result.rows[0]);

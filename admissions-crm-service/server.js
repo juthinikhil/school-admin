@@ -64,6 +64,16 @@ async function initDb(retries = 10) {
           details TEXT DEFAULT '',
           created_at TIMESTAMPTZ DEFAULT NOW()
         );
+        CREATE TABLE IF NOT EXISTS enrollment_sagas (
+          enquiry_id INTEGER PRIMARY KEY REFERENCES admission_enquiries(id) ON DELETE CASCADE,
+          student_id TEXT NOT NULL,
+          username TEXT NOT NULL,
+          auth_user_id INTEGER,
+          invoice_id TEXT,
+          status TEXT NOT NULL DEFAULT 'pending',
+          last_error TEXT DEFAULT '',
+          updated_at TIMESTAMPTZ DEFAULT NOW()
+        );
         CREATE INDEX IF NOT EXISTS idx_adm_stage ON admission_enquiries(stage);
         ALTER TABLE admission_enquiries ADD COLUMN IF NOT EXISTS tenant_id TEXT NOT NULL DEFAULT 'TS-WARANGAL-01';
       `);
@@ -111,7 +121,7 @@ app.get('/health', async (req, res) => {
   }
 });
 
-app.get('/enquiries', async (req, res) => {
+app.get('/enquiries', requireRole(['Principal', 'Staff', 'Teacher', 'Accountant']), async (req, res) => {
   try {
     const tenantId = resolveTenantId(req);
     const { stage, targetGrade, q } = req.query;
@@ -173,6 +183,9 @@ app.post('/enquiries', async (req, res) => {
     if (!studentName || !targetGrade || !guardianName || !guardianPhone) {
       return res.status(400).json({ error: 'studentName, targetGrade, guardianName, and guardianPhone are required' });
     }
+    const safeConcession = actor && ['Principal', 'Staff', 'Accountant'].includes(actor.role)
+      ? Math.max(0, Math.min(100, Number(concessionPct) || 0))
+      : 0;
     const tenantId = resolveTenantId(req);
     const appNo = `ADM-${new Date().getFullYear()}-${Date.now().toString().slice(-5)}`;
     const result = await pool.query(
@@ -180,7 +193,7 @@ app.post('/enquiries', async (req, res) => {
        VALUES ($1, $2, $3, $4, $5, $6, $7, 'Enquiry', $8, $9, $10)
        RETURNING id, application_no AS "applicationNo", student_name AS "studentName", target_grade AS "targetGrade",
                  guardian_name AS "guardianName", guardian_phone AS "guardianPhone", stage, concession_pct::float AS "concessionPct", created_at AS "createdAt"`,
-      [appNo, studentName.trim(), targetGrade.trim(), guardianName.trim(), guardianPhone.trim(), guardianEmail.trim(), previousSchool.trim(), Number(concessionPct) || 0, notes.trim(), tenantId]
+      [appNo, studentName.trim(), targetGrade.trim(), guardianName.trim(), guardianPhone.trim(), guardianEmail.trim(), previousSchool.trim(), safeConcession, notes.trim(), tenantId]
     );
     await logAudit(actor?.username || guardianName, 'CREATE_ENQUIRY', `${appNo} for ${studentName.trim()} (${targetGrade.trim()})`);
     res.status(201).json(result.rows[0]);
@@ -251,6 +264,9 @@ app.post('/assessments', requireRole(['Principal', 'Teacher', 'Staff']), async (
       return res.status(400).json({ error: 'enquiryId and testScore are required' });
     }
     const score = Number(testScore);
+    if (!Number.isFinite(score) || score < 0 || score > 100) {
+      return res.status(400).json({ error: 'testScore must be a number between 0 and 100' });
+    }
     const ins = await pool.query(
       `INSERT INTO admission_assessments (enquiry_id, evaluator, test_score, readiness_rating, remarks)
        VALUES ($1, $2, $3, $4, $5)
@@ -270,11 +286,15 @@ app.post('/assessments', requireRole(['Principal', 'Teacher', 'Staff']), async (
 
 // Cross-service orchestrator: Admit applicant -> Auth student account -> Billing Term 1 receipt -> Notify
 app.post('/enquiries/:id/enroll', requireRole(['Principal', 'Staff']), async (req, res) => {
+  const enquiryId = Number(req.params.id);
+  if (!Number.isInteger(enquiryId) || enquiryId <= 0) {
+    return res.status(400).json({ error: 'Invalid enquiry id' });
+  }
   const client = await pool.connect();
   try {
     // Serialize concurrent enrollments of the same enquiry across the saga.
-    await client.query('SELECT pg_advisory_lock($1)', [Number(req.params.id)]);
-    const enqRes = await client.query('SELECT * FROM admission_enquiries WHERE id = $1', [req.params.id]);
+    await client.query('SELECT pg_advisory_lock($1)', [enquiryId]);
+    const enqRes = await client.query('SELECT * FROM admission_enquiries WHERE id = $1', [enquiryId]);
     if (enqRes.rows.length === 0) return res.status(404).json({ error: 'Enquiry not found' });
     const enq = enqRes.rows[0];
     if (enq.stage === 'Enrolled' && enq.assigned_student_id) {

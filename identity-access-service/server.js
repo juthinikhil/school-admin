@@ -15,15 +15,15 @@ if (!JWT_SECRET || JWT_SECRET === 'school-os-enterprise-dev-jwt-secret') {
   throw new Error('JWT_SECRET must be set to a strong secret - refusing to start with missing/dev-default secret');
 }
 const DATABASE_URL = process.env.DATABASE_URL || 'postgresql://user:password@postgres-database:5432/identity_db';
-const ENABLE_DEMO_MODE = String(process.env.ENABLE_DEMO_MODE ?? 'true').toLowerCase() !== 'false';
-const VALID_ROLES = ['Principal', 'Teacher', 'Parent', 'Student', 'Accountant', 'Staff'];
+const ENABLE_DEMO_MODE = String(process.env.ENABLE_DEMO_MODE ?? 'false').toLowerCase() === 'true';
+const VALID_ROLES = ['Admin', 'Principal', 'Teacher', 'Parent', 'Student', 'Accountant', 'Staff'];
 const PUBLIC_SIGNUP_ROLES = ['Student', 'Parent'];
 const USERNAME_REGEX = /^[a-z0-9][a-z0-9._-]{1,38}[a-z0-9]$/;
 const FULLNAME_REGEX = /^[A-Za-z][A-Za-z\s.'-]{1,59}$/;
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 function normalizeRoleFields(role, grade, linkedStudentId) {
-  if (role === 'Principal') return { grade: 'Administration', linkedStudentId: null };
+  if (role === 'Principal' || role === 'Admin') return { grade: 'Administration', linkedStudentId: null };
   if (role === 'Accountant') return { grade: 'Accounts & Fees', linkedStudentId: null };
   if (role === 'Staff') return { grade: 'School Office & Library', linkedStudentId: null };
   if (role === 'Teacher') return { grade: grade ? String(grade).trim() : null, linkedStudentId: null };
@@ -118,15 +118,22 @@ async function initDb(retries = 10) {
           academic_year TEXT DEFAULT '2026-27',
           accent_color TEXT DEFAULT '#1e3a8a',
           setup_completed BOOLEAN DEFAULT FALSE,
+          site_settings JSONB NOT NULL DEFAULT '{}'::jsonb,
           active BOOLEAN DEFAULT TRUE,
           created_at TIMESTAMPTZ DEFAULT NOW()
         );
+        ALTER TABLE tenants ADD COLUMN IF NOT EXISTS site_settings JSONB NOT NULL DEFAULT '{}'::jsonb;
+        ALTER TABLE tenants ADD COLUMN IF NOT EXISTS branch_code TEXT;
+        ALTER TABLE tenants ADD COLUMN IF NOT EXISTS principal_username TEXT;
+        ALTER TABLE tenants ADD COLUMN IF NOT EXISTS address TEXT;
+        ALTER TABLE tenants ADD COLUMN IF NOT EXISTS setup_checklist JSONB NOT NULL DEFAULT '{}'::jsonb;
 
         INSERT INTO tenants (id, school_name, board, udise_code, city, state, phone, fee_prefix, academic_year, accent_color, setup_completed)
         VALUES
           ('TS-WARANGAL-01', 'Telangana State Model High School', 'Telangana SSC / CBSE', '36090100101', 'Hanamkonda', 'Telangana', '+91-870-2450100', 'RCPT', '2026-27', '#1e3a8a', TRUE),
           ('TS-HYD-02', 'Deccan Valley High School', 'CBSE (Classes 1-10)', '36220400219', 'Madhapur, Hyderabad', 'Telangana', '+91-40-23114400', 'DVHS', '2026-27', '#0f766e', FALSE)
         ON CONFLICT (id) DO NOTHING;
+        UPDATE tenants SET principal_username = 'enterprise.principal', branch_code = 'WGL-MAIN' WHERE id = 'TS-WARANGAL-01' AND principal_username IS NULL;
 
         CREATE TABLE IF NOT EXISTS otp_challenges (
           id SERIAL PRIMARY KEY,
@@ -146,7 +153,7 @@ async function initDb(retries = 10) {
           created_at TIMESTAMPTZ DEFAULT NOW()
         );
         ALTER TABLE users DROP CONSTRAINT IF EXISTS users_role_check;
-        ALTER TABLE users ADD CONSTRAINT users_role_check CHECK (role IN ('Principal', 'Teacher', 'Parent', 'Student', 'Accountant', 'Staff'));
+        ALTER TABLE users ADD CONSTRAINT users_role_check CHECK (role IN ('Admin', 'Principal', 'Teacher', 'Parent', 'Student', 'Accountant', 'Staff'));
 
         CREATE TABLE IF NOT EXISTS parent_student_links (
           id SERIAL PRIMARY KEY,
@@ -175,6 +182,29 @@ async function initDb(retries = 10) {
       const uRevRows = await pool.query('SELECT username, token_valid_after FROM users WHERE token_valid_after > 0');
       for (const r of uRevRows.rows) {
         userRevokedBefore.set(String(r.username).toLowerCase(), Number(r.token_valid_after));
+      }
+      // Ensure rich named demo accounts exist across all 6 school roles (idempotent)
+      const DEMO_HASH = '$2a$10$UEy9TFxkDiMVgkcU8oAA6usG4KvvmC0VBNE5tr10XYSycLq5o7mSG'; // password123
+      const extraRoleUsers = [
+        ['enterprise.admin', 'Sri Aravind Kumar', 'Admin', 'admin@schoolos-enterprise.edu', 'Group Administrator · All Branches', 'ADM-000', 'Management', 'O+', '+91-98400-10000', 'MBA, Education Management', 'All Campuses', 40, 'Mon–Sat 09:00–17:00'],
+        ['madhavi.vp', 'Smt. Madhavi Reddy', 'Principal', 'vp@schoolos-enterprise.edu', 'Vice Principal · Academics', 'ADM-002', 'Office', 'A+', '+91-98400-10002', 'M.Sc., M.Ed.', 'All Classes', 40, 'Mon–Sat 09:00–15:30'],
+        ['srinivas.director', 'Sri Srinivas Rao', 'Principal', 'director@schoolos-enterprise.edu', 'Correspondent & Chairman', 'ADM-003', 'Management', 'O+', '+91-98400-10003', 'MBA, Educational Trust', 'All Campuses', 30, 'Mon/Wed/Fri 10:00–13:00'],
+        ['venkatesh.fees', 'Sri Venkatesh Goud', 'Accountant', 'fees@schoolos-enterprise.edu', 'Fee Counter & Hostel Accounts', 'FIN-002', 'Accounts Office', 'O+', '+91-98400-10021', 'B.Com., GST & UPI Ops', 'Fee Counter 2', 40, 'Mon–Sat 08:45–15:45'],
+        ['srilatha.payroll', 'Smt. Srilatha Naidu', 'Accountant', 'payroll@schoolos-enterprise.edu', 'Payroll & Compliance Officer', 'FIN-003', 'Accounts Office', 'A+', '+91-98400-10022', 'M.Com., PF/ESI Specialist', 'Payroll Desk', 40, 'Mon–Sat 09:30–16:00'],
+        ['prashanth.audit', 'Sri Prashanth Kulkarni', 'Accountant', 'audit@schoolos-enterprise.edu', 'Internal Auditor & Tally Lead', 'FIN-004', 'Accounts Office', 'AB+', '+91-98400-10023', 'CA Inter, Tally Prime', 'Audit Desk', 40, 'Tue–Sat 09:30–16:30'],
+        ['prakash.warden', 'Sri Prakash Reddy', 'Staff', 'warden@schoolos-enterprise.edu', 'Hostel Warden · Kakatiya Block', 'STF-002', 'Residential Wing', 'O+', '+91-98400-10031', 'B.A., Residential Care', 'Kakatiya Block', 48, '24x7 Campus Duty'],
+        ['ramesh.driver', 'Sri Ramesh Yadav', 'Staff', 'transport@schoolos-enterprise.edu', 'Bus Driver · Route 1 (Kazipet)', 'STF-003', 'Transport Fleet', 'B+', '+91-98400-10032', 'Heavy Badge · 12 Yrs Exp', 'Bus #1 TS-03-UA-1042', 44, '06:45–09:00 / 15:15–17:45'],
+        ['kiran.gate', 'Sri Kiran Kumar', 'Staff', 'security@schoolos-enterprise.edu', 'Chief Gatekeeper & Pickup Desk', 'STF-004', 'Main Gate', 'O-', '+91-98400-10033', 'Ex-Serviceman · Safety Lead', 'Main Campus Gate', 48, 'Mon–Sat 07:30–18:00'],
+        ['kavitha.nurse', 'Smt. Kavitha Rao', 'Staff', 'infirmary@schoolos-enterprise.edu', 'School Nurse · Sick Bay', 'STF-005', 'Infirmary', 'A+', '+91-98400-10034', 'B.Sc. Nursing, First Aid', 'Sick Bay Room G-04', 40, 'Mon–Sat 08:30–16:00'],
+        ['swapna.admissions', 'Smt. Swapna Joshi', 'Staff', 'admissions@schoolos-enterprise.edu', 'Admissions Desk & Library', 'STF-006', 'Admissions Wing', 'B+', '+91-98400-10035', 'M.A., M.Lib.Sc.', 'Admissions & Library', 40, 'Mon–Sat 09:00–16:30']
+      ];
+      for (const u of extraRoleUsers) {
+        await pool.query(
+          `INSERT INTO users (username, password_hash, full_name, role, email, grade, admission_no, section, blood_group, guardian_phone, qualification, homeroom_class, weekly_hours, office_hours, campus_id, tenant_id)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, 'main-campus', 'TS-WARANGAL-01')
+           ON CONFLICT (username) DO NOTHING`,
+          [u[0], DEMO_HASH, ...u.slice(1)]
+        );
       }
       console.log('Auth DB schema ready');
       return;
@@ -212,8 +242,18 @@ function authenticateToken(req, res, next) {
 
 function requirePrincipal(req, res, next) {
   authenticateToken(req, res, () => {
-    if (req.user.role !== 'Principal') {
-      return res.status(403).json({ error: 'Principal role required' });
+    if (req.user.role !== 'Principal' && req.user.role !== 'Admin') {
+      return res.status(403).json({ error: 'Principal or Admin role required' });
+    }
+    next();
+  });
+}
+
+// Group-level owner: manages branches, assigns principals, global credentials.
+function requireAdmin(req, res, next) {
+  authenticateToken(req, res, () => {
+    if (req.user.role !== 'Admin') {
+      return res.status(403).json({ error: 'Admin role required' });
     }
     next();
   });
@@ -295,8 +335,11 @@ app.post('/register', async (req, res) => {
       if (!caller) {
         return res.status(401).json({ error: `Authentication required to register role: ${role}` });
       }
-      if (caller.role !== 'Principal') {
-        return res.status(403).json({ error: `Only Principal can register role: ${role}` });
+      if (caller.role !== 'Principal' && caller.role !== 'Admin') {
+        return res.status(403).json({ error: `Only Principal or Admin can register role: ${role}` });
+      }
+      if (role === 'Admin' && caller.role !== 'Admin') {
+        return res.status(403).json({ error: 'Only an Admin can create another Admin account' });
       }
     }
 
@@ -318,7 +361,7 @@ app.post('/register', async (req, res) => {
       return res.status(400).json({ error: 'Please enter a valid email address' });
     }
 
-    const effectiveTenantId = (caller && caller.role === 'Principal' && tenantId && String(tenantId).trim())
+    const effectiveTenantId = (caller && (caller.role === 'Principal' || caller.role === 'Admin') && tenantId && String(tenantId).trim())
       ? String(tenantId).trim()
       : (caller?.tenantId || 'TS-WARANGAL-01');
 
@@ -422,8 +465,8 @@ app.post('/logout', authenticateToken, async (req, res) => {
 app.post('/change-password', authenticateToken, async (req, res) => {
   try {
     const { currentPassword, newPassword } = req.body || {};
-    if (!currentPassword || !newPassword || String(newPassword).length < 4) {
-      return res.status(400).json({ error: 'currentPassword and newPassword (min 4 chars) are required' });
+    if (!currentPassword || !newPassword || String(newPassword).trim().length < 6 || /[\x00-\x1F\x7F]/.test(String(newPassword))) {
+      return res.status(400).json({ error: 'currentPassword and newPassword (min 6 chars, no control characters) are required' });
     }
     const result = await pool.query(`SELECT ${USER_SELECT}, password_hash FROM users WHERE username = $1`, [req.user.username]);
     if (result.rows.length === 0) return res.status(404).json({ error: 'User not found' });
@@ -491,7 +534,7 @@ app.get('/users', authenticateToken, async (req, res) => {
     const { role, q, studentId, tenantId } = req.query;
     const clauses = [];
     const params = [];
-    const activeTenant = req.user.role === 'Principal'
+    const activeTenant = (req.user.role === 'Principal' || req.user.role === 'Admin')
       ? (tenantId || req.headers['x-tenant-id'] || req.user.tenantId)
       : (req.user.tenantId || 'TS-WARANGAL-01');
     if (activeTenant && String(activeTenant).trim()) {
@@ -640,6 +683,7 @@ app.put('/users/:id', requirePrincipal, async (req, res) => {
       }
       passwordHash = await bcrypt.hash(password, 10);
     }
+    const nowSec = Math.floor(Date.now() / 1000);
     const result = await pool.query(
       `UPDATE users
        SET full_name = COALESCE($1, full_name),
@@ -648,6 +692,7 @@ app.put('/users/:id', requirePrincipal, async (req, res) => {
            linked_student_id = COALESCE($4, linked_student_id),
            role = COALESCE($5, role),
            password_hash = COALESCE($6, password_hash),
+           token_valid_after = CASE WHEN $6 IS NOT NULL THEN $17 ELSE token_valid_after END,
            admission_no = COALESCE($7, admission_no),
            section = COALESCE($8, section),
            blood_group = COALESCE($9, blood_group),
@@ -658,18 +703,22 @@ app.put('/users/:id', requirePrincipal, async (req, res) => {
            weekly_hours = COALESCE($14, weekly_hours),
            office_hours = COALESCE($15, office_hours),
            campus_id = COALESCE($16, campus_id)
-       WHERE id = $17
+       WHERE id = $18
        RETURNING ${USER_SELECT}`,
       [
         fullName || null, email || null, grade || null, linkedStudentId || null, role || null, passwordHash,
         admissionNo || null, section || null, bloodGroup || null, guardianPhone || null, medicalNotes || null,
         qualification || null, homeroomClass || null, weeklyHours !== undefined ? Number(weeklyHours) : null, officeHours || null,
         campusId || null,
+        nowSec,
         req.params.id
       ]
     );
     if (result.rows.length === 0) return res.status(404).json({ error: 'User not found' });
     const updatedUser = result.rows[0];
+    if (passwordHash) {
+      userRevokedBefore.set(String(updatedUser.username).toLowerCase(), nowSec);
+    }
     if (updatedUser.role === 'Parent' && Array.isArray(req.body?.linkedStudentIds)) {
       const cleanIds = [...new Set(req.body.linkedStudentIds.map((s) => String(s).trim()).filter(Boolean))];
       await pool.query('DELETE FROM parent_student_links WHERE parent_username = $1', [updatedUser.username]);
@@ -766,7 +815,7 @@ app.get('/audit', requirePrincipal, async (req, res) => {
 });
 
 // Multi-Tenant School Management & Onboarding Configuration
-const TENANT_SELECT = `id, school_name AS "schoolName", board, udise_code AS "udiseCode", city, state, phone, fee_prefix AS "feePrefix", academic_year AS "academicYear", accent_color AS "accentColor", setup_completed AS "setupCompleted", active, created_at AS "createdAt"`;
+const TENANT_SELECT = `id, school_name AS "schoolName", board, udise_code AS "udiseCode", city, state, phone, fee_prefix AS "feePrefix", academic_year AS "academicYear", accent_color AS "accentColor", setup_completed AS "setupCompleted", COALESCE(site_settings, '{}'::jsonb) AS "siteSettings", branch_code AS "branchCode", principal_username AS "principalUsername", address, COALESCE(setup_checklist, '{}'::jsonb) AS "setupChecklist", active, created_at AS "createdAt"`;
 
 app.get('/tenants/current', async (req, res) => {
   try {
@@ -802,7 +851,8 @@ app.get('/tenants', requirePrincipal, async (req, res) => {
 app.put('/tenants/current', requirePrincipal, async (req, res) => {
   try {
     const tid = String(req.headers['x-tenant-id'] || req.user.tenantId || 'TS-WARANGAL-01').trim();
-    const { schoolName, board, udiseCode, city, state, phone, feePrefix, academicYear, accentColor, setupCompleted } = req.body || {};
+    const { schoolName, board, udiseCode, city, state, phone, feePrefix, academicYear, accentColor, setupCompleted, siteSettings } = req.body || {};
+    const siteJson = siteSettings && typeof siteSettings === 'object' && !Array.isArray(siteSettings) ? JSON.stringify(siteSettings) : null;
     const r = await pool.query(
       `UPDATE tenants
        SET school_name = COALESCE($1, school_name),
@@ -814,13 +864,15 @@ app.put('/tenants/current', requirePrincipal, async (req, res) => {
            fee_prefix = COALESCE($7, fee_prefix),
            academic_year = COALESCE($8, academic_year),
            accent_color = COALESCE($9, accent_color),
-           setup_completed = COALESCE($10, setup_completed)
-       WHERE id = $11
+           setup_completed = COALESCE($10, setup_completed),
+           site_settings = COALESCE(site_settings, '{}'::jsonb) || COALESCE($11::jsonb, '{}'::jsonb)
+       WHERE id = $12
        RETURNING ${TENANT_SELECT}`,
       [
         schoolName || null, board || null, udiseCode || null, city || null,
         state || null, phone || null, feePrefix || null, academicYear || null,
         accentColor || null, typeof setupCompleted === 'boolean' ? setupCompleted : null,
+        siteJson,
         tid
       ]
     );
@@ -873,6 +925,202 @@ app.post('/tenants/preset-setup', requirePrincipal, async (req, res) => {
   }
 });
 
+// --- Branch (tenant) administration: Admin owns all branches, Principal owns its own ---
+function tenantGuard(req, res, tid) {
+  // Admin may manage any branch; Principal only its own tenant.
+  if (req.user.role === 'Admin') return true;
+  const own = String(req.user.tenantId || 'TS-WARANGAL-01').trim();
+  if (own !== String(tid).trim()) {
+    res.status(403).json({ error: 'You can only manage your own school branch' });
+    return false;
+  }
+  return true;
+}
+
+app.put('/tenants/:id', requirePrincipal, async (req, res) => {
+  try {
+    const tid = String(req.params.id).trim();
+    if (!tenantGuard(req, res, tid)) return;
+    const { schoolName, board, udiseCode, city, state, phone, feePrefix, academicYear, address, branchCode, setupChecklist, setupCompleted, active } = req.body || {};
+    const checklistJson = setupChecklist && typeof setupChecklist === 'object' && !Array.isArray(setupChecklist) ? JSON.stringify(setupChecklist) : null;
+    const r = await pool.query(
+      `UPDATE tenants SET
+         school_name = COALESCE($1, school_name), board = COALESCE($2, board), udise_code = COALESCE($3, udise_code),
+         city = COALESCE($4, city), state = COALESCE($5, state), phone = COALESCE($6, phone),
+         fee_prefix = COALESCE($7, fee_prefix), academic_year = COALESCE($8, academic_year),
+         address = COALESCE($9, address), branch_code = COALESCE($10, branch_code),
+         setup_checklist = COALESCE(setup_checklist, '{}'::jsonb) || COALESCE($11::jsonb, '{}'::jsonb),
+         setup_completed = COALESCE($12, setup_completed), active = COALESCE($13, active)
+       WHERE id = $14 RETURNING ${TENANT_SELECT}`,
+      [schoolName || null, board || null, udiseCode || null, city || null, state || null, phone || null,
+       feePrefix || null, academicYear || null, address || null, branchCode || null, checklistJson,
+       typeof setupCompleted === 'boolean' ? setupCompleted : null, typeof active === 'boolean' ? active : null, tid]
+    );
+    if (r.rows.length === 0) return res.status(404).json({ error: 'Branch not found' });
+    await pool.query('INSERT INTO auth_audit_logs (username, role, action) VALUES ($1,$2,$3)', [req.user.username, req.user.role, `UPDATE_BRANCH_${tid}`]);
+    res.json({ tenant: r.rows[0] });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to update branch', details: err.message });
+  }
+});
+
+app.post('/tenants/:id/assign-principal', requireAdmin, async (req, res) => {
+  try {
+    const tid = String(req.params.id).trim();
+    const { username, fullName } = req.body || {};
+    if (!username) return res.status(400).json({ error: 'username is required' });
+    const clean = String(username).trim().toLowerCase();
+    const t = await pool.query('SELECT id FROM tenants WHERE id = $1', [tid]);
+    if (t.rows.length === 0) return res.status(404).json({ error: 'Branch not found' });
+    const existing = await pool.query('SELECT id, role FROM users WHERE username = $1', [clean]);
+    if (existing.rows.length) {
+      await pool.query(`UPDATE users SET role = 'Principal', grade = 'Administration', tenant_id = $1 WHERE username = $2`, [tid, clean]);
+    } else {
+      const hash = await bcrypt.hash('password123', 10);
+      await pool.query(
+        `INSERT INTO users (username, password_hash, full_name, role, email, grade, campus_id, tenant_id)
+         VALUES ($1,$2,$3,'Principal',$4,'Administration','main-campus',$5)`,
+        [clean, hash, (fullName && String(fullName).trim()) || `Principal (${tid})`, `${clean}@schoolos-enterprise.edu`, tid]
+      );
+    }
+    await pool.query('UPDATE tenants SET principal_username = $1 WHERE id = $2', [clean, tid]);
+    await pool.query('INSERT INTO auth_audit_logs (username, role, action) VALUES ($1,$2,$3)', [req.user.username, req.user.role, `ASSIGN_PRINCIPAL_${tid}_${clean}`]);
+    res.json({ branchId: tid, principalUsername: clean });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to assign principal', details: err.message });
+  }
+});
+
+app.delete('/tenants/:id', requireAdmin, async (req, res) => {
+  try {
+    const tid = String(req.params.id).trim();
+    if (tid === 'TS-WARANGAL-01') return res.status(400).json({ error: 'Cannot remove the primary demo branch' });
+    if (String(req.query.hard || '') === 'true') {
+      const r = await pool.query('DELETE FROM tenants WHERE id = $1 RETURNING id', [tid]);
+      if (r.rows.length === 0) return res.status(404).json({ error: 'Branch not found' });
+      await pool.query('DELETE FROM users WHERE tenant_id = $1', [tid]);
+      await pool.query('INSERT INTO auth_audit_logs (username, role, action) VALUES ($1,$2,$3)', [req.user.username, req.user.role, `DELETE_BRANCH_${tid}`]);
+      return res.json({ deleted: tid });
+    }
+    const r = await pool.query('UPDATE tenants SET active = FALSE WHERE id = $1 RETURNING id', [tid]);
+    if (r.rows.length === 0) return res.status(404).json({ error: 'Branch not found' });
+    await pool.query('INSERT INTO auth_audit_logs (username, role, action) VALUES ($1,$2,$3)', [req.user.username, req.user.role, `DEACTIVATE_BRANCH_${tid}`]);
+    res.json({ deactivated: tid });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to remove branch', details: err.message });
+  }
+});
+
+app.get('/tenants/:id/setup', requirePrincipal, async (req, res) => {
+  try {
+    const tid = String(req.params.id).trim();
+    if (!tenantGuard(req, res, tid)) return;
+    const t = await pool.query(`SELECT ${TENANT_SELECT} FROM tenants WHERE id = $1`, [tid]);
+    if (t.rows.length === 0) return res.status(404).json({ error: 'Branch not found' });
+    const counts = await pool.query(
+      `SELECT role, COUNT(*)::int AS n FROM users WHERE COALESCE(tenant_id,'TS-WARANGAL-01') = $1 GROUP BY role`,
+      [tid]
+    );
+    const byRole = Object.fromEntries(counts.rows.map((r) => [r.role, r.n]));
+    const checklist = t.rows[0].setupChecklist || {};
+    const steps = [
+      { key: 'identity', label: 'School identity & branding', done: Boolean(t.rows[0].schoolName && t.rows[0].udiseCode) },
+      { key: 'principal', label: 'Principal assigned', done: Boolean(t.rows[0].principalUsername) },
+      { key: 'teachers', label: 'Teaching staff added', done: (byRole.Teacher || 0) > 0 },
+      { key: 'students', label: 'Students enrolled', done: (byRole.Student || 0) > 0 },
+      { key: 'parents', label: 'Parent accounts linked', done: (byRole.Parent || 0) > 0 },
+      { key: 'accounts', label: 'Accounts & office staff', done: (byRole.Accountant || 0) > 0 && (byRole.Staff || 0) > 0 },
+      { key: 'channels', label: 'Alert channels configured', done: Boolean(checklist.channels) },
+      { key: 'fees', label: 'Fee structure ready', done: Boolean(checklist.fees) },
+      { key: 'golive', label: 'Go-live reviewed', done: Boolean(checklist.golive) }
+    ];
+    const completed = steps.filter((s) => s.done).length;
+    res.json({ branch: t.rows[0], counts: byRole, steps, completed, total: steps.length, percent: Math.round((completed / steps.length) * 100) });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to compute setup progress', details: err.message });
+  }
+});
+
+app.put('/users/:id/role', requireAdmin, async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    const { role } = req.body || {};
+    if (!VALID_ROLES.includes(role)) return res.status(400).json({ error: `Role must be one of: ${VALID_ROLES.join(', ')}` });
+    const normalized = normalizeRoleFields(role, null, null);
+    const r = await pool.query(`UPDATE users SET role = $1, grade = COALESCE($2, grade) WHERE id = $3 RETURNING ${USER_SELECT}`, [role, normalized.grade, id]);
+    if (r.rows.length === 0) return res.status(404).json({ error: 'User not found' });
+    await pool.query('INSERT INTO auth_audit_logs (username, role, action) VALUES ($1,$2,$3)', [req.user.username, req.user.role, `CHANGE_ROLE_${id}_${role}`]);
+    res.json({ user: r.rows[0] });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to change role', details: err.message });
+  }
+});
+
+// Bulk CSV import of students / staff / parents (Principal or Admin). Supports dryRun.
+function parseCsvLine(line) {
+  const out = [];
+  let cur = '';
+  let inQ = false;
+  for (let i = 0; i < line.length; i += 1) {
+    const ch = line[i];
+    if (inQ) {
+      if (ch === '"' && line[i + 1] === '"') { cur += '"'; i += 1; }
+      else if (ch === '"') inQ = false;
+      else cur += ch;
+    } else if (ch === '"') inQ = true;
+    else if (ch === ',') { out.push(cur); cur = ''; }
+    else cur += ch;
+  }
+  out.push(cur);
+  return out.map((s) => s.trim());
+}
+
+app.post('/users/import', requirePrincipal, async (req, res) => {
+  try {
+    const { csv, dryRun = false } = req.body || {};
+    if (!csv || typeof csv !== 'string') return res.status(400).json({ error: 'csv text is required' });
+    const tid = String(req.headers['x-tenant-id'] || req.user.tenantId || 'TS-WARANGAL-01').trim();
+    const lines = csv.split(/\r?\n/).filter((l) => l.trim());
+    if (lines.length < 2) return res.status(400).json({ error: 'CSV needs a header row and at least one data row' });
+    const header = parseCsvLine(lines[0]).map((h) => h.toLowerCase().replace(/[^a-z]/g, ''));
+    const idx = (name) => header.indexOf(name);
+    const col = { username: idx('username'), fullName: idx('fullname'), role: idx('role'), grade: idx('grade'), section: idx('section'), email: idx('email'), phone: idx('guardianphone'), admissionNo: idx('admissionno'), studentId: idx('linkedstudentid') };
+    if (col.username < 0 || col.fullName < 0 || col.role < 0) {
+      return res.status(400).json({ error: 'CSV header must include username, fullName, role (optional: grade, section, email, guardianPhone, admissionNo, linkedStudentId)' });
+    }
+    const hash = await bcrypt.hash('password123', 10);
+    const created = [];
+    const skipped = [];
+    const errors = [];
+    for (let li = 1; li < lines.length; li += 1) {
+      const cells = parseCsvLine(lines[li]);
+      const get = (c) => (c >= 0 ? (cells[c] || '').trim() : '');
+      const username = get(col.username).toLowerCase();
+      const fullName = get(col.fullName);
+      const role = get(col.role);
+      const rowLabel = `row ${li + 1} (${username || '?'})`;
+      if (!USERNAME_REGEX.test(username)) { errors.push({ row: rowLabel, error: 'invalid username' }); continue; }
+      if (!fullName || !FULLNAME_REGEX.test(fullName)) { errors.push({ row: rowLabel, error: 'invalid fullName' }); continue; }
+      if (!VALID_ROLES.includes(role)) { errors.push({ row: rowLabel, error: `invalid role ${role}` }); continue; }
+      if ((role === 'Admin' || role === 'Principal') && req.user.role !== 'Admin') { errors.push({ row: rowLabel, error: 'only Admin can import Admin/Principal' }); continue; }
+      const normalized = normalizeRoleFields(role, get(col.grade), get(col.studentId));
+      if (dryRun) { created.push({ username, fullName, role }); continue; }
+      const ins = await pool.query(
+        `INSERT INTO users (username, password_hash, full_name, role, email, grade, linked_student_id, admission_no, section, guardian_phone, campus_id, tenant_id)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'main-campus',$11)
+         ON CONFLICT (username) DO NOTHING RETURNING ${USER_SELECT}`,
+        [username, hash, fullName, role, get(col.email) || null, normalized.grade, normalized.linkedStudentId, get(col.admissionNo) || null, get(col.section) || null, get(col.phone) || null, tid]
+      );
+      if (ins.rows.length) created.push(ins.rows[0]);
+      else skipped.push({ username, reason: 'username already exists' });
+    }
+    await pool.query('INSERT INTO auth_audit_logs (username, role, action) VALUES ($1,$2,$3)', [req.user.username, req.user.role, `CSV_IMPORT_${dryRun ? 'DRYRUN_' : ''}${created.length}`]);
+    res.json({ dryRun: Boolean(dryRun), createdCount: created.length, skippedCount: skipped.length, errorCount: errors.length, created, skipped, errors });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to import CSV', details: err.message });
+  }
+});
+
 // Mobile Phone + OTP Login (Parent & Staff zero-username login)
 function normalizePhoneTail(raw) {
   const digits = String(raw || '').replace(/\D/g, '');
@@ -911,13 +1159,17 @@ app.post('/otp/verify', loginLimiter, async (req, res) => {
     const code = String(req.body?.code || '').trim();
     if (!tail || !code) return res.status(400).json({ error: 'Phone number and 6-digit OTP code required' });
     const cRes = await pool.query(
-      `SELECT id, username FROM otp_challenges
-       WHERE phone = $1 AND code = $2 AND verified = FALSE AND expires_at > NOW()
-       ORDER BY id DESC LIMIT 1`,
+      `UPDATE otp_challenges
+       SET verified = TRUE
+       WHERE id = (
+         SELECT id FROM otp_challenges
+         WHERE phone = $1 AND code = $2 AND verified = FALSE AND expires_at > NOW()
+         ORDER BY id DESC LIMIT 1
+       ) AND verified = FALSE
+       RETURNING id, username`,
       [tail, code]
     );
     if (cRes.rows.length === 0) return res.status(401).json({ error: 'Invalid or expired OTP code' });
-    await pool.query('UPDATE otp_challenges SET verified = TRUE WHERE id = $1', [cRes.rows[0].id]);
     const uRes = await pool.query(`SELECT ${USER_SELECT} FROM users WHERE username = $1`, [cRes.rows[0].username]);
     if (uRes.rows.length === 0) return res.status(404).json({ error: 'User not found' });
     const prof = uRes.rows[0];

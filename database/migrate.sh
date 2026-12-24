@@ -15,7 +15,7 @@ psql_exec() {
   docker compose exec -T postgres-database psql -U "$PGUSER" -v ON_ERROR_STOP=1 "$@"
 }
 
-DBS="identity_db academic_db attendance_db billing_db comms_db hr_db admissions_db notify_db ai_db"
+DBS="identity_db academic_db attendance_db billing_db comms_db hr_db admissions_db notify_db ai_db hostel_db"
 
 for db in $DBS; do
   dir="database/migrations/$db"

@@ -1,12 +1,11 @@
 <script lang="ts">
-  import { goto } from '$app/navigation';
   import SchoolShell from '#lib/components/SchoolShell.svelte';
   import Avatar from '#lib/components/Avatar.svelte';
   import Drawer from '#lib/components/Drawer.svelte';
   import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
   import EmptyState from '#lib/components/EmptyState.svelte';
   import ErrorState from '#lib/components/ErrorState.svelte';
-  import { ALL_ROLES, ROLE_META, apiFetch, appHref, getLandingPage, getToken, setSession, showToast, type Role, type UserProfile } from '#lib/school.svelte';
+  import { ALL_ROLES, ROLE_META, apiFetch, getToken, showToast, type Role, type UserProfile } from '#lib/school.svelte';
   import {
     getRoleFieldPolicy,
     validateEmailOptional,
@@ -140,22 +139,14 @@
     }
   }
 
-  async function impersonate(u: UserProfile) {
-    try {
-      const res = await apiFetch('/api/auth/impersonate', { method: 'POST', body: JSON.stringify({ username: u.username }) });
-      const profile = res.profile || res.user;
-      setSession(res.token, profile);
-      showToast(`Switched view to ${profile.role}: ${profile.fullName}`);
-      goto(appHref(getLandingPage(profile)));
-    } catch (err: any) {
-      showToast(err.message, true);
-    }
-  }
-
   const jwtClaims = $derived.by(() => {
     const token = getToken();
     try {
-      if (token && token.includes('.')) return JSON.stringify(JSON.parse(atob(token.split('.')[1])), null, 2);
+      if (token && token.includes('.')) {
+        const b64 = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+        const padded = b64 + '='.repeat((4 - (b64.length % 4)) % 4);
+        return JSON.stringify(JSON.parse(atob(padded)), null, 2);
+      }
     } catch {}
     return '';
   });
@@ -169,7 +160,7 @@
 
     <section class="card">
       <div class="card-header">
-        <div><h3>School Accounts ({users.length})</h3><small>All 6 school roles · Principal can create, edit, remove, or preview any login</small></div>
+        <div><h3>School Accounts ({users.length})</h3><small>All 6 school roles · Principal can create, edit, assign classes, or remove login accounts</small></div>
         <button class="btn btn-primary btn-sm" type="button" onclick={openNew}>+ Create Login Account</button>
       </div>
 
@@ -197,7 +188,6 @@
                 <td><small>{u.grade || u.homeroomClass || u.linkedStudentId || 'Campus'}</small></td>
                 <td>
                   <div class="chip-row">
-                    <button class="btn btn-soft btn-sm" type="button" onclick={() => impersonate(u)}>View As</button>
                     <button class="btn btn-sm" type="button" onclick={() => openEdit(u)}>Edit</button>
                     {#if u.username !== user.username}
                       <button class="btn btn-danger btn-sm" type="button" onclick={() => (deleteTarget = u)}>Delete</button>
