@@ -46,6 +46,11 @@ if [[ -f .env ]]; then
   [[ "$ACME_EMAIL" == *"@"* ]] && ok "ACME_EMAIL set ($ACME_EMAIL)" || bad "ACME_EMAIL must be a valid email"
   [[ ${#JWT_SECRET} -ge 32 ]] && ok "JWT_SECRET length >= 32 (${#JWT_SECRET})" || bad "JWT_SECRET must be >= 32 characters"
   [[ ${#PG_PASS} -ge 16 ]] && ok "POSTGRES_PASSWORD length >= 16" || bad "POSTGRES_PASSWORD must be >= 16 characters"
+  if [[ "$PG_PASS" =~ [/@:?#\&=+%] ]]; then
+    bad "POSTGRES_PASSWORD contains URL-breaking characters (/ @ : ? # & = + %) — use: openssl rand -hex 24"
+  else
+    ok "POSTGRES_PASSWORD is URL-safe for DATABASE_URL"
+  fi
   [[ "${DEMO_MODE,,}" == "false" ]] && ok "ENABLE_DEMO_MODE=false" || warn "ENABLE_DEMO_MODE is '${DEMO_MODE:-unset}' (recommended: false in production)"
   [[ -n "$(env_val PAYMENT_WEBHOOK_SECRET)" ]] && ok "PAYMENT_WEBHOOK_SECRET configured" || warn "PAYMENT_WEBHOOK_SECRET is empty (set it before enabling live Razorpay/PhonePe webhooks)"
 else

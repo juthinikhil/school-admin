@@ -20,23 +20,40 @@ gcloud compute instances create jananvarta-prod \
   --tags=http-server,https-server
 ```
 
-## 2. Install Docker & Deploy
-SSH into the VM, install Docker Engine + Compose v2 plugin, clone this repo, and prepare `.env`:
+## 2. Choose Your Domain (Instant Free HTTPS or Custom Domain)
+- **Fastest (zero purchase, real HTTPS):** Leave `--domain` off when running `setup-vm.sh` — it detects the VM's static IP and uses `<STATIC_IP>.nip.io` (e.g. `34.93.12.34.nip.io`) so Caddy issues a real Let's Encrypt certificate immediately.
+- **Custom domain (`.in` / `.com`):** Buy a domain at Cloudflare Registrar, Porkbun, Namecheap, or GoDaddy, then add a DNS **`A` record** pointing `school.yourdomain.in` (or `@`) to your reserved static IP from step 1.
+- **Free subdomain alternative:** Use DuckDNS (`<name>.duckdns.org`) pointed at your static IP.
+
+## 3. Install Docker & Deploy (One-Shot Script)
+SSH into the VM (`gcloud compute ssh jananvarta-prod --zone=asia-south1-a`), clone your branch, and run [setup-vm.sh](setup-vm.sh):
 
 ```bash
-cp deploy/gcp/.env.gcp.example .env
-# Generate strong secrets:
-openssl rand -hex 32        # -> JWT_SECRET
-openssl rand -base64 24     # -> POSTGRES_PASSWORD
-# Set DOMAIN, ACME_EMAIL, and ENABLE_DEMO_MODE=false in .env
-chmod 600 .env
-chmod +x deploy/gcp/preflight.sh
-./deploy/gcp/preflight.sh
+git clone -b fresh-ui https://github.com/juthinikhil/school-admin.git
+cd school-admin
+chmod +x deploy/gcp/setup-vm.sh deploy/gcp/preflight.sh
+
+# Option A: instant free HTTPS via <STATIC_IP>.nip.io
+./deploy/gcp/setup-vm.sh --email you@gmail.com
+
+# Option B: custom domain (after DNS A record points to your static IP)
+./deploy/gcp/setup-vm.sh --domain school.yourdomain.in --email you@gmail.com
 ```
 
-Start the production stack:
-
+To switch from `nip.io` to a custom domain later without touching your database or secrets:
 ```bash
+./deploy/gcp/setup-vm.sh --update-domain school.yourdomain.in
+```
+
+Manual `.env` alternative (use **`openssl rand -hex 24`**, not `base64`, so `POSTGRES_PASSWORD` is safe inside `DATABASE_URL`):
+```bash
+cp deploy/gcp/.env.gcp.example .env
+openssl rand -hex 32        # -> JWT_SECRET
+openssl rand -hex 24        # -> POSTGRES_PASSWORD
+openssl rand -hex 24        # -> PAYMENT_WEBHOOK_SECRET
+# Set DOMAIN, ACME_EMAIL, and ENABLE_DEMO_MODE=false in .env
+chmod 600 .env
+./deploy/gcp/preflight.sh
 docker compose -f docker-compose.yml -f deploy/gcp/docker-compose.gcp.yml up -d --build
 ```
 
