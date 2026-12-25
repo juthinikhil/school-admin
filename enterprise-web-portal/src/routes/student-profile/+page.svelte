@@ -7,6 +7,9 @@
   import ErrorState from '#lib/components/ErrorState.svelte';
   import { downloadPdfDocument } from '#lib/pdf-export';
   import { apiFetch, appHref, canAccess, getChildIds, inr, showToast, type UserProfile } from '#lib/school.svelte';
+  import { readTabParam, selectTab } from '#lib/tabs.svelte';
+
+  const SP_TABS = ['overview', 'report', 'admit', 'attendance', 'conduct'] as const;
 
   let currentUser = $state<UserProfile | null>(null);
   let loadError = $state('');
@@ -29,10 +32,8 @@
 
   $effect(() => {
     const qid = new URLSearchParams(page.url.search).get('id') || '';
-    const qtab = new URLSearchParams(page.url.search).get('tab') || '';
-    if (qtab && ['overview', 'report', 'admit', 'attendance', 'conduct'].includes(qtab)) {
-      tab = qtab as any;
-    }
+    const qtab = readTabParam(SP_TABS);
+    if (qtab) tab = qtab;
     if (currentUser && qid && qid !== studentId) {
       studentId = qid;
       loadProfile(qid, currentUser);
@@ -150,11 +151,11 @@
 
     <section class="card">
       <div class="tabs no-print">
-        <button type="button" class={`tab-btn ${tab === 'overview' ? 'active' : ''}`} onclick={() => (tab = 'overview')}>360° &amp; ID Card</button>
-        <button type="button" class={`tab-btn ${tab === 'report' ? 'active' : ''}`} onclick={() => (tab = 'report')}>Report Card &amp; Co-Scholastic</button>
-        <button type="button" class={`tab-btn ${tab === 'admit' ? 'active' : ''}`} onclick={() => (tab = 'admit')}>SA-1 Admit Card</button>
-        <button type="button" class={`tab-btn ${tab === 'attendance' ? 'active' : ''}`} onclick={() => (tab = 'attendance')}>Attendance Log ({attendance.length})</button>
-        <button type="button" class={`tab-btn ${tab === 'conduct' ? 'active' : ''}`} onclick={() => (tab = 'conduct')}>Conduct &amp; PTM ({conduct.length})</button>
+        <button type="button" class={`tab-btn ${tab === 'overview' ? 'active' : ''}`} onclick={() => selectTab('overview', 'overview')}>360° &amp; ID Card</button>
+        <button type="button" class={`tab-btn ${tab === 'report' ? 'active' : ''}`} onclick={() => selectTab('report', 'overview')}>Report Card &amp; Co-Scholastic</button>
+        <button type="button" class={`tab-btn ${tab === 'admit' ? 'active' : ''}`} onclick={() => selectTab('admit', 'overview')}>SA-1 Admit Card</button>
+        <button type="button" class={`tab-btn ${tab === 'attendance' ? 'active' : ''}`} onclick={() => selectTab('attendance', 'overview')}>Attendance Log ({attendance.length})</button>
+        <button type="button" class={`tab-btn ${tab === 'conduct' ? 'active' : ''}`} onclick={() => selectTab('conduct', 'overview')}>Conduct &amp; PTM ({conduct.length})</button>
       </div>
 
       {#key tab}

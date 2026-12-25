@@ -6,8 +6,6 @@
   import {
     ArrowLeft,
     ArrowRight,
-    ChevronDown,
-    ChevronUp,
     Download,
     Eye,
     EyeOff,
@@ -71,15 +69,6 @@
   let busy = $state(false);
   let authError = $state('');
   let savedHintUser = $state('');
-  let demoDirOpen = $state(false);
-  let demoAccounts = $state<UserProfile[]>([]);
-  const curatedDemoAccounts = $derived(
-    ALL_ROLES.map((role) => {
-      const username = ROLE_DEFAULT_USER[role];
-      const found = demoAccounts.find((u) => u.username === username) || demoAccounts.find((u) => u.role === role);
-      return { role, username, fullName: found?.fullName || ROLE_META[role].label };
-    })
-  );
 
   // OTP state
   let otpPhone = $state('');
@@ -131,20 +120,21 @@
     const tok = getToken();
     const shouldAutoLogin = autoParam === '1' && Boolean(roleParam && ALL_ROLES.includes(roleParam));
 
-    apiFetch<{ demoMode?: boolean; users?: UserProfile[] }>('/api/auth/demo-accounts')
-      .then((res) => {
-        if (Array.isArray(res?.users) && res.users.length) demoAccounts = res.users;
-        if (shouldAutoLogin && roleParam && (IS_STATIC_DEMO || res?.demoMode === true) && !autoTriggered) {
-          autoTriggered = true;
-          submitLogin(ROLE_DEFAULT_USER[roleParam], 'password123');
-        }
-      })
-      .catch(() => {
-        if (shouldAutoLogin && roleParam && IS_STATIC_DEMO && !autoTriggered) {
-          autoTriggered = true;
-          submitLogin(ROLE_DEFAULT_USER[roleParam], 'password123');
-        }
-      });
+    if (shouldAutoLogin && roleParam) {
+      apiFetch<{ demoMode?: boolean }>('/api/auth/demo-accounts')
+        .then((res) => {
+          if ((IS_STATIC_DEMO || res?.demoMode === true) && !autoTriggered) {
+            autoTriggered = true;
+            submitLogin(ROLE_DEFAULT_USER[roleParam], 'password123');
+          }
+        })
+        .catch(() => {
+          if (IS_STATIC_DEMO && !autoTriggered) {
+            autoTriggered = true;
+            submitLogin(ROLE_DEFAULT_USER[roleParam], 'password123');
+          }
+        });
+    }
 
     const modeParam = page.url.searchParams.get('mode');
     if (modeParam === 'staff' || modeParam === 'reg' || modeParam === 'otp') {
@@ -622,52 +612,6 @@
           </div>
         {/key}
       </section>
-
-      <!-- Collapsible Demo Accounts Accordion -->
-      <section class="demo-card">
-        <button
-          type="button"
-          class="demo-toggle"
-          aria-expanded={demoDirOpen}
-          onclick={() => (demoDirOpen = !demoDirOpen)}
-        >
-          <span>{tr('Demo accounts & quick login', 'డెమో ఖాతాలు & త్వరిత లాగిన్')}</span>
-          {#if demoDirOpen}<ChevronUp size={16} />{:else}<ChevronDown size={16} />{/if}
-        </button>
-
-        {#if demoDirOpen}
-          <div class="demo-list">
-            <small class="demo-sub">{tr('Try any role with password123', 'ఏ పాత్రనైనా password123 తో పరీక్షించండి')}</small>
-
-            {#each curatedDemoAccounts as acc (acc.role)}
-              <div class="demo-row">
-                <div class="demo-meta">
-                  <strong>{acc.fullName}</strong>
-                  <small><code>{acc.username}</code> · {ROLE_META[acc.role].label}</small>
-                </div>
-                <button
-                  type="button"
-                  class="btn btn-soft btn-sm"
-                  disabled={busy}
-                  onclick={() => {
-                    mode = 'staff';
-                    username = acc.username;
-                    password = 'password123';
-                    submitLogin(acc.username, 'password123');
-                  }}
-                >
-                  {tr('Use', 'వాడండి')}
-                </button>
-              </div>
-            {/each}
-
-            <a href={appHref('/demo')} class="btn btn-sm demo-sandbox-link">
-              {tr('Open sandbox · all logins', 'సాండ్‌బాక్స్ · అన్ని లాగిన్లు తెరవండి')}
-              <ArrowRight size={14} />
-            </a>
-          </div>
-        {/if}
-      </section>
     </main>
   </div>
 </div>
@@ -1132,82 +1076,5 @@
   .btn-signal-full:disabled {
     opacity: 0.6;
     cursor: not-allowed;
-  }
-
-  /* Demo Accounts Accordion */
-  .demo-card {
-    background-color: var(--bg-surface);
-    border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-panel);
-    box-shadow: var(--shadow-raised-sm);
-    padding: 0.8125rem 1.125rem;
-  }
-
-  .demo-toggle {
-    appearance: none;
-    border: 0;
-    background: transparent;
-    width: 100%;
-    padding: 0;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.75rem;
-    text-align: left;
-    cursor: pointer;
-    font-family: var(--font-sans);
-    font-size: 0.82rem;
-    font-weight: 600;
-    color: var(--ink-primary);
-  }
-
-  .demo-list {
-    margin-top: 0.75rem;
-    padding-top: 0.625rem;
-    border-top: 1px solid var(--border-subtle);
-    display: flex;
-    flex-direction: column;
-  }
-
-  .demo-sub {
-    font-size: 0.72rem;
-    color: var(--ink-muted);
-    margin-bottom: 0.5rem;
-  }
-
-  .demo-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.625rem;
-    padding: 0.5625rem 0.25rem;
-    border-bottom: 1px solid var(--border-subtle);
-  }
-
-  .demo-row:last-of-type {
-    border-bottom: 0;
-  }
-
-  .demo-meta {
-    display: flex;
-    flex-direction: column;
-    gap: 0.125rem;
-    min-width: 0;
-  }
-
-  .demo-meta strong {
-    font-size: 0.8rem;
-    color: var(--ink-primary);
-  }
-
-  .demo-meta small {
-    font-size: 0.72rem;
-    color: var(--ink-muted);
-  }
-
-  .demo-sandbox-link {
-    width: 100%;
-    margin-top: 0.625rem;
-    justify-content: center;
   }
 </style>

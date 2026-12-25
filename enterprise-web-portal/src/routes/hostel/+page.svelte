@@ -2,10 +2,12 @@
   import { page } from '$app/state';
   import SchoolShell from '#lib/components/SchoolShell.svelte';
   import CampusOpsQueue from '#lib/components/os/CampusOpsQueue.svelte';
+  import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
   import Drawer from '#lib/components/Drawer.svelte';
   import EmptyState from '#lib/components/EmptyState.svelte';
   import ErrorState from '#lib/components/ErrorState.svelte';
   import QrSvg from '#lib/components/QrSvg.svelte';
+  import { readTabParam, selectTab } from '#lib/tabs.svelte';
   import {
     apiFetch,
     canAccess,
@@ -29,28 +31,38 @@
   let feedback = $state<any[]>([]);
   let wallets = $state<any[]>([]);
   let transactions = $state<any[]>([]);
+  let canteenItems = $state<any[]>([]);
 
   let rollSession = $state<'Morning' | 'Night'>('Night');
   let rollStatusMap = $state<Record<string, string>>({});
 
   let roomOpen = $state(false);
-  let roomForm = $state({ blockName: 'Kakatiya Boys Block', roomNo: '', floorLabel: '2nd Floor', wing: 'Boys', capacity: 4, wardenName: 'Sri Venkat Rao' });
+  let editingRoomId = $state<number | null>(null);
+  let deleteRoomTarget = $state<any | null>(null);
+  let roomForm = $state({ blockName: 'Kakatiya Boys Block', roomNo: '', floorLabel: '2nd Floor', wing: 'Boys', capacity: 4, wardenName: 'Sri Venkat Rao', status: 'Available' });
   let allocOpen = $state(false);
+  let vacateTarget = $state<any | null>(null);
   let allocForm = $state({ studentId: '', studentName: '', classGrade: 'Class 9', roomId: '', bedNo: 'Bed-A', guardianPhone: '+91-98490-' });
   let outpassOpen = $state(false);
   let outpassForm = $state({ studentId: '', studentName: '', reason: '', destination: 'Subedari, Hanamkonda', leaveFrom: '', returnBy: '', pickupPerson: 'Parent / Guardian' });
+  let checkoutTarget = $state<any | null>(null);
+  let checkoutOtp = $state('');
   let topupOpen = $state(false);
   let topupForm = $state({ studentId: '', studentName: '', amount: 200, note: 'UPI Canteen Recharge' });
   let chargeForm = $state({ studentId: '', amount: 30, itemNote: 'Evening Milk & Snacks' });
+  let itemOpen = $state(false);
+  let editingItemId = $state<number | null>(null);
+  let deleteItemTarget = $state<any | null>(null);
+  let itemForm = $state({ name: '', category: 'Snacks', price: 20, available: true });
   let fbForm = $state({ mealType: 'Lunch', rating: 5, comment: '' });
   let menuEditDay = $state('');
   let menuForm = $state({ breakfast: '', lunch: '', snacks: '', dinner: '', specialNote: '' });
 
+  const HOSTEL_TABS = ['rollcall', 'rooms', 'outpass', 'menu', 'canteen'] as const;
+
   $effect(() => {
-    const t = page.url.searchParams.get('tab');
-    if (t === 'rollcall' || t === 'rooms' || t === 'outpass' || t === 'menu' || t === 'canteen') {
-      tab = t;
-    }
+    const t = readTabParam(HOSTEL_TABS);
+    if (t) tab = t;
   });
 
   function loadAll(u?: UserProfile) {
@@ -72,9 +84,10 @@
       apiFetch('/api/hostel/outpasses'),
       apiFetch('/api/hostel/mess/menu'),
       apiFetch('/api/hostel/mess/feedback'),
-      apiFetch('/api/hostel/canteen/wallets')
+      apiFetch('/api/hostel/canteen/wallets'),
+      apiFetch('/api/hostel/canteen/menu').catch(() => ({ items: [] }))
     ])
-      .then(([sRes, rmRes, alRes, rcRes, opRes, mnRes, fbRes, cwRes]) => {
+      .then(([sRes, rmRes, alRes, rcRes, opRes, mnRes, fbRes, cwRes, cmRes]) => {
         summary = sRes;
         rooms = rmRes.rooms || [];
         allocations = alRes.allocations || [];
@@ -84,6 +97,7 @@
         feedback = fbRes.feedback || [];
         wallets = cwRes.wallets || [];
         transactions = cwRes.transactions || [];
+        canteenItems = cmRes.items || [];
         const map: Record<string, string> = {};
         for (const a of allocations) map[a.studentId] = map[a.studentId] || 'present';
         rollStatusMap = map;
@@ -117,13 +131,17 @@
     }
   }
 
-  async function updateOutpass(id: number, status: string, user: UserProfile) {
+  async function updateOutpass(id: number, status: string, user: UserProfile, otpCode?: string) {
     try {
+      const payload: Record<string, any> = { status };
+      if (otpCode) payload.otpCode = otpCode.trim();
       await apiFetch(`/api/hostel/outpasses/${id}`, {
         method: 'PATCH',
-        body: JSON.stringify({ status })
+        body: JSON.stringify(payload)
       });
       showToast(`Outpass #${id} marked ${status}`);
+      checkoutTarget = null;
+      checkoutOtp = '';
       loadAll(user);
     } catch (err: any) {
       showToast(err.message, true);
@@ -177,20 +195,20 @@
     <section class="card">
       <div class="tabs">
         {#if canManage}
-          <button type="button" class={`tab-btn ${tab === 'rollcall' ? 'active' : ''}`} onclick={() => (tab = 'rollcall')}>
+          <button type="button" class={`tab-btn ${tab === 'rollcall' ? 'active' : ''}`} onclick={() => selectTab('rollcall', 'menu')}>
             {tr('Night & Morning Roll-Call', 'హాస్టల్ హాజరు')}
           </button>
         {/if}
-        <button type="button" class={`tab-btn ${tab === 'menu' ? 'active' : ''}`} onclick={() => (tab = 'menu')}>
+        <button type="button" class={`tab-btn ${tab === 'menu' ? 'active' : ''}`} onclick={() => selectTab('menu', 'menu')}>
           {tr('Telangana Mess Menu', 'వారపు మెస్ మెనూ')}
         </button>
-        <button type="button" class={`tab-btn ${tab === 'outpass' ? 'active' : ''}`} onclick={() => (tab = 'outpass')}>
+        <button type="button" class={`tab-btn ${tab === 'outpass' ? 'active' : ''}`} onclick={() => selectTab('outpass', 'menu')}>
           {tr('Outing & Home-Pass OTP', 'అవుట్‌పాస్ OTP')}
         </button>
-        <button type="button" class={`tab-btn ${tab === 'canteen' ? 'active' : ''}`} onclick={() => (tab = 'canteen')}>
-          {tr('Canteen Wallet (₹)', 'క్యాంటీన్ వాలెట్ (₹)')}
+        <button type="button" class={`tab-btn ${tab === 'canteen' ? 'active' : ''}`} onclick={() => selectTab('canteen', 'menu')}>
+          {tr('Canteen & Wallet (₹)', 'క్యాంటీన్ & వాలెట్ (₹)')}
         </button>
-        <button type="button" class={`tab-btn ${tab === 'rooms' ? 'active' : ''}`} onclick={() => (tab = 'rooms')}>
+        <button type="button" class={`tab-btn ${tab === 'rooms' ? 'active' : ''}`} onclick={() => selectTab('rooms', 'menu')}>
           {tr('Rooms & Beds', 'గదులు & బెడ్లు')}
         </button>
       </div>
@@ -255,7 +273,15 @@
               <div><h3>Hostel Blocks &amp; Bed Occupancy</h3><small>Kakatiya Boys Block &amp; Rudrama Girls Block</small></div>
               {#if isWardenOrAdmin}
                 <div class="chip-row">
-                  <button class="btn btn-soft btn-sm" type="button" onclick={() => (roomOpen = true)}>+ Add Room</button>
+                  <button
+                    class="btn btn-soft btn-sm"
+                    type="button"
+                    onclick={() => {
+                      editingRoomId = null;
+                      roomForm = { blockName: 'Kakatiya Boys Block', roomNo: '', floorLabel: '2nd Floor', wing: 'Boys', capacity: 4, wardenName: 'Sri Venkat Rao', status: 'Available' };
+                      roomOpen = true;
+                    }}
+                  >+ Add Room</button>
                   <button class="btn btn-primary btn-sm" type="button" onclick={() => { if (!allocForm.roomId && rooms[0]) allocForm.roomId = String(rooms[0].id); allocOpen = true; }}>+ Assign Bed</button>
                 </div>
               {/if}
@@ -263,12 +289,26 @@
             <div class="task-grid" style="margin-bottom: 16px;">
               {#each rooms as rm}
                 <div class="card" style="padding: 14px;">
-                  <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+                  <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 6px;">
                     <strong>{rm.roomNo} · {rm.blockName}</strong>
-                    <span class={`badge ${rm.status === 'Full' ? 'warn' : 'good'}`}>{rm.occupied}/{rm.capacity} Beds</span>
+                    <span class={`badge ${rm.status === 'Full' ? 'warn' : rm.status === 'Maintenance' ? 'bad' : 'good'}`}>{rm.occupied}/{rm.capacity} Beds</span>
                   </div>
                   <small style="color: var(--muted); display: block; margin-bottom: 8px;">{rm.wing} Wing · {rm.floorLabel} · Warden: {rm.wardenName}</small>
-                  <div class="prog-track"><div class="prog-fill" style={`width: ${Math.round((rm.occupied / rm.capacity) * 100)}%`}></div></div>
+                  <div class="prog-track"><div class="prog-fill" style={`width: ${Math.round((rm.occupied / Math.max(1, rm.capacity)) * 100)}%`}></div></div>
+                  {#if isWardenOrAdmin}
+                    <div class="chip-row" style="margin-top: 10px;">
+                      <button
+                        class="btn btn-sm"
+                        type="button"
+                        onclick={() => {
+                          editingRoomId = rm.id;
+                          roomForm = { blockName: rm.blockName, roomNo: rm.roomNo, floorLabel: rm.floorLabel || '1st Floor', wing: rm.wing || 'Boys', capacity: Number(rm.capacity || 4), wardenName: rm.wardenName || '', status: rm.status || 'Available' };
+                          roomOpen = true;
+                        }}
+                      >Edit</button>
+                      <button class="btn btn-danger btn-sm" type="button" onclick={() => (deleteRoomTarget = rm)}>Delete</button>
+                    </div>
+                  {/if}
                 </div>
               {/each}
             </div>
@@ -281,11 +321,16 @@
                       <strong>{al.studentName} ({al.studentId})</strong>
                       <small>{al.classGrade} · {al.blockName} {al.roomNo} · {al.bedNo} · Warden: {al.wardenName}</small>
                     </div>
-                    {#if al.guardianPhone && canManage}
-                      <a class="btn btn-soft btn-sm" target="_blank" rel="noopener" href={whatsappShareUrl(`Namaste! Hostel update for ${al.studentName} (${al.roomNo}, ${al.bedNo}) at Jananvarta Hanamkonda.`, al.guardianPhone)}>
-                        WhatsApp Guardian
-                      </a>
-                    {/if}
+                    <div class="chip-row">
+                      {#if al.guardianPhone && canManage}
+                        <a class="btn btn-soft btn-sm" target="_blank" rel="noopener" href={whatsappShareUrl(`Namaste! Hostel update for ${al.studentName} (${al.roomNo}, ${al.bedNo}) at Jananvarta Hanamkonda.`, al.guardianPhone)}>
+                          WhatsApp Guardian
+                        </a>
+                      {/if}
+                      {#if isWardenOrAdmin}
+                        <button class="btn btn-danger btn-sm" type="button" onclick={() => (vacateTarget = al)}>Vacate</button>
+                      {/if}
+                    </div>
                   </div>
                 {/each}
               {:else}
@@ -316,9 +361,10 @@
                       <span class={`badge ${op.status === 'Approved' || op.status === 'Returned' ? 'good' : op.status === 'Rejected' ? 'bad' : 'warn'}`}>{op.status}</span>
                       {#if op.status === 'Pending' && canAccess(user, 'Principal', 'Staff', 'Parent')}
                         <button class="btn btn-primary btn-sm" type="button" onclick={() => updateOutpass(op.id, 'Approved', user)}>Approve</button>
+                        <button class="btn btn-danger btn-sm" type="button" onclick={() => updateOutpass(op.id, 'Rejected', user)}>Reject</button>
                       {/if}
                       {#if op.status === 'Approved' && isWardenOrAdmin}
-                        <button class="btn btn-soft btn-sm" type="button" onclick={() => updateOutpass(op.id, 'Checked Out', user)}>Check Out</button>
+                        <button class="btn btn-soft btn-sm" type="button" onclick={() => { checkoutTarget = op; checkoutOtp = ''; }}>Verify OTP &amp; Check Out</button>
                       {/if}
                       {#if op.status === 'Checked Out' && isWardenOrAdmin}
                         <button class="btn btn-soft btn-sm" type="button" onclick={() => updateOutpass(op.id, 'Returned', user)}>Mark Returned</button>
@@ -403,12 +449,86 @@
               </div>
             </div>
           {:else}
+            {@const canCanteenAdmin = isWardenOrAdmin || user.role === 'Accountant'}
             <div class="card-header">
-              <div><h3>Student Canteen Wallets (₹)</h3><small>Cashless daily-capped snack &amp; milk counter</small></div>
-              {#if canTopup}
-                <button class="btn btn-primary btn-sm" type="button" onclick={() => (topupOpen = true)}>+ Top-Up Wallet (₹)</button>
+              <div><h3>Canteen Menu &amp; Student Wallets (₹)</h3><small>Cashless daily-capped snack &amp; milk counter with live item menu</small></div>
+              <div class="chip-row">
+                {#if canCanteenAdmin}
+                  <button
+                    class="btn btn-soft btn-sm"
+                    type="button"
+                    onclick={() => {
+                      editingItemId = null;
+                      itemForm = { name: '', category: 'Snacks', price: 20, available: true };
+                      itemOpen = true;
+                    }}
+                  >+ Add Menu Item</button>
+                {/if}
+                {#if canTopup}
+                  <button class="btn btn-primary btn-sm" type="button" onclick={() => (topupOpen = true)}>+ Top-Up Wallet (₹)</button>
+                {/if}
+              </div>
+            </div>
+
+            <div class="soft-panel" style="margin-bottom: 16px;">
+              <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+                <div>
+                  <strong>Today’s Canteen Menu ({canteenItems.length})</strong>
+                  <small>Tap any item below to load it into the quick wallet charge bar.</small>
+                </div>
+                {#if canCanteenAdmin}
+                  <div class="chip-row">
+                    <label class="field" style="flex-direction:row;align-items:center;gap:6px;margin:0;">
+                      <span style="font-size:0.72rem;white-space:nowrap;">Item</span>
+                      <input style="width:11rem;height:2rem;" bind:value={chargeForm.itemNote} placeholder="Snack / drink" />
+                    </label>
+                    <label class="field" style="flex-direction:row;align-items:center;gap:6px;margin:0;">
+                      <span style="font-size:0.72rem;">₹</span>
+                      <input style="width:5.25rem;height:2rem;" type="number" min="1" bind:value={chargeForm.amount} />
+                    </label>
+                  </div>
+                {/if}
+              </div>
+              {#if canteenItems.length}
+                <div class="task-grid">
+                  {#each canteenItems as item (item.id)}
+                    <div class="card" style="padding: 12px;">
+                      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">
+                        <div>
+                          <strong>{item.name}</strong>
+                          <small>{item.category} · {item.available ? 'Available' : 'Sold Out'}</small>
+                        </div>
+                        <span class={`badge ${item.available ? 'good' : 'warn'}`}>{inr(item.price)}</span>
+                      </div>
+                      <div class="chip-row" style="margin-top: 8px;">
+                        {#if canCanteenAdmin && item.available}
+                          <button
+                            class={`chip ${chargeForm.itemNote === item.name ? 'active' : ''}`}
+                            type="button"
+                            onclick={() => (chargeForm = { ...chargeForm, amount: Number(item.price), itemNote: item.name })}
+                          >Select</button>
+                        {/if}
+                        {#if canCanteenAdmin}
+                          <button
+                            class="btn btn-sm"
+                            type="button"
+                            onclick={() => {
+                              editingItemId = item.id;
+                              itemForm = { name: item.name, category: item.category || 'Snacks', price: Number(item.price), available: Boolean(item.available) };
+                              itemOpen = true;
+                            }}
+                          >Edit</button>
+                          <button class="btn btn-danger btn-sm" type="button" onclick={() => (deleteItemTarget = item)}>Delete</button>
+                        {/if}
+                      </div>
+                    </div>
+                  {/each}
+                </div>
+              {:else}
+                <EmptyState title="No canteen menu items yet" hint="Add snacks, drinks, and healthy bowls to charge student wallets in one tap." />
               {/if}
             </div>
+
             <div class="grid-2">
               <div class="list-stack">
                 {#each wallets as w}
@@ -419,7 +539,7 @@
                     </div>
                     <div class="chip-row">
                       <span class="badge good">{inr(w.balance)}</span>
-                      {#if isWardenOrAdmin || user.role === 'Accountant'}
+                      {#if canCanteenAdmin}
                         <button
                           class="btn btn-soft btn-sm"
                           type="button"
@@ -427,9 +547,9 @@
                             try {
                               await apiFetch('/api/hostel/canteen/wallets/charge', {
                                 method: 'POST',
-                                body: JSON.stringify({ studentId: w.studentId, amount: chargeForm.amount, itemNote: chargeForm.itemNote })
+                                body: JSON.stringify({ studentId: w.studentId, amount: Number(chargeForm.amount), itemNote: chargeForm.itemNote })
                               });
-                              showToast(`Deducted ${inr(chargeForm.amount)} from ${w.studentName}`);
+                              showToast(`Deducted ${inr(chargeForm.amount)} (${chargeForm.itemNote}) from ${w.studentName}`);
                               loadAll(user);
                             } catch (err: any) {
                               showToast(err.message, true);
@@ -463,20 +583,158 @@
       {/key}
     </section>
 
-    <Drawer open={roomOpen} title="Add Hostel Room" onClose={() => (roomOpen = false)}>
-      <form class="list-stack" onsubmit={async (e) => { e.preventDefault(); try { await apiFetch('/api/hostel/rooms', { method: 'POST', body: JSON.stringify(roomForm) }); roomOpen = false; showToast('Room added'); loadAll(user); } catch (err: any) { showToast(err.message, true); } }}>
+    <Drawer open={roomOpen} title={editingRoomId ? 'Edit Hostel Room' : 'Add Hostel Room'} onClose={() => (roomOpen = false)}>
+      <form
+        class="list-stack"
+        onsubmit={async (e) => {
+          e.preventDefault();
+          try {
+            if (editingRoomId) {
+              await apiFetch(`/api/hostel/rooms/${editingRoomId}`, { method: 'PATCH', body: JSON.stringify(roomForm) });
+              showToast('Room updated');
+            } else {
+              await apiFetch('/api/hostel/rooms', { method: 'POST', body: JSON.stringify(roomForm) });
+              showToast('Room added');
+            }
+            roomOpen = false;
+            editingRoomId = null;
+            loadAll(user);
+          } catch (err: any) {
+            showToast(err.message, true);
+          }
+        }}
+      >
         <label class="field">Block Name<input required bind:value={roomForm.blockName} /></label>
         <div class="form-row">
           <label class="field">Room No<input required bind:value={roomForm.roomNo} placeholder="KB-103" /></label>
-          <label class="field">Wing<select bind:value={roomForm.wing}><option>Boys</option><option>Girls</option><option>Staff</option></select></label>
+          <label class="field">Floor<input bind:value={roomForm.floorLabel} placeholder="2nd Floor" /></label>
         </div>
         <div class="form-row">
+          <label class="field">Wing<select bind:value={roomForm.wing}><option>Boys</option><option>Girls</option><option>Staff</option></select></label>
           <label class="field">Capacity<input type="number" min="1" max="20" bind:value={roomForm.capacity} /></label>
-          <label class="field">Warden<input bind:value={roomForm.wardenName} /></label>
         </div>
-        <button class="btn btn-primary" type="submit">Save Room</button>
+        <div class="form-row">
+          <label class="field">Warden<input bind:value={roomForm.wardenName} /></label>
+          {#if editingRoomId}
+            <label class="field">Status<select bind:value={roomForm.status}><option>Available</option><option>Full</option><option>Maintenance</option></select></label>
+          {/if}
+        </div>
+        <button class="btn btn-primary" type="submit">{editingRoomId ? 'Update Room' : 'Save Room'}</button>
       </form>
     </Drawer>
+
+    <Drawer open={itemOpen} title={editingItemId ? 'Edit Canteen Menu Item' : 'Add Canteen Menu Item'} onClose={() => (itemOpen = false)}>
+      <form
+        class="list-stack"
+        onsubmit={async (e) => {
+          e.preventDefault();
+          try {
+            if (editingItemId) {
+              await apiFetch(`/api/hostel/canteen/menu/${editingItemId}`, { method: 'PATCH', body: JSON.stringify(itemForm) });
+              showToast('Menu item updated');
+            } else {
+              await apiFetch('/api/hostel/canteen/menu', { method: 'POST', body: JSON.stringify(itemForm) });
+              showToast('Menu item added');
+            }
+            itemOpen = false;
+            editingItemId = null;
+            loadAll(user);
+          } catch (err: any) {
+            showToast(err.message, true);
+          }
+        }}
+      >
+        <label class="field">Item Name<input required bind:value={itemForm.name} placeholder="e.g. Hot Badam Milk" /></label>
+        <div class="form-row">
+          <label class="field">Category<select bind:value={itemForm.category}><option>Snacks</option><option>Drinks</option><option>Healthy</option><option>Tiffin</option><option>Stationery</option></select></label>
+          <label class="field">Price (₹)<input type="number" min="1" step="1" required bind:value={itemForm.price} /></label>
+        </div>
+        <label class="remember-row" style="display:flex;align-items:center;gap:8px;">
+          <input type="checkbox" bind:checked={itemForm.available} />
+          <span>Available at counter today</span>
+        </label>
+        <button class="btn btn-primary" type="submit">{editingItemId ? 'Update Item' : 'Add Item'}</button>
+      </form>
+    </Drawer>
+
+    <Drawer open={checkoutTarget !== null} title={checkoutTarget ? `Verify Gate OTP · ${checkoutTarget.studentName}` : 'Verify Gate OTP'} onClose={() => (checkoutTarget = null)}>
+      {#if checkoutTarget}
+        <form
+          class="list-stack"
+          onsubmit={(e) => {
+            e.preventDefault();
+            updateOutpass(checkoutTarget.id, 'Checked Out', user, checkoutOtp);
+          }}
+        >
+          <small style="color: var(--muted);">Confirm the 6-digit pickup OTP shown on the guardian’s WhatsApp pass before releasing {checkoutTarget.studentName}.</small>
+          <label class="field">
+            6-Digit Gate OTP
+            <input required maxlength={6} pattern="[0-9]&#123;6&#125;" placeholder="Enter 6-digit OTP" bind:value={checkoutOtp} />
+          </label>
+          <button class="btn btn-primary" type="submit">Confirm OTP &amp; Check Out</button>
+        </form>
+      {/if}
+    </Drawer>
+
+    <ConfirmDialog
+      open={deleteRoomTarget !== null}
+      title={deleteRoomTarget ? `Delete room ${deleteRoomTarget.roomNo}?` : 'Delete room'}
+      message={deleteRoomTarget ? `Removes ${deleteRoomTarget.blockName} ${deleteRoomTarget.roomNo}. Occupied rooms must be vacated first.` : ''}
+      confirmLabel="Delete Room"
+      danger
+      onCancel={() => (deleteRoomTarget = null)}
+      onConfirm={async () => {
+        if (!deleteRoomTarget) return;
+        try {
+          await apiFetch(`/api/hostel/rooms/${deleteRoomTarget.id}`, { method: 'DELETE' });
+          showToast(`Deleted room ${deleteRoomTarget.roomNo}`);
+          deleteRoomTarget = null;
+          loadAll(user);
+        } catch (err: any) {
+          showToast(err.message, true);
+        }
+      }}
+    />
+
+    <ConfirmDialog
+      open={vacateTarget !== null}
+      title={vacateTarget ? `Vacate bed for ${vacateTarget.studentName}?` : 'Vacate bed'}
+      message={vacateTarget ? `Marks ${vacateTarget.studentName} as vacated from ${vacateTarget.roomNo} (${vacateTarget.bedNo}) and frees the bed.` : ''}
+      confirmLabel="Vacate Bed"
+      danger
+      onCancel={() => (vacateTarget = null)}
+      onConfirm={async () => {
+        if (!vacateTarget) return;
+        try {
+          await apiFetch(`/api/hostel/allocations/${vacateTarget.id}`, { method: 'DELETE' });
+          showToast(`Vacated bed for ${vacateTarget.studentName}`);
+          vacateTarget = null;
+          loadAll(user);
+        } catch (err: any) {
+          showToast(err.message, true);
+        }
+      }}
+    />
+
+    <ConfirmDialog
+      open={deleteItemTarget !== null}
+      title={deleteItemTarget ? `Delete "${deleteItemTarget.name}"?` : 'Delete menu item'}
+      message="Removes this item from the canteen counter menu."
+      confirmLabel="Delete Item"
+      danger
+      onCancel={() => (deleteItemTarget = null)}
+      onConfirm={async () => {
+        if (!deleteItemTarget) return;
+        try {
+          await apiFetch(`/api/hostel/canteen/menu/${deleteItemTarget.id}`, { method: 'DELETE' });
+          showToast(`Deleted ${deleteItemTarget.name}`);
+          deleteItemTarget = null;
+          loadAll(user);
+        } catch (err: any) {
+          showToast(err.message, true);
+        }
+      }}
+    />
 
     <Drawer open={allocOpen} title="Assign Hostel Bed" onClose={() => (allocOpen = false)}>
       <form class="list-stack" onsubmit={async (e) => { e.preventDefault(); try { await apiFetch('/api/hostel/allocations', { method: 'POST', body: JSON.stringify(allocForm) }); allocOpen = false; showToast('Bed assigned'); loadAll(user); } catch (err: any) { showToast(err.message, true); } }}>

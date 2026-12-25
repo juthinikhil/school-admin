@@ -9,19 +9,27 @@
     BarChart3,
     BedDouble,
     BookOpen,
+    Building2,
     Bus,
+    Calendar,
     CalendarCheck2,
     Check,
     ChevronRight,
+    FileCheck2,
+    GraduationCap,
     IndianRupee,
+    Mail,
     MapPin,
     MessageSquare,
     Moon,
     Phone,
+    Server,
     Shield,
     Sparkles,
     Sun,
-    Users
+    UserPlus,
+    Users,
+    Wallet
   } from '@lucide/svelte';
   import {
     GRADE_ATTENDANCE,
@@ -206,62 +214,192 @@
     })
   );
 
+  const ENQUIRY_PHONE_RAW = '+917036888559';
+  const ENQUIRY_PHONE_DISPLAY = '+91 70368 88559';
+  const ENQUIRY_WHATSAPP_BASE = 'https://wa.me/917036888559';
+  const ENQUIRY_EMAIL = 'juthi.rao.97@gmail.com';
+
+  let enquiryForm = $state({ name: '', phone: '', school: '', message: '' });
+  let enquiryBusy = $state(false);
+  let enquirySent = $state(false);
+
+  const enquiryWhatsappHref = $derived(
+    `${ENQUIRY_WHATSAPP_BASE}?text=${encodeURIComponent(
+      `Namaste! I'd like a demo/enquiry for Jananvarta School OS.\nName: ${enquiryForm.name || '—'}\nPhone: ${enquiryForm.phone || '—'}\nSchool: ${enquiryForm.school || '—'}\nNotes: ${enquiryForm.message || 'Please share pricing & deployment details.'}`
+    )}`
+  );
+
+  async function submitEnquiry(e: Event) {
+    e.preventDefault();
+    if (!enquiryForm.name.trim() || !enquiryForm.phone.trim()) {
+      showToast(tr('Enter your name and phone number.', 'మీ పేరు మరియు ఫోన్ నంబర్ ఇవ్వండి.'), true);
+      return;
+    }
+    enquiryBusy = true;
+    try {
+      await apiFetch('/api/admissions/enquiries', {
+        method: 'POST',
+        body: JSON.stringify({
+          studentName: enquiryForm.school.trim() || enquiryForm.name.trim(),
+          parentName: enquiryForm.name.trim(),
+          phone: enquiryForm.phone.trim(),
+          targetClass: 'School OS Enquiry',
+          source: 'Homepage',
+          notes: enquiryForm.message.trim() || 'Requested Jananvarta walkthrough'
+        })
+      }).catch(() => {});
+      enquirySent = true;
+      showToast(tr('Enquiry noted! You can also message us on WhatsApp.', 'వివరాలు నమోదయ్యాయి! వాట్సాప్‌లో కూడా సంప్రదించవచ్చు.'));
+    } finally {
+      enquiryBusy = false;
+    }
+  }
+
   const modules = [
     {
       href: '/students',
       label: 'Students',
       teLabel: 'విద్యార్థులు',
-      desc: 'Directory, UDISE+ export & 360° profiles',
+      desc: 'Directory, CSV import, UDISE+ export & 360° profiles',
       teDesc: 'విద్యార్థుల జాబితా & ప్రొఫైల్'
+    },
+    {
+      href: '/admissions',
+      label: 'Admissions',
+      teLabel: 'ప్రవేశాలు',
+      desc: 'Enquiry pipeline, entrance tests & seat conversion',
+      teDesc: 'ప్రవేశాల పైప్‌లైన్ & పరీక్షలు'
     },
     {
       href: '/attendance',
       label: 'Attendance',
       teLabel: 'హాజరు',
-      desc: 'Daily roll-call, QR check-in & leaves',
+      desc: '1-click roll-call, QR gate check-in & leave notes',
       teDesc: 'రోజువారీ హాజరు & సెలవులు'
-    },
-    {
-      href: '/finance',
-      label: 'Fees',
-      teLabel: 'ఫీజులు',
-      desc: 'Fee ledger, UPI QR & Tally export',
-      teDesc: 'ఫీజు లెడ్జర్ & రసీదులు'
     },
     {
       href: '/academics',
       label: 'Academics',
       teLabel: 'విద్యా విషయాలు',
-      desc: 'Homework SLA, FA/SA marks & quizzes',
-      teDesc: 'హోంవర్క్ మరియు మార్కులు'
+      desc: 'Homework SLA, daily recaps, FA/SA marks & quizzes',
+      teDesc: 'హోంవర్క్, మార్కులు & క్విజ్‌లు'
+    },
+    {
+      href: '/timetable',
+      label: 'Timetable',
+      teLabel: 'టైమ్‌టేబుల్',
+      desc: 'Weekly periods, substitute swaps & exam schedules',
+      teDesc: 'తరగతి & పరీక్షల షెడ్యూల్'
+    },
+    {
+      href: '/finance',
+      label: 'Fees',
+      teLabel: 'ఫీజులు',
+      desc: 'Fee ledger, UPI QR receipts, credit notes & Tally CSV',
+      teDesc: 'ఫీజు లెడ్జర్ & UPI రసీదులు'
+    },
+    {
+      href: '/payroll',
+      label: 'Payroll',
+      teLabel: 'జీతాలు',
+      desc: 'Pay bands, monthly salary slips, NEFT & expenses',
+      teDesc: 'జీతాలు, స్లిప్‌లు & ఖర్చులు'
     },
     {
       href: '/hostel',
       label: 'Hostel',
       teLabel: 'హాస్టల్',
-      desc: 'Room matrix, mess & OTP outpasses',
-      teDesc: 'గదులు, మెస్ & అవుట్‌పాస్'
+      desc: 'Rooms, bed vacate, mess menu, canteen & OTP outpass',
+      teDesc: 'గదులు, మెస్, క్యాంటీన్ & అవుట్‌పాస్'
     },
     {
       href: '/schoolinfo?tab=transport',
       label: 'Transport',
       teLabel: 'రవాణా',
-      desc: 'Bus routes, stops & delay alerts',
-      teDesc: 'బస్సు రూట్లు & అలర్ట్‌లు'
+      desc: 'Bus routes CRUD, stops, library, TC certs & vault',
+      teDesc: 'బస్సులు, లైబ్రరీ & ధృవీకరణలు'
+    },
+    {
+      href: '/telangana',
+      label: 'State Ops',
+      teLabel: 'రాష్ట్ర సేవలు',
+      desc: 'ePass claims, APAAR IDs, hall-ticket gate & SSC GPA',
+      teDesc: 'ఈపాస్, అపార్ & హాల్-టికెట్'
     },
     {
       href: '/communication',
       label: 'Notices',
       teLabel: 'ప్రకటనలు',
-      desc: 'Circulars, messages & alert rules',
-      teDesc: 'సర్క్యులర్లు & సందేశాలు'
+      desc: 'Notices, direct chat, WhatsApp/SMS templates & rules',
+      teDesc: 'సర్క్యులర్లు & అలర్ట్ నియమాలు'
+    },
+    {
+      href: '/principal-ops',
+      label: 'Principal Desk',
+      teLabel: 'ప్రిన్సిపాల్',
+      desc: 'Morning check, uninformed absences & report locks',
+      teDesc: 'ఉదయపు తనిఖీ & ఆమోదాలు'
+    },
+    {
+      href: '/ai',
+      label: 'AI Desk',
+      teLabel: 'AI డెస్క్',
+      desc: 'Offline local Ollama tutor with zero-PII masking',
+      teDesc: 'గోప్యమైన లోకల్ AI సహాయకుడు'
     },
     {
       href: '/reports',
       label: 'Reports',
       teLabel: 'నివేదికలు',
-      desc: 'Attendance summaries & printable PDFs',
-      teDesc: 'హాజరు & ఫీజు నివేదికలు'
+      desc: 'Multi-branch admin, audit trail & A4 printable PDFs',
+      teDesc: 'హాజరు, ఫీజు & ఆడిట్ నివేదికలు'
+    }
+  ];
+
+  const insidePillars = [
+    {
+      tag: '01 · ACADEMICS',
+      title: 'Day-Scholar & Classroom Engine',
+      teTitle: 'రోజువారీ తరగతి & విద్యా వ్యవస్థ',
+      items: [
+        '1-click class roll-call, QR gate check-in & leave approval workflow',
+        'FA/SA marks, TG SSC GPA / CBSE CGPA & locked report card PDFs',
+        'Daily class diary recaps, homework SLA tracking & practice quizzes',
+        'Parent-teacher meeting (PTM) booking & direct teacher messaging'
+      ]
+    },
+    {
+      tag: '02 · CAMPUS & SAFETY',
+      title: 'Hostel, Mess, Canteen & Transport',
+      teTitle: 'హాస్టల్, మెస్, క్యాంటీన్ & రవాణా',
+      items: [
+        'Hostel blocks, room/bed allocation, vacate & morning/night roll-call',
+        'Weekly Telangana mess menu, meal ratings & cashless canteen item wallets',
+        'Gate outpass requests with 6-digit OTP verification & WhatsApp pass',
+        'Bus routes CRUD, driver contacts, EN/TE delay alerts, library & TC vault'
+      ]
+    },
+    {
+      tag: '03 · FINANCE & COMPLIANCE',
+      title: 'Fees, Payroll & State Operations',
+      teTitle: 'ఫీజులు, జీతాలు & రాష్ట్ర సేవలు',
+      items: [
+        'Class fee bands, UPI QR receipts, credit notes & Tally accounting CSV',
+        'Staff pay bands, monthly salary slips, NEFT/UPI payouts & expense approvals',
+        'Telangana ePass scholarship tracker, 12-digit APAAR & hall-ticket clearance',
+        'Printable A4 certificates (Bonafide, Admission, Transfer) & audit history'
+      ]
+    },
+    {
+      tag: '04 · SECURITY & CONTROL',
+      title: 'Self-Hosted, Bilingual & Multi-Branch',
+      teTitle: 'స్వీయ హోస్ట్, ద్విభాషా & బహుళ బ్రాంచ్‌లు',
+      items: [
+        '7 tailored role workspaces (Admin, Principal, Teacher, Parent, Student, Accountant, Clerk)',
+        'English & తెలుగు interface toggle across desktop, tablet & mobile dock',
+        'Multi-school tenant switcher, RBAC login console & per-module toggles',
+        'Docker microservices with local Ollama AI & zero-PII redaction shield'
+      ]
     }
   ];
 
@@ -562,11 +700,17 @@
 
 {#snippet moduleIcon(label: string)}
   {#if label === 'Students'}<Users size={17} />
+  {:else if label === 'Admissions'}<UserPlus size={17} />
   {:else if label === 'Attendance'}<CalendarCheck2 size={17} />
   {:else if label === 'Fees'}<IndianRupee size={17} />
+  {:else if label === 'Payroll'}<Wallet size={17} />
   {:else if label === 'Academics'}<BookOpen size={17} />
+  {:else if label === 'Timetable'}<Calendar size={17} />
   {:else if label === 'Hostel'}<BedDouble size={17} />
   {:else if label === 'Transport'}<Bus size={17} />
+  {:else if label === 'State Ops'}<FileCheck2 size={17} />
+  {:else if label === 'Principal Desk'}<Building2 size={17} />
+  {:else if label === 'AI Desk'}<Sparkles size={17} />
   {:else if label === 'Notices'}<MessageSquare size={17} />
   {:else}<BarChart3 size={17} />
   {/if}
@@ -586,7 +730,9 @@
       <nav class="mast-nav" aria-label="Home sections">
         <a href="#chapters">{tr('Features', 'ఫీచర్లు')}</a>
         <a href="#modules">{tr('Modules', 'విభాగాలు')}</a>
-        <a href="#live">{tr('Live today', 'ఈరోజు')}</a>
+        <a href="#inside">{tr('Scope', 'వివరాలు')}</a>
+        <a href="#live">{tr('Live', 'లైవ్')}</a>
+        <a href="#enquiry">{tr('Enquiry', 'విచారణ')}</a>
       </nav>
 
       <div class="mast-actions">
@@ -1071,8 +1217,8 @@
           </div>
           <p class="modules-lede">
             {tr(
-              'Eight workspaces that share one roster, one fee ledger and one login. No imports, no exports in between.',
-              'ఒకే రోస్టర్, ఒకే ఫీజు లెడ్జర్ మరియు ఒకే లాగిన్ పంచుకునే ఎనిమిది వర్క్‌స్పేస్‌లు.'
+              'Fourteen connected workspaces sharing one roster, one fee ledger and one login. No imports, no duplicate registers.',
+              'ఒకే రోస్టర్, ఒకే ఫీజు లెడ్జర్ మరియు ఒకే లాగిన్ పంచుకునే పద్నాలుగు అనుసంధాన వర్క్‌స్పేస్‌లు.'
             )}
           </p>
         </div>
@@ -1094,6 +1240,41 @@
               <span class="module-te te-label" lang="te">{mod.teLabel}</span>
               <span class="module-arrow"><ArrowUpRight size={18} /></span>
             </a>
+          {/each}
+        </div>
+      </div>
+    </section>
+
+    <!-- EVERYTHING INSIDE -->
+    <section id="inside" class="inside-band">
+      <div class="section-shell">
+        <div class="inside-head reveal" use:reveal>
+          <div>
+            <span class="section-kicker">{tr('Complete scope', 'పూర్తి వివరాలు')}</span>
+            <h2 class="section-big">
+              {tr('Everything inside', 'ప్రాజెక్ట్ లోపల')}<br />
+              <em>{tr('one platform.', 'అన్నీ ఒకే చోట.')}</em>
+            </h2>
+          </div>
+          <p class="modules-lede">
+            {tr(
+              'Built for Telangana SSC & CBSE day-scholar and residential schools — deploy on your own server or campus cloud with full ownership of every record.',
+              'తెలంగాణ SSC & CBSE డే-స్కాలర్ మరియు హాస్టల్ పాఠశాలల కోసం ప్రత్యేకంగా రూపొందించబడింది.'
+            )}
+          </p>
+        </div>
+
+        <div class="inside-grid">
+          {#each insidePillars as pillar, idx (pillar.tag)}
+            <article class="inside-card reveal" use:reveal style={`transition-delay:${idx * 50}ms`}>
+              <span class="inside-tag">{pillar.tag}</span>
+              <h3>{tr(pillar.title, pillar.teTitle)}</h3>
+              <ul class="inside-list">
+                {#each pillar.items as item}
+                  <li><Check size={14} /><span>{item}</span></li>
+                {/each}
+              </ul>
+            </article>
           {/each}
         </div>
       </div>
@@ -1143,6 +1324,118 @@
         <div class="live-foot">
           <span><Shield size={13} /> {tr('Zero-PII shield active', 'జీరో-పీఐఐ రక్షణ యాక్టివ్')}</span>
           <span class="tabular">{tenantState.value.city || 'Hanamkonda'} · UDISE {tenantState.value.udiseCode || SCHOOL_INFO.udise}</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- ENQUIRY CONTACT -->
+    <section id="enquiry" class="enquiry-band">
+      <div class="section-shell">
+        <div class="enquiry-grid reveal" use:reveal>
+          <div class="enquiry-info">
+            <span class="section-kicker">{tr('Demo & deployment enquiry', 'డెమో & విచారణ')}</span>
+            <h2 class="section-big enquiry-title">
+              {tr('Talk to us for', 'మీ పాఠశాల కోసం')}<br />
+              <em>{tr('a live walkthrough.', 'సంప్రదించండి.')}</em>
+            </h2>
+            <p class="modules-lede">
+              {tr(
+                'Schedule a guided setup for your school or group of branches — self-hosted Docker, cloud deployment, data migration, and staff onboarding included.',
+                'మీ పాఠశాల లేదా బ్రాంచ్‌ల కోసం సెల్ఫ్-హోస్టెడ్ డాకర్, క్లౌడ్ సెటప్, డేటా మైగ్రేషన్ మరియు సిబ్బంది శిక్షణ.'
+              )}
+            </p>
+
+            <div class="contact-cards">
+              <a class="contact-pill" href={`tel:${ENQUIRY_PHONE_RAW}`}>
+                <Phone size={18} />
+                <div>
+                  <small>{tr('Phone / Call', 'ఫోన్')}</small>
+                  <strong class="tabular">{ENQUIRY_PHONE_DISPLAY}</strong>
+                </div>
+              </a>
+              <a class="contact-pill wa" href={ENQUIRY_WHATSAPP_BASE} target="_blank" rel="noopener">
+                <MessageSquare size={18} />
+                <div>
+                  <small>WhatsApp</small>
+                  <strong class="tabular">{ENQUIRY_PHONE_DISPLAY}</strong>
+                </div>
+              </a>
+              <a class="contact-pill" href={`mailto:${ENQUIRY_EMAIL}`}>
+                <Mail size={18} />
+                <div>
+                  <small>{tr('Email Enquiry', 'ఈమెయిల్')}</small>
+                  <strong>{ENQUIRY_EMAIL}</strong>
+                </div>
+              </a>
+              <div class="contact-pill static">
+                <Server size={18} />
+                <div>
+                  <small>{tr('Support Hours', 'సమయాలు')}</small>
+                  <strong>Mon–Sat · 9:00 AM – 7:00 PM IST</strong>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="enquiry-card">
+            {#if enquirySent}
+              <div class="enquiry-done">
+                <span class="badge good">{tr('Received', 'అందింది')}</span>
+                <h3>{tr('Thank you — your enquiry is ready.', 'ధన్యవాదాలు — మీ విచారణ సిద్ధంగా ఉంది.')}</h3>
+                <p>
+                  {tr(
+                    `Reach us directly on ${ENQUIRY_PHONE_DISPLAY} or ${ENQUIRY_EMAIL}, or send this summary on WhatsApp for the fastest reply.`,
+                    `${ENQUIRY_PHONE_DISPLAY} లేదా ${ENQUIRY_EMAIL} లో నేరుగా సంప్రదించండి లేదా వాట్సాప్‌లో పంపండి.`
+                  )}
+                </p>
+                <div class="chip-row">
+                  <a class="btn btn-primary" href={enquiryWhatsappHref} target="_blank" rel="noopener">
+                    {tr('Send on WhatsApp', 'వాట్సాప్‌లో పంపండి')}
+                    <ArrowRight size={15} />
+                  </a>
+                  <button
+                    type="button"
+                    class="btn btn-soft"
+                    onclick={() => {
+                      enquirySent = false;
+                      enquiryForm = { name: '', phone: '', school: '', message: '' };
+                    }}
+                  >
+                    {tr('New enquiry', 'కొత్త విచారణ')}
+                  </button>
+                </div>
+              </div>
+            {:else}
+              <form class="enquiry-form" onsubmit={submitEnquiry}>
+                <h3>{tr('Request a callback or demo', 'కాల్‌బ్యాక్ లేదా డెమో కోరండి')}</h3>
+                <label class="field">
+                  <span>{tr('Your Name', 'మీ పేరు')}</span>
+                  <input required bind:value={enquiryForm.name} placeholder="Sri / Smt. Name" />
+                </label>
+                <label class="field">
+                  <span>{tr('Phone / WhatsApp Number', 'ఫోన్ / వాట్సాప్ నంబర్')}</span>
+                  <input required type="tel" bind:value={enquiryForm.phone} placeholder="+91 98XXX XXXXX" />
+                </label>
+                <label class="field">
+                  <span>{tr('School Name & City', 'పాఠశాల పేరు & నగరం')}</span>
+                  <input bind:value={enquiryForm.school} placeholder="e.g. Vidya Bharathi High School, Warangal" />
+                </label>
+                <label class="field">
+                  <span>{tr('What would you like to see?', 'మీకు ఏమి కావాలి?')}</span>
+                  <textarea rows={3} bind:value={enquiryForm.message} placeholder="Day-scholar / Hostel, student strength, branches, custom branding…"></textarea>
+                </label>
+                <div class="enquiry-actions">
+                  <button type="submit" class="btn btn-primary" disabled={enquiryBusy}>
+                    {enquiryBusy ? tr('Sending…', 'పంపుతోంది…') : tr('Submit Enquiry', 'విచారణ పంపండి')}
+                    <ArrowRight size={15} />
+                  </button>
+                  <a class="btn btn-soft" href={enquiryWhatsappHref} target="_blank" rel="noopener">
+                    WhatsApp
+                  </a>
+                </div>
+              </form>
+            {/if}
+          </div>
         </div>
       </div>
     </section>
@@ -1199,10 +1492,10 @@
               <a href={appHref('/telangana')}>{tr('Telangana Ops', 'తెలంగాణ సేవలు')}</a>
             </div>
             <div class="footer-col">
-              <span class="footer-title">{tr('Campus', 'పాఠశాల')}</span>
-              <span class="footer-text"><Phone size={11} /> {tenantState.value.phone || SCHOOL_INFO.phone}</span>
-              <span class="footer-text">{SCHOOL_INFO.email}</span>
-              <span class="footer-text tabular">UDISE {tenantState.value.udiseCode || SCHOOL_INFO.udise}</span>
+              <span class="footer-title">{tr('Enquiry & Contact', 'విచారణ & సంప్రదింపు')}</span>
+              <a class="footer-text" href={`tel:${ENQUIRY_PHONE_RAW}`}><Phone size={11} /> {ENQUIRY_PHONE_DISPLAY}</a>
+              <a class="footer-text" href={ENQUIRY_WHATSAPP_BASE} target="_blank" rel="noopener"><MessageSquare size={11} /> WhatsApp</a>
+              <a class="footer-text" href={`mailto:${ENQUIRY_EMAIL}`}><Mail size={11} /> {ENQUIRY_EMAIL}</a>
             </div>
           </div>
         </div>
@@ -3739,5 +4032,209 @@
     .try-roles { gap: 0.32rem; }
     .try-role { height: 1.9rem; padding: 0 0.65rem; font-size: 0.72rem; }
     .try-panel { padding: 0.9rem; }
+  }
+
+  /* Everything Inside + Enquiry Split Section */
+  .inside-band,
+  .enquiry-band {
+    padding: clamp(3.5rem, 6vw, 5.25rem) 0;
+    border-top: 1px solid var(--border-subtle);
+  }
+
+  .inside-head {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 1.5rem;
+    margin-bottom: 2rem;
+  }
+
+  .inside-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1.125rem;
+  }
+
+  .inside-card {
+    background-color: var(--bg-surface);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-panel);
+    box-shadow: var(--shadow-card);
+    padding: 1.5rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.875rem;
+  }
+
+  .inside-tag {
+    font-family: var(--font-mono);
+    font-size: 0.62rem;
+    font-weight: 600;
+    letter-spacing: 0.14em;
+    color: var(--accent-signal);
+  }
+
+  .inside-card h3 {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: 1.2rem;
+    font-weight: 600;
+    color: var(--ink-primary);
+  }
+
+  .inside-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.625rem;
+  }
+
+  .inside-list li {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.5625rem;
+    font-size: 0.86rem;
+    line-height: 1.45;
+    color: var(--ink-secondary);
+  }
+
+  .inside-list li :global(svg) {
+    color: var(--status-success);
+    flex-shrink: 0;
+    margin-top: 0.2rem;
+  }
+
+  .enquiry-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+    gap: clamp(1.5rem, 3.5vw, 3rem);
+    align-items: start;
+  }
+
+  .enquiry-title {
+    margin-bottom: 0.875rem;
+  }
+
+  .contact-cards {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.75rem;
+    margin-top: 1.5rem;
+  }
+
+  .contact-pill {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.875rem 1rem;
+    border-radius: var(--radius-panel);
+    background-color: var(--bg-surface);
+    border: 1px solid var(--border-subtle);
+    box-shadow: var(--shadow-raised-sm);
+    text-decoration: none;
+    color: var(--ink-primary);
+    min-width: 0;
+    transition: box-shadow var(--dur-ui) var(--ease-os), border-color var(--dur-ui) var(--ease-os);
+  }
+
+  .contact-pill:not(.static):hover {
+    border-color: var(--accent-signal);
+    box-shadow: var(--shadow-raised);
+  }
+
+  .contact-pill :global(svg) {
+    flex-shrink: 0;
+    color: var(--accent-signal);
+  }
+
+  .contact-pill.wa :global(svg) {
+    color: var(--status-success);
+  }
+
+  .contact-pill > div {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.125rem;
+  }
+
+  .contact-pill small {
+    font-family: var(--font-mono);
+    font-size: 0.58rem;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: var(--ink-muted);
+  }
+
+  .contact-pill strong {
+    font-size: 0.84rem;
+    font-weight: 600;
+    color: var(--ink-primary);
+    overflow-wrap: anywhere;
+  }
+
+  .enquiry-card {
+    background-color: var(--bg-surface);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-panel);
+    box-shadow: var(--shadow-card);
+    padding: 1.5rem;
+  }
+
+  .enquiry-form {
+    display: flex;
+    flex-direction: column;
+    gap: 0.875rem;
+  }
+
+  .enquiry-form h3,
+  .enquiry-done h3 {
+    margin: 0 0 0.125rem;
+    font-family: var(--font-display);
+    font-size: 1.18rem;
+    font-weight: 600;
+    color: var(--ink-primary);
+  }
+
+  .enquiry-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.625rem;
+    margin-top: 0.25rem;
+  }
+
+  .enquiry-actions .btn-primary {
+    flex: 1 1 10rem;
+    justify-content: center;
+  }
+
+  .enquiry-done {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.75rem;
+  }
+
+  .enquiry-done p {
+    margin: 0;
+    font-size: 0.88rem;
+    line-height: 1.55;
+    color: var(--ink-secondary);
+  }
+
+  @media (max-width: 980px) {
+    .inside-grid,
+    .enquiry-grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
+  @media (max-width: 680px) {
+    .contact-cards {
+      grid-template-columns: minmax(0, 1fr);
+    }
   }
 </style>

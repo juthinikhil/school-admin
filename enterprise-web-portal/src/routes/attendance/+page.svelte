@@ -1,5 +1,6 @@
 <script lang="ts">
   import { page } from '$app/state';
+  import { readTabParam, selectTab } from '#lib/tabs.svelte';
   import SchoolShell from '#lib/components/SchoolShell.svelte';
   import Drawer from '#lib/components/Drawer.svelte';
   import EmptyState from '#lib/components/EmptyState.svelte';
@@ -11,8 +12,8 @@
   let tab = $state<'bulk' | 'roll' | 'leaves'>('roll');
 
   $effect(() => {
-    const t = page.url.searchParams.get('tab');
-    if (t === 'bulk' || t === 'roll' || t === 'leaves') tab = t;
+    const t = readTabParam(['bulk', 'roll', 'leaves']);
+    if (t) tab = t;
   });
   let loading = $state(true);
   let loadError = $state('');
@@ -163,10 +164,10 @@
 
       <div class="tabs">
         {#if canWrite}
-          <button type="button" class={`tab-btn ${tab === 'bulk' ? 'active' : ''}`} onclick={() => (tab = 'bulk')}>1-Click Class Roll-Call</button>
+          <button type="button" class={`tab-btn ${tab === 'bulk' ? 'active' : ''}`} onclick={() => selectTab('bulk', 'roll')}>1-Click Class Roll-Call</button>
         {/if}
-        <button type="button" class={`tab-btn ${tab === 'roll' ? 'active' : ''}`} onclick={() => (tab = 'roll')}>Attendance Register</button>
-        <button type="button" class={`tab-btn ${tab === 'leaves' ? 'active' : ''}`} onclick={() => (tab = 'leaves')}>Leave Requests</button>
+        <button type="button" class={`tab-btn ${tab === 'roll' ? 'active' : ''}`} onclick={() => selectTab('roll', 'roll')}>Attendance Register</button>
+        <button type="button" class={`tab-btn ${tab === 'leaves' ? 'active' : ''}`} onclick={() => selectTab('leaves', 'roll')}>Leave Requests</button>
       </div>
 
       {#key tab}

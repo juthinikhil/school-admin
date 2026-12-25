@@ -1,11 +1,18 @@
 <script lang="ts">
   import SchoolShell from '#lib/components/SchoolShell.svelte';
   import Drawer from '#lib/components/Drawer.svelte';
+  import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
   import EmptyState from '#lib/components/EmptyState.svelte';
   import ErrorState from '#lib/components/ErrorState.svelte';
   import { apiFetch, canAccess, inr, showToast, type UserProfile } from '#lib/school.svelte';
+  import { readTabParam, selectTab } from '#lib/tabs.svelte';
 
   let tab = $state<'slips' | 'expenses' | 'structures' | 'audit'>('slips');
+
+  $effect(() => {
+    const t = readTabParam(['slips', 'expenses', 'structures', 'audit'] as const);
+    if (t) tab = t;
+  });
   let loading = $state(true);
   let loadError = $state('');
   let slips = $state<any[]>([]);
@@ -20,6 +27,32 @@
 
   let expOpen = $state(false);
   let expForm = $state({ category: 'Science Lab', title: '', vendor: '', amount: 4500, expenseDate: new Date().toISOString().split('T')[0] });
+
+  let bandOpen = $state(false);
+  let bandEditing = $state(false);
+  let bandBusy = $state(false);
+  let bandForm = $state({ role: 'Teacher', baseSalary: 42000, hra: 8400, da: 4200, pfDeduction: 2400 });
+  let deleteBandTarget = $state<any | null>(null);
+  let deleteBandBusy = $state(false);
+
+  let disburseTarget = $state<any | null>(null);
+  let disburseBusy = $state(false);
+  let disburseForm = $state({ paymentMode: 'NEFT', paymentRef: '' });
+  let deleteSlipTarget = $state<any | null>(null);
+  let deleteSlipBusy = $state(false);
+
+  let deleteExpenseTarget = $state<any | null>(null);
+  let deleteExpenseBusy = $state(false);
+
+  function openBand(st?: any) {
+    bandEditing = Boolean(st);
+    bandForm = st
+      ? { role: st.role, baseSalary: Number(st.baseSalary || 0), hra: Number(st.hra || 0), da: Number(st.da || 0), pfDeduction: Number(st.pfDeduction || 0) }
+      : { role: 'Teacher', baseSalary: 42000, hra: 8400, da: 4200, pfDeduction: 2400 };
+    bandOpen = true;
+  }
+
+  const bandNet = $derived(Math.max(0, Number(bandForm.baseSalary || 0) + Number(bandForm.hra || 0) + Number(bandForm.da || 0) - Number(bandForm.pfDeduction || 0)));
 
   async function loadAll(u?: UserProfile) {
     const isFinance = u ? canAccess(u, 'Principal', 'Accountant') : false;
@@ -89,20 +122,23 @@
 
     <section class="card">
       <div class="card-header">
-        <div class="tabs" style="margin-bottom: 0; border-bottom: none; width: auto;">
-          <button type="button" class={`tab-btn ${tab === 'slips' ? 'active' : ''}`} onclick={() => (tab = 'slips')}>Monthly Payslips ({slips.length})</button>
+        <div class="tabs">
+          <button type="button" class={`tab-btn ${tab === 'slips' ? 'active' : ''}`} onclick={() => selectTab('slips', 'slips')}>Monthly Payslips ({slips.length})</button>
           {#if canExpenses}
-            <button type="button" class={`tab-btn ${tab === 'expenses' ? 'active' : ''}`} onclick={() => (tab = 'expenses')}>School Expenses ({expenses.length})</button>
+            <button type="button" class={`tab-btn ${tab === 'expenses' ? 'active' : ''}`} onclick={() => selectTab('expenses', 'slips')}>School Expenses ({expenses.length})</button>
           {/if}
           {#if isFinance}
-            <button type="button" class={`tab-btn ${tab === 'structures' ? 'active' : ''}`} onclick={() => (tab = 'structures')}>Pay Bands</button>
-            <button type="button" class={`tab-btn ${tab === 'audit' ? 'active' : ''}`} onclick={() => (tab = 'audit')}>Activity Log ({hrAudit.length})</button>
+            <button type="button" class={`tab-btn ${tab === 'structures' ? 'active' : ''}`} onclick={() => selectTab('structures', 'slips')}>Pay Bands</button>
+            <button type="button" class={`tab-btn ${tab === 'audit' ? 'active' : ''}`} onclick={() => selectTab('audit', 'slips')}>Activity Log ({hrAudit.length})</button>
           {/if}
         </div>
         <div class="chip-row no-print">
           <button class="btn btn-sm" type="button" onclick={() => window.print()}>Print Statement</button>
           {#if canExpenses}
             <button class="btn btn-soft btn-sm" type="button" onclick={() => (expOpen = true)}>+ Log Expense</button>
+          {/if}
+          {#if tab === 'structures' && isFinance}
+            <button class="btn btn-soft btn-sm" type="button" onclick={() => openBand()}>+ Add Pay Band</button>
           {/if}
           {#if isFinance}
             <button class="btn btn-primary btn-sm" type="button" onclick={() => (runOpen = true)}>+ Run Monthly Payroll</button>
@@ -130,11 +166,14 @@
                     {#if s.paymentRef}<br /><small style="color: var(--primary);">{s.paymentMode} · {s.paymentRef}</small>{/if}
                   </td>
                   {#if isFinance}
-                    <td>
+                    <td class="chip-row">
                       {#if s.status !== 'Paid'}
-                        <button class="btn btn-primary btn-sm" type="button" onclick={async () => { await apiFetch(`/api/hr/payroll/${encodeURIComponent(s.id)}`, { method: 'PATCH', body: JSON.stringify({ status: 'Paid', paymentMode: 'NEFT' }) }); showToast(`Disbursed ${s.staffName}`); loadAll(user); }}>
-                          Disburse NEFT
+                        <button class="btn btn-primary btn-sm" type="button" onclick={() => { disburseTarget = s; disburseForm = { paymentMode: 'NEFT', paymentRef: '' }; }}>
+                          Disburse Salary
                         </button>
+                        {#if canAccess(user, 'Principal')}
+                          <button class="btn btn-danger btn-sm" type="button" onclick={() => (deleteSlipTarget = s)}>Delete</button>
+                        {/if}
                       {:else}
                         <small style="color: var(--muted);">Settled</small>
                       {/if}
@@ -164,10 +203,38 @@
                   {#if isFinance}
                     <td class="chip-row">
                       {#if x.status === 'Pending'}
-                        <button class="btn btn-soft btn-sm" type="button" onclick={async () => { await apiFetch(`/api/hr/expenses/${x.id}`, { method: 'PATCH', body: JSON.stringify({ status: 'Approved' }) }); showToast('Approved'); loadAll(user); }}>Approve</button>
+                        <button class="btn btn-soft btn-sm" type="button" onclick={async () => {
+                          try {
+                            await apiFetch(`/api/hr/expenses/${x.id}`, { method: 'PATCH', body: JSON.stringify({ status: 'Approved' }) });
+                            showToast('Approved');
+                            loadAll(user);
+                          } catch (err: any) {
+                            showToast(err.message, true);
+                          }
+                        }}>Approve</button>
+                        <button class="btn btn-danger btn-sm" type="button" onclick={async () => {
+                          try {
+                            await apiFetch(`/api/hr/expenses/${x.id}`, { method: 'PATCH', body: JSON.stringify({ status: 'Rejected' }) });
+                            showToast('Rejected');
+                            loadAll(user);
+                          } catch (err: any) {
+                            showToast(err.message, true);
+                          }
+                        }}>Reject</button>
                       {/if}
                       {#if x.status !== 'Paid' && x.status !== 'Rejected'}
-                        <button class="btn btn-primary btn-sm" type="button" onclick={async () => { await apiFetch(`/api/hr/expenses/${x.id}`, { method: 'PATCH', body: JSON.stringify({ status: 'Paid' }) }); showToast('Marked Paid'); loadAll(user); }}>Mark Paid</button>
+                        <button class="btn btn-primary btn-sm" type="button" onclick={async () => {
+                          try {
+                            await apiFetch(`/api/hr/expenses/${x.id}`, { method: 'PATCH', body: JSON.stringify({ status: 'Paid' }) });
+                            showToast('Marked Paid');
+                            loadAll(user);
+                          } catch (err: any) {
+                            showToast(err.message, true);
+                          }
+                        }}>Mark Paid</button>
+                      {/if}
+                      {#if canAccess(user, 'Principal')}
+                        <button class="btn btn-danger btn-sm" type="button" onclick={() => (deleteExpenseTarget = x)}>Delete</button>
                       {/if}
                     </td>
                   {/if}
@@ -183,7 +250,7 @@
         {#if structures.length}
         <div class="table-wrap">
           <table>
-            <thead><tr><th>Role Band</th><th>Basic Pay (₹)</th><th>HRA (₹)</th><th>DA (₹)</th><th>PF Deduction (₹)</th><th>Net Monthly (₹)</th></tr></thead>
+            <thead><tr><th>Role Band</th><th>Basic Pay (₹)</th><th>HRA (₹)</th><th>DA (₹)</th><th>PF Deduction (₹)</th><th>Net Monthly (₹)</th>{#if isFinance}<th>Action</th>{/if}</tr></thead>
             <tbody>
               {#each structures as st}
                 <tr>
@@ -193,6 +260,12 @@
                   <td>{inr(st.da)}</td>
                   <td>{inr(st.pfDeduction)}</td>
                   <td><strong>{inr(st.netSalary)}</strong></td>
+                  {#if isFinance}
+                    <td class="chip-row">
+                      <button class="btn btn-sm" type="button" onclick={() => openBand(st)}>Edit</button>
+                      <button class="btn btn-danger btn-sm" type="button" onclick={() => (deleteBandTarget = st)}>Delete</button>
+                    </td>
+                  {/if}
                 </tr>
               {/each}
             </tbody>
@@ -254,5 +327,166 @@
         <button class="btn btn-primary" type="submit">Submit Expense</button>
       </form>
     </Drawer>
+
+    <Drawer open={bandOpen} title={bandEditing ? `Edit Pay Band · ${bandForm.role}` : 'Add / Update Pay Band'} onClose={() => (bandOpen = false)}>
+      <form
+        class="list"
+        onsubmit={async (e) => {
+          e.preventDefault();
+          bandBusy = true;
+          try {
+            await apiFetch('/api/hr/salary-structures', {
+              method: 'POST',
+              body: JSON.stringify({
+                role: bandForm.role.trim(),
+                baseSalary: Number(bandForm.baseSalary),
+                hra: Number(bandForm.hra),
+                da: Number(bandForm.da),
+                pfDeduction: Number(bandForm.pfDeduction)
+              })
+            });
+            bandOpen = false;
+            showToast(`Saved pay band for ${bandForm.role}`);
+            loadAll(user);
+          } catch (err: any) {
+            showToast(err?.message || 'Could not save pay band', true);
+          } finally {
+            bandBusy = false;
+          }
+        }}
+      >
+        <label class="field">Role Name<input required bind:value={bandForm.role} readonly={bandEditing} placeholder="e.g. Teacher, Lab Assistant, Warden" /></label>
+        <div class="form-row">
+          <label class="field">Basic Pay (₹)<input type="number" min={0} required bind:value={bandForm.baseSalary} /></label>
+          <label class="field">HRA (₹)<input type="number" min={0} required bind:value={bandForm.hra} /></label>
+        </div>
+        <div class="form-row">
+          <label class="field">DA (₹)<input type="number" min={0} required bind:value={bandForm.da} /></label>
+          <label class="field">PF Deduction (₹)<input type="number" min={0} required bind:value={bandForm.pfDeduction} /></label>
+        </div>
+        <div class="soft-panel">
+          <small>Estimated Net Monthly</small>
+          <strong>{inr(bandNet)}</strong>
+        </div>
+        <button class="btn btn-primary" type="submit" disabled={bandBusy}>{bandBusy ? 'Saving…' : 'Save Pay Band'}</button>
+      </form>
+    </Drawer>
+
+    <Drawer open={disburseTarget !== null} title={disburseTarget ? `Disburse Salary · ${disburseTarget.staffName}` : 'Disburse Salary'} onClose={() => (disburseTarget = null)}>
+      {#if disburseTarget}
+        <form
+          class="list"
+          onsubmit={async (e) => {
+            e.preventDefault();
+            disburseBusy = true;
+            try {
+              await apiFetch(`/api/hr/payroll/${encodeURIComponent(disburseTarget.id)}`, {
+                method: 'PATCH',
+                body: JSON.stringify({
+                  status: 'Paid',
+                  paymentMode: disburseForm.paymentMode,
+                  paymentRef: disburseForm.paymentRef.trim() || undefined
+                })
+              });
+              showToast(`Disbursed ${inr(disburseTarget.netPay)} to ${disburseTarget.staffName}`);
+              disburseTarget = null;
+              loadAll(user);
+            } catch (err: any) {
+              showToast(err?.message || 'Disbursement failed', true);
+            } finally {
+              disburseBusy = false;
+            }
+          }}
+        >
+          <div class="soft-panel">
+            <small>{disburseTarget.monthLabel} · {disburseTarget.staffRole}</small>
+            <strong>Net Pay: {inr(disburseTarget.netPay)}</strong>
+          </div>
+          <label class="field">
+            Payment Mode
+            <select bind:value={disburseForm.paymentMode}>
+              <option value="NEFT">NEFT</option>
+              <option value="UPI">UPI</option>
+              <option value="Bank Transfer">Bank Transfer</option>
+              <option value="Cheque">Cheque</option>
+            </select>
+          </label>
+          <label class="field">UTR / Reference No (optional)<input bind:value={disburseForm.paymentRef} placeholder="e.g. UTR-20261225-001" /></label>
+          <button class="btn btn-primary" type="submit" disabled={disburseBusy}>{disburseBusy ? 'Processing…' : 'Confirm Disbursement'}</button>
+        </form>
+      {/if}
+    </Drawer>
+
+    <ConfirmDialog
+      open={deleteBandTarget !== null}
+      title={deleteBandTarget ? `Delete pay band "${deleteBandTarget.role}"?` : 'Delete Pay Band'}
+      message="Existing generated payslips are kept, but future payroll runs will no longer use this band."
+      confirmLabel={deleteBandBusy ? 'Deleting…' : 'Delete Band'}
+      danger
+      busy={deleteBandBusy}
+      onCancel={() => (deleteBandTarget = null)}
+      onConfirm={async () => {
+        if (!deleteBandTarget) return;
+        deleteBandBusy = true;
+        try {
+          await apiFetch(`/api/hr/salary-structures/${deleteBandTarget.id}`, { method: 'DELETE' });
+          showToast(`Deleted pay band ${deleteBandTarget.role}`);
+          deleteBandTarget = null;
+          loadAll(user);
+        } catch (err: any) {
+          showToast(err?.message || 'Delete failed', true);
+        } finally {
+          deleteBandBusy = false;
+        }
+      }}
+    />
+
+    <ConfirmDialog
+      open={deleteSlipTarget !== null}
+      title={deleteSlipTarget ? `Delete payslip ${deleteSlipTarget.id}?` : 'Delete Payslip'}
+      message={deleteSlipTarget ? `Removes pending payslip for ${deleteSlipTarget.staffName} (${deleteSlipTarget.monthLabel}). Settled slips cannot be deleted.` : ''}
+      confirmLabel={deleteSlipBusy ? 'Deleting…' : 'Delete Slip'}
+      danger
+      busy={deleteSlipBusy}
+      onCancel={() => (deleteSlipTarget = null)}
+      onConfirm={async () => {
+        if (!deleteSlipTarget) return;
+        deleteSlipBusy = true;
+        try {
+          await apiFetch(`/api/hr/payroll/${encodeURIComponent(deleteSlipTarget.id)}`, { method: 'DELETE' });
+          showToast(`Deleted payslip ${deleteSlipTarget.id}`);
+          deleteSlipTarget = null;
+          loadAll(user);
+        } catch (err: any) {
+          showToast(err?.message || 'Delete failed', true);
+        } finally {
+          deleteSlipBusy = false;
+        }
+      }}
+    />
+
+    <ConfirmDialog
+      open={deleteExpenseTarget !== null}
+      title={deleteExpenseTarget ? `Delete expense "${deleteExpenseTarget.title}"?` : 'Delete Expense'}
+      message="Removes this expense record permanently from the payroll register."
+      confirmLabel={deleteExpenseBusy ? 'Deleting…' : 'Delete Expense'}
+      danger
+      busy={deleteExpenseBusy}
+      onCancel={() => (deleteExpenseTarget = null)}
+      onConfirm={async () => {
+        if (!deleteExpenseTarget) return;
+        deleteExpenseBusy = true;
+        try {
+          await apiFetch(`/api/hr/expenses/${deleteExpenseTarget.id}`, { method: 'DELETE' });
+          showToast(`Deleted expense "${deleteExpenseTarget.title}"`);
+          deleteExpenseTarget = null;
+          loadAll(user);
+        } catch (err: any) {
+          showToast(err?.message || 'Delete failed', true);
+        } finally {
+          deleteExpenseBusy = false;
+        }
+      }}
+    />
   {/snippet}
 </SchoolShell>

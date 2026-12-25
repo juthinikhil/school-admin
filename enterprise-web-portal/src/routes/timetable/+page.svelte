@@ -4,11 +4,19 @@
   import EmptyState from '#lib/components/EmptyState.svelte';
   import ErrorState from '#lib/components/ErrorState.svelte';
   import { apiFetch, appHref, canAccess, showToast } from '#lib/school.svelte';
+  import { readTabParam, selectTab } from '#lib/tabs.svelte';
+
+  const TT_TABS = ['week', 'exams'] as const;
 
   const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'];
 
   let loadError = $state('');
   let tab = $state<'week' | 'exams'>('week');
+
+  $effect(() => {
+    const t = readTabParam(TT_TABS);
+    if (t) tab = t;
+  });
   let dayFilter = $state('');
   let slots = $state<any[]>([]);
   let exams = $state<any[]>([]);
@@ -82,8 +90,8 @@
       </div>
 
       <div class="tabs">
-        <button type="button" class={`tab-btn ${tab === 'week' ? 'active' : ''}`} onclick={() => (tab = 'week')}>Weekly Timetable</button>
-        <button type="button" class={`tab-btn ${tab === 'exams' ? 'active' : ''}`} onclick={() => (tab = 'exams')}>Upcoming Exams</button>
+        <button type="button" class={`tab-btn ${tab === 'week' ? 'active' : ''}`} onclick={() => selectTab('week', 'week')}>Weekly Timetable</button>
+        <button type="button" class={`tab-btn ${tab === 'exams' ? 'active' : ''}`} onclick={() => selectTab('exams', 'week')}>Upcoming Exams</button>
       </div>
 
       {#if tab === 'week'}

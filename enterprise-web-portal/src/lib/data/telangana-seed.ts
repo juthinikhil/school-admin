@@ -114,8 +114,8 @@ export const SCHOOL_INFO = {
   campus: 'Hanamkonda · Warangal, Telangana',
   udise: '36090100101',
   board: 'TG SSC & CBSE',
-  phone: '+91 870 245 0100',
-  email: 'office@tsmodelhmk.edu.in',
+  phone: '+91 70368 88559',
+  email: 'juthi.rao.97@gmail.com',
   upi: 'jananvarta.fees@sbi',
   academicYear: '2026–27'
 };

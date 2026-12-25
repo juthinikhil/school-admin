@@ -375,7 +375,9 @@ export async function apiFetch<T = any>(path: string, options: RequestInit = {})
     ...((options.headers as Record<string, string>) || {})
   };
   const hasContentType = Object.keys(headers).some((k) => k.toLowerCase() === 'content-type');
-  if (options.body && !isFormData && !hasContentType) headers['Content-Type'] = 'application/json';
+  if ((options.body || method === 'DELETE') && !isFormData && !hasContentType) {
+    headers['Content-Type'] = 'application/json';
+  }
   if (token) headers['Authorization'] = `Bearer ${token}`;
 
   const res = await fetch(appHref(path), { ...options, headers });

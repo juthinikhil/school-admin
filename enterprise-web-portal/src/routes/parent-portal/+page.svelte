@@ -4,10 +4,18 @@
   import EmptyState from '#lib/components/EmptyState.svelte';
   import ErrorState from '#lib/components/ErrorState.svelte';
   import { apiFetch, appHref, canAccess, getChildIds, inr, showToast, tr, type UserProfile } from '#lib/school.svelte';
+  import { readTabParam, selectTab } from '#lib/tabs.svelte';
+
+  const PP_TABS = ['recaps', 'ptm', 'teachers', 'bus', 'esc'] as const;
 
   let students = $state<UserProfile[]>([]);
   let sid = $state('');
   let tab = $state<'recaps' | 'ptm' | 'teachers' | 'bus' | 'esc'>('recaps');
+
+  $effect(() => {
+    const t = readTabParam(PP_TABS);
+    if (t) tab = t;
+  });
   let loading = $state(true);
   let loadError = $state('');
   let activeUser = $state<UserProfile | null>(null);
@@ -158,11 +166,11 @@
       </div>
 
       <div class="tabs">
-        <button type="button" class={`tab-btn ${tab === 'recaps' ? 'active' : ''}`} onclick={() => (tab = 'recaps')}>What Happened Today</button>
-        <button type="button" class={`tab-btn ${tab === 'ptm' ? 'active' : ''}`} onclick={() => (tab = 'ptm')}>Book PTM Slot</button>
-        <button type="button" class={`tab-btn ${tab === 'teachers' ? 'active' : ''}`} onclick={() => (tab = 'teachers')}>Subject Teachers</button>
-        <button type="button" class={`tab-btn ${tab === 'bus' ? 'active' : ''}`} onclick={() => (tab = 'bus')}>Bus &amp; Holidays</button>
-        <button type="button" class={`tab-btn ${tab === 'esc' ? 'active' : ''}`} onclick={() => (tab = 'esc')}>Principal Escalations</button>
+        <button type="button" class={`tab-btn ${tab === 'recaps' ? 'active' : ''}`} onclick={() => selectTab('recaps', 'recaps')}>What Happened Today</button>
+        <button type="button" class={`tab-btn ${tab === 'ptm' ? 'active' : ''}`} onclick={() => selectTab('ptm', 'recaps')}>Book PTM Slot</button>
+        <button type="button" class={`tab-btn ${tab === 'teachers' ? 'active' : ''}`} onclick={() => selectTab('teachers', 'recaps')}>Subject Teachers</button>
+        <button type="button" class={`tab-btn ${tab === 'bus' ? 'active' : ''}`} onclick={() => selectTab('bus', 'recaps')}>Bus &amp; Holidays</button>
+        <button type="button" class={`tab-btn ${tab === 'esc' ? 'active' : ''}`} onclick={() => selectTab('esc', 'recaps')}>Principal Escalations</button>
       </div>
 
       {#key tab}

@@ -5,8 +5,16 @@
   import EmptyState from '#lib/components/EmptyState.svelte';
   import ErrorState from '#lib/components/ErrorState.svelte';
   import { apiFetch, showToast } from '#lib/school.svelte';
+  import { readTabParam, selectTab } from '#lib/tabs.svelte';
+
+  const PO_TABS = ['reg', 'abs', 'hw', 'subs', 'tl', 'esc', 'audit'] as const;
 
   let tab = $state<'reg' | 'abs' | 'hw' | 'subs' | 'tl' | 'esc' | 'audit'>('reg');
+
+  $effect(() => {
+    const t = readTabParam(PO_TABS);
+    if (t) tab = t;
+  });
   let loading = $state(true);
   let loadError = $state('');
   let reg = $state<{ date: string; compliance: any[] }>({ date: '', compliance: [] });
@@ -167,13 +175,13 @@
     <section class="card">
       <div class="card-header">
         <div class="tabs" style="margin-bottom: 0; border-bottom: none; width: auto;">
-          <button type="button" class={`tab-btn ${tab === 'reg' ? 'active' : ''}`} onclick={() => (tab = 'reg')}>Class Attendance</button>
-          <button type="button" class={`tab-btn ${tab === 'abs' ? 'active' : ''}`} onclick={() => (tab = 'abs')}>Uninformed Absences</button>
-          <button type="button" class={`tab-btn ${tab === 'hw' ? 'active' : ''}`} onclick={() => (tab = 'hw')}>Pending Homework</button>
-          <button type="button" class={`tab-btn ${tab === 'subs' ? 'active' : ''}`} onclick={() => (tab = 'subs')}>Substitutes</button>
-          <button type="button" class={`tab-btn ${tab === 'tl' ? 'active' : ''}`} onclick={() => (tab = 'tl')}>Teacher Leaves</button>
-          <button type="button" class={`tab-btn ${tab === 'esc' ? 'active' : ''}`} onclick={() => (tab = 'esc')}>Parent Requests</button>
-          <button type="button" class={`tab-btn ${tab === 'audit' ? 'active' : ''}`} onclick={() => (tab = 'audit')}>Activity Log</button>
+          <button type="button" class={`tab-btn ${tab === 'reg' ? 'active' : ''}`} onclick={() => selectTab('reg', 'reg')}>Class Attendance</button>
+          <button type="button" class={`tab-btn ${tab === 'abs' ? 'active' : ''}`} onclick={() => selectTab('abs', 'reg')}>Uninformed Absences</button>
+          <button type="button" class={`tab-btn ${tab === 'hw' ? 'active' : ''}`} onclick={() => selectTab('hw', 'reg')}>Pending Homework</button>
+          <button type="button" class={`tab-btn ${tab === 'subs' ? 'active' : ''}`} onclick={() => selectTab('subs', 'reg')}>Substitutes</button>
+          <button type="button" class={`tab-btn ${tab === 'tl' ? 'active' : ''}`} onclick={() => selectTab('tl', 'reg')}>Teacher Leaves</button>
+          <button type="button" class={`tab-btn ${tab === 'esc' ? 'active' : ''}`} onclick={() => selectTab('esc', 'reg')}>Parent Requests</button>
+          <button type="button" class={`tab-btn ${tab === 'audit' ? 'active' : ''}`} onclick={() => selectTab('audit', 'reg')}>Activity Log</button>
         </div>
         <div class="chip-row">
           <button class="btn btn-soft btn-sm" type="button" onclick={() => (confirmApprove = true)}>✔ Approve Report Cards</button>

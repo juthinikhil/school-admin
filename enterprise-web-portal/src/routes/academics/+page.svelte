@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { page } from '$app/state';
+  import { readTabParam, selectTab } from '#lib/tabs.svelte';
   import SchoolShell from '#lib/components/SchoolShell.svelte';
   import Drawer from '#lib/components/Drawer.svelte';
   import EmptyState from '#lib/components/EmptyState.svelte';
@@ -9,10 +9,8 @@
   let tab = $state<'courses' | 'asgn' | 'recaps' | 'subs' | 'grades' | 'quizzes' | 'syl' | 'cosch'>('courses');
 
   $effect(() => {
-    const t = page.url.searchParams.get('tab');
-    if (t && ['courses', 'asgn', 'recaps', 'subs', 'grades', 'quizzes', 'syl', 'cosch'].includes(t)) {
-      tab = t as any;
-    }
+    const t = readTabParam(['courses', 'asgn', 'recaps', 'subs', 'grades', 'quizzes', 'syl', 'cosch']);
+    if (t) tab = t;
   });
   let loading = $state(true);
   let loadError = $state('');
@@ -92,14 +90,14 @@
     <section class="card">
       <div class="card-header">
         <div class="tabs" style="margin-bottom: 0; border-bottom: none; width: auto;">
-          <button type="button" class={`tab-btn ${tab === 'courses' ? 'active' : ''}`} onclick={() => (tab = 'courses')}>Subjects</button>
-          <button type="button" class={`tab-btn ${tab === 'asgn' ? 'active' : ''}`} onclick={() => (tab = 'asgn')}>Homework</button>
-          <button type="button" class={`tab-btn ${tab === 'recaps' ? 'active' : ''}`} onclick={() => (tab = 'recaps')}>Daily Recaps</button>
-          <button type="button" class={`tab-btn ${tab === 'subs' ? 'active' : ''}`} onclick={() => (tab = 'subs')}>Submissions</button>
-          <button type="button" class={`tab-btn ${tab === 'grades' ? 'active' : ''}`} onclick={() => (tab = 'grades')}>Marks ({grades.length})</button>
-          <button type="button" class={`tab-btn ${tab === 'quizzes' ? 'active' : ''}`} onclick={() => (tab = 'quizzes')}>Quizzes ({quizzes.length})</button>
-          <button type="button" class={`tab-btn ${tab === 'syl' ? 'active' : ''}`} onclick={() => (tab = 'syl')}>Syllabus Tracker</button>
-          <button type="button" class={`tab-btn ${tab === 'cosch' ? 'active' : ''}`} onclick={() => (tab = 'cosch')}>Co-Scholastic</button>
+          <button type="button" class={`tab-btn ${tab === 'courses' ? 'active' : ''}`} onclick={() => selectTab('courses', 'courses')}>Subjects</button>
+          <button type="button" class={`tab-btn ${tab === 'asgn' ? 'active' : ''}`} onclick={() => selectTab('asgn', 'courses')}>Homework</button>
+          <button type="button" class={`tab-btn ${tab === 'recaps' ? 'active' : ''}`} onclick={() => selectTab('recaps', 'courses')}>Daily Recaps</button>
+          <button type="button" class={`tab-btn ${tab === 'subs' ? 'active' : ''}`} onclick={() => selectTab('subs', 'courses')}>Submissions</button>
+          <button type="button" class={`tab-btn ${tab === 'grades' ? 'active' : ''}`} onclick={() => selectTab('grades', 'courses')}>Marks ({grades.length})</button>
+          <button type="button" class={`tab-btn ${tab === 'quizzes' ? 'active' : ''}`} onclick={() => selectTab('quizzes', 'courses')}>Quizzes ({quizzes.length})</button>
+          <button type="button" class={`tab-btn ${tab === 'syl' ? 'active' : ''}`} onclick={() => selectTab('syl', 'courses')}>Syllabus Tracker</button>
+          <button type="button" class={`tab-btn ${tab === 'cosch' ? 'active' : ''}`} onclick={() => selectTab('cosch', 'courses')}>Co-Scholastic</button>
         </div>
         <div class="chip-row">
           {#if canRecap}

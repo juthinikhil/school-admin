@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { page } from '$app/state';
   import SchoolShell from '#lib/components/SchoolShell.svelte';
   import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
   import Drawer from '#lib/components/Drawer.svelte';
@@ -7,9 +6,88 @@
   import ErrorState from '#lib/components/ErrorState.svelte';
   import { downloadPdfDocument } from '#lib/pdf-export';
   import { IS_STATIC_DEMO, apiFetch, appHref, canAccess, getActiveTenantId, getToken, showToast, tr, whatsappShareUrl, type UserProfile } from '#lib/school.svelte';
+  import { readTabParam, selectTab } from '#lib/tabs.svelte';
 
   let delayTarget = $state<any | null>(null);
   let delayBusy = $state(false);
+
+  let routeOpen = $state(false);
+  let editingRouteId = $state<number | null>(null);
+  let routeForm = $state({ routeName: '', vehicleNo: '', driverName: '', driverPhone: '', stops: '', morningStatus: 'On Time' });
+  let deleteRouteTarget = $state<any | null>(null);
+  let deleteRouteBusy = $state(false);
+
+  let deleteBookTarget = $state<any | null>(null);
+  let deleteBookBusy = $state(false);
+
+  function openAddRoute() {
+    editingRouteId = null;
+    routeForm = { routeName: '', vehicleNo: '', driverName: '', driverPhone: '', stops: '', morningStatus: 'On Time' };
+    routeOpen = true;
+  }
+
+  function openEditRoute(r: any) {
+    editingRouteId = r.id;
+    routeForm = {
+      routeName: r.routeName || '',
+      vehicleNo: r.vehicleNo || '',
+      driverName: r.driverName || '',
+      driverPhone: r.driverPhone || '',
+      stops: r.stops || '',
+      morningStatus: r.morningStatus || 'On Time'
+    };
+    routeOpen = true;
+  }
+
+  async function saveRoute(e: Event) {
+    e.preventDefault();
+    try {
+      if (editingRouteId !== null) {
+        await apiFetch(`/api/attendance/transport/${editingRouteId}`, { method: 'PATCH', body: JSON.stringify(routeForm) });
+        showToast(`Updated ${routeForm.routeName}`);
+      } else {
+        await apiFetch('/api/attendance/transport', { method: 'POST', body: JSON.stringify(routeForm) });
+        showToast(`Added ${routeForm.routeName}`);
+      }
+      routeOpen = false;
+      editingRouteId = null;
+      loadAll();
+    } catch (err: any) {
+      showToast(err?.message || 'Could not save bus route', true);
+    }
+  }
+
+  async function confirmDeleteRoute() {
+    const r = deleteRouteTarget;
+    if (!r || deleteRouteBusy) return;
+    deleteRouteBusy = true;
+    try {
+      await apiFetch(`/api/attendance/transport/${r.id}`, { method: 'DELETE' });
+      deleteRouteTarget = null;
+      showToast(`Deleted ${r.routeName}`);
+      loadAll();
+    } catch (err: any) {
+      showToast(err?.message || 'Delete failed', true);
+    } finally {
+      deleteRouteBusy = false;
+    }
+  }
+
+  async function confirmDeleteBook() {
+    const b = deleteBookTarget;
+    if (!b || deleteBookBusy) return;
+    deleteBookBusy = true;
+    try {
+      await apiFetch(`/api/comms/library/${b.id}`, { method: 'DELETE' });
+      deleteBookTarget = null;
+      showToast(`Deleted "${b.title}"`);
+      loadAll();
+    } catch (err: any) {
+      showToast(err?.message || 'Delete failed', true);
+    } finally {
+      deleteBookBusy = false;
+    }
+  }
 
   async function confirmBusDelay() {
     const r = delayTarget;
@@ -123,10 +201,8 @@
   let docForm = $state({ title: '', category: 'Admission Doc', studentId: '', fileName: 'sample-note.txt', mimeType: 'text/plain', contentBase64: '' });
 
   $effect(() => {
-    const t = page.url.searchParams.get('tab');
-    if (t && ['holidays', 'transport', 'library', 'certs', 'docs', 'health'].includes(t)) {
-      tab = t as any;
-    }
+    const t = readTabParam(['holidays', 'transport', 'library', 'certs', 'docs', 'health'] as const);
+    if (t) tab = t;
   });
 
   let holOpen = $state(false);
@@ -217,16 +293,17 @@
 
     <section class="card">
       <div class="card-header">
-        <div class="tabs" style="margin-bottom: 0; border-bottom: none; width: auto;">
-          <button type="button" class={`tab-btn ${tab === 'holidays' ? 'active' : ''}`} onclick={() => (tab = 'holidays')}>Holidays ({holidays.length})</button>
-          <button type="button" class={`tab-btn ${tab === 'transport' ? 'active' : ''}`} onclick={() => (tab = 'transport')}>Bus Routes ({routes.length})</button>
-          <button type="button" class={`tab-btn ${tab === 'library' ? 'active' : ''}`} onclick={() => (tab = 'library')}>Library ({books.length})</button>
-          <button type="button" class={`tab-btn ${tab === 'certs' ? 'active' : ''}`} onclick={() => (tab = 'certs')}>Certificates ({certs.length})</button>
-          <button type="button" class={`tab-btn ${tab === 'docs' ? 'active' : ''}`} onclick={() => (tab = 'docs')}>Document Vault ({documents.length})</button>
-          <button type="button" class={`tab-btn ${tab === 'health' ? 'active' : ''}`} onclick={() => (tab = 'health')}>System Status</button>
+        <div class="tabs">
+          <button type="button" class={`tab-btn ${tab === 'holidays' ? 'active' : ''}`} onclick={() => selectTab('holidays', 'holidays')}>Holidays ({holidays.length})</button>
+          <button type="button" class={`tab-btn ${tab === 'transport' ? 'active' : ''}`} onclick={() => selectTab('transport', 'holidays')}>Bus Routes ({routes.length})</button>
+          <button type="button" class={`tab-btn ${tab === 'library' ? 'active' : ''}`} onclick={() => selectTab('library', 'holidays')}>Library ({books.length})</button>
+          <button type="button" class={`tab-btn ${tab === 'certs' ? 'active' : ''}`} onclick={() => selectTab('certs', 'holidays')}>Certificates ({certs.length})</button>
+          <button type="button" class={`tab-btn ${tab === 'docs' ? 'active' : ''}`} onclick={() => selectTab('docs', 'holidays')}>Document Vault ({documents.length})</button>
+          <button type="button" class={`tab-btn ${tab === 'health' ? 'active' : ''}`} onclick={() => selectTab('health', 'holidays')}>System Status</button>
         </div>
         <div class="chip-row">
           {#if tab === 'holidays' && isAdmin}<button class="btn btn-primary btn-sm" type="button" onclick={() => (holOpen = true)}>+ Add Holiday</button>{/if}
+          {#if tab === 'transport' && isAdmin}<button class="btn btn-primary btn-sm" type="button" onclick={openAddRoute}>+ Add Bus Route</button>{/if}
           {#if tab === 'library' && isAdmin}<button class="btn btn-primary btn-sm" type="button" onclick={() => (bookOpen = true)}>+ Add Book</button>{/if}
           {#if tab === 'certs' && isAdmin}<button class="btn btn-primary btn-sm" type="button" onclick={() => (certOpen = true)}>+ Issue Certificate</button>{/if}
           {#if tab === 'docs'}<button class="btn btn-primary btn-sm" type="button" onclick={() => (docOpen = true)}>+ Upload Document</button>{/if}
@@ -303,6 +380,20 @@
                           >
                             Delay &amp; Alert
                           </button>
+                          <button
+                            class="btn btn-sm"
+                            type="button"
+                            onclick={() => openEditRoute(r)}
+                          >
+                            Edit
+                          </button>
+                          <button
+                            class="btn btn-danger btn-sm"
+                            type="button"
+                            onclick={() => (deleteRouteTarget = r)}
+                          >
+                            Delete
+                          </button>
                         {/if}
                         <a
                           class="btn btn-sm"
@@ -364,6 +455,13 @@
                             Return
                           </button>
                         {/if}
+                        <button
+                          class="btn btn-danger btn-sm"
+                          type="button"
+                          onclick={() => (deleteBookTarget = b)}
+                        >
+                          Delete
+                        </button>
                       </td>
                     {/if}
                   </tr>
@@ -407,14 +505,18 @@
                   >
                     Download ↓
                   </button>
-                  {#if isAdmin}
+                  {#if canAccess(user, 'Principal', 'Staff', 'Teacher')}
                     <button
                       class="btn btn-danger btn-sm"
                       type="button"
                       onclick={async () => {
-                        await apiFetch(`/api/comms/documents/${doc.id}`, { method: 'DELETE' });
-                        showToast('Document deleted');
-                        loadAll(user);
+                        try {
+                          await apiFetch(`/api/comms/documents/${doc.id}`, { method: 'DELETE' });
+                          showToast('Document deleted');
+                          loadAll(user);
+                        } catch (err: any) {
+                          showToast(err?.message || 'Delete failed', true);
+                        }
                       }}
                     >
                       ✕
@@ -454,6 +556,22 @@
         <label class="field">Holiday / Event Title<input required bind:value={holForm.title} /></label>
         <label class="field">Category<select bind:value={holForm.category}><option value="Festival">Festival</option><option value="National Holiday">National Holiday</option><option value="School Event">School Event</option></select></label>
         <button class="btn btn-primary" type="submit">Add Holiday</button>
+      </form>
+    </Drawer>
+
+    <Drawer open={routeOpen} title={editingRouteId !== null ? 'Edit Bus Route' : 'Add Bus Route'} onClose={() => (routeOpen = false)}>
+      <form class="list" onsubmit={saveRoute}>
+        <label class="field">Route Name<input required bind:value={routeForm.routeName} placeholder="Route 1 · Kazipet" /></label>
+        <div class="form-row">
+          <label class="field">Vehicle No<input required bind:value={routeForm.vehicleNo} placeholder="TS-03-UA-1042" /></label>
+          <label class="field">Driver Name<input required bind:value={routeForm.driverName} placeholder="Ramesh Yadav" /></label>
+        </div>
+        <div class="form-row">
+          <label class="field">Driver Phone<input bind:value={routeForm.driverPhone} placeholder="+91-98400-12345" /></label>
+          <label class="field">Morning Status<select bind:value={routeForm.morningStatus}><option value="On Time">On Time</option><option value="Delayed">Delayed</option></select></label>
+        </div>
+        <label class="field">Major Stops<input bind:value={routeForm.stops} placeholder="Kazipet, NIT Campus, Subedari" /></label>
+        <button class="btn btn-primary" type="submit">{editingRouteId !== null ? 'Save Changes' : 'Add Bus Route'}</button>
       </form>
     </Drawer>
 
@@ -598,6 +716,30 @@
       danger
       onCancel={() => (delayTarget = null)}
       onConfirm={confirmBusDelay}
+    />
+
+    <ConfirmDialog
+      open={deleteRouteTarget !== null}
+      title={deleteRouteTarget ? `Delete ${deleteRouteTarget.routeName}?` : 'Delete Bus Route'}
+      message={deleteRouteTarget
+        ? `This removes ${deleteRouteTarget.routeName} (${deleteRouteTarget.vehicleNo}) from the transport fleet.`
+        : ''}
+      confirmLabel={deleteRouteBusy ? 'Deleting…' : 'Delete Route'}
+      danger
+      onCancel={() => (deleteRouteTarget = null)}
+      onConfirm={confirmDeleteRoute}
+    />
+
+    <ConfirmDialog
+      open={deleteBookTarget !== null}
+      title={deleteBookTarget ? `Delete "${deleteBookTarget.title}"?` : 'Delete Library Book'}
+      message={deleteBookTarget
+        ? `This removes ${deleteBookTarget.title} (${deleteBookTarget.bookCode}) from the library catalog.`
+        : ''}
+      confirmLabel={deleteBookBusy ? 'Deleting…' : 'Delete Book'}
+      danger
+      onCancel={() => (deleteBookTarget = null)}
+      onConfirm={confirmDeleteBook}
     />
   {/snippet}
 </SchoolShell>

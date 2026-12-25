@@ -5,6 +5,7 @@
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
   import {
+    ArrowLeft,
     BarChart3,
     BookOpen,
     Building2,
@@ -97,7 +98,25 @@
   let alertRef = $state<{ markRead: (a: { id?: number; title: string; sub: string; href: string } | null) => void } | null>(null);
 
   const pathname = $derived(page.url.pathname);
+  const cleanPathname = $derived(pathname.replace(/\/$/, '') || '/');
+  const isOverview = $derived(cleanPathname === appHref('/overview').replace(/\/$/, ''));
+  const backFallback = $derived(
+    cleanPathname.startsWith(appHref('/student-profile').replace(/\/$/, '')) && canAccess(user, 'Principal', 'Teacher', 'Staff')
+      ? '/students'
+      : '/overview'
+  );
   const site = $derived(getSiteSettings(tenantState.value));
+
+  function handleBack() {
+    if (typeof window !== 'undefined' && window.history.length > 1) {
+      const sameOriginRef = document.referrer && document.referrer.startsWith(window.location.origin);
+      if (sameOriginRef) {
+        window.history.back();
+        return;
+      }
+    }
+    goto(appHref(backFallback));
+  }
 
   $effect(() => {
     const _p = pathname;
@@ -108,6 +127,7 @@
   const canQrCheckin = $derived(canAccess(user, 'Principal', 'Teacher', 'Staff'));
 
   const navModel = $derived(getNavForUser(user, site));
+  const activeNavEntry = $derived(navModel.allVisible.find((item) => isNavEntryActive(item, pathname, appHref)) || null);
   // Narrow desktops (1024-1179px) show 4 primary links so the masthead never crowds.
   const maxTopLinks = $derived(viewportWidth > 0 && viewportWidth < 1180 ? 4 : 5);
   const topLinks = $derived(navModel.primary.slice(0, maxTopLinks));
@@ -482,6 +502,21 @@
     <div class="main-col">
       <div class="page-masthead">
         <div class="page-masthead-copy">
+          {#if !isOverview}
+            <nav class="page-back-bar" aria-label="Breadcrumb">
+              <button type="button" class="back-pill" onclick={handleBack}>
+                <ArrowLeft size={14} />
+                <span>{tr('Back', 'వెనక్కి')}</span>
+              </button>
+              <a href={appHref('/overview')} class="crumb-link">{tr('Today', 'ఈరోజు')}</a>
+              {#if activeNavEntry}
+                <span class="crumb-sep" aria-hidden="true">/</span>
+                <span class="crumb-group">{groupLabel(activeNavEntry.group)}</span>
+              {/if}
+              <span class="crumb-sep" aria-hidden="true">/</span>
+              <span class="crumb-cur" aria-current="page">{title}</span>
+            </nav>
+          {/if}
           {#if eyebrow}<p class="page-eyebrow">{eyebrow}</p>{/if}
           <h1 class="page-title">{title}</h1>
         </div>
@@ -584,10 +619,30 @@
               <small>{user.role}</small>
             </div>
           </div>
-          <button type="button" class="btn btn-sm" onclick={handleLogout}>
-            <LogOut size={14} />
-            <span>{tr('Sign out', 'లాగ్ అవుట్')}</span>
-          </button>
+          <div class="nav-sheet-tools">
+            {#if canQrCheckin}
+              <button
+                type="button"
+                class="btn btn-sm"
+                onclick={() => {
+                  mobileMenu = false;
+                  qrOpen = true;
+                }}
+              >
+                <QrCode size={14} />
+                <span>QR</span>
+              </button>
+            {/if}
+            {#if site.enableMultilingual}
+              <button type="button" class="btn btn-sm" onclick={toggleLang}>
+                {langState.value === 'te' ? 'EN' : 'తె'}
+              </button>
+            {/if}
+            <button type="button" class="btn btn-sm" onclick={handleLogout}>
+              <LogOut size={14} />
+              <span>{tr('Sign out', 'లాగ్ అవుట్')}</span>
+            </button>
+          </div>
         </div>
       </aside>
     {/if}

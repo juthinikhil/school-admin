@@ -1,5 +1,6 @@
 <script lang="ts">
   import SchoolShell from '#lib/components/SchoolShell.svelte';
+  import { readTabParam, selectTab } from '#lib/tabs.svelte';
   import Drawer from '#lib/components/Drawer.svelte';
   import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
   import EmptyState from '#lib/components/EmptyState.svelte';
@@ -23,6 +24,11 @@
   let admAudit = $state<any[]>([]);
   let summary = $state({ total: 0, enquiry: 0, docCheck: 0, assessment: 0, offered: 0, enrolled: 0, waitlisted: 0 });
   let tab = $state<'pipeline' | 'assessments' | 'audit'>('pipeline');
+
+  $effect(() => {
+    const t = readTabParam(['pipeline', 'assessments', 'audit']);
+    if (t) tab = t;
+  });
 
   let newOpen = $state(false);
   let newForm = $state({
@@ -115,11 +121,11 @@
 
     <section class="card">
       <div class="card-header">
-        <div class="tabs" style="margin-bottom: 0; border-bottom: none; width: auto;">
-          <button type="button" class={`tab-btn ${tab === 'pipeline' ? 'active' : ''}`} onclick={() => (tab = 'pipeline')}>Admissions Pipeline ({enquiries.length})</button>
-          <button type="button" class={`tab-btn ${tab === 'assessments' ? 'active' : ''}`} onclick={() => (tab = 'assessments')}>Entrance Assessments ({assessments.length})</button>
+        <div class="tabs">
+          <button type="button" class={`tab-btn ${tab === 'pipeline' ? 'active' : ''}`} onclick={() => selectTab('pipeline', 'pipeline')}>Admissions Pipeline ({enquiries.length})</button>
+          <button type="button" class={`tab-btn ${tab === 'assessments' ? 'active' : ''}`} onclick={() => selectTab('assessments', 'pipeline')}>Entrance Assessments ({assessments.length})</button>
           {#if isAdmin}
-            <button type="button" class={`tab-btn ${tab === 'audit' ? 'active' : ''}`} onclick={() => (tab = 'audit')}>Activity Log ({admAudit.length})</button>
+            <button type="button" class={`tab-btn ${tab === 'audit' ? 'active' : ''}`} onclick={() => selectTab('audit', 'pipeline')}>Activity Log ({admAudit.length})</button>
           {/if}
         </div>
         <div class="chip-row">

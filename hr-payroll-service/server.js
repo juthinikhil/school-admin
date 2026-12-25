@@ -150,6 +150,17 @@ app.post('/salary-structures', requireRole(['Principal', 'Accountant']), async (
   }
 });
 
+app.delete('/salary-structures/:id', requireRole(['Principal', 'Accountant']), async (req, res) => {
+  try {
+    const r = await pool.query('DELETE FROM salary_structures WHERE id = $1 RETURNING id, role', [req.params.id]);
+    if (r.rows.length === 0) return res.status(404).json({ error: 'Pay band not found' });
+    await logAudit(req.user.username, req.user.role, 'DELETE_SALARY_STRUCTURE', `Deleted ${r.rows[0].role}`);
+    res.json({ deleted: true, id: req.params.id });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to delete pay band', details: err.message });
+  }
+});
+
 app.get('/payroll', requireRole(['Principal', 'Accountant', 'Teacher', 'Staff']), async (req, res) => {
   try {
     const tenantId = resolveTenantId(req);
@@ -264,6 +275,19 @@ app.patch('/payroll/:id', requireRole(['Principal', 'Accountant']), async (req, 
     res.json(result.rows[0]);
   } catch (err) {
     res.status(500).json({ error: 'Failed to update payslip', details: err.message });
+  }
+});
+
+app.delete('/payroll/:id', requireRole(['Principal']), async (req, res) => {
+  try {
+    const check = await pool.query('SELECT status FROM payroll_slips WHERE id = $1', [req.params.id]);
+    if (check.rows.length === 0) return res.status(404).json({ error: 'Payslip not found' });
+    if (check.rows[0].status === 'Paid') return res.status(409).json({ error: 'Cannot delete a settled payslip' });
+    await pool.query('DELETE FROM payroll_slips WHERE id = $1', [req.params.id]);
+    await logAudit(req.user.username, req.user.role, 'DELETE_PAYROLL', `Deleted slip ${req.params.id}`);
+    res.json({ deleted: true, id: req.params.id });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to delete payslip', details: err.message });
   }
 });
 

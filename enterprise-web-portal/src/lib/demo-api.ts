@@ -589,6 +589,7 @@ export async function demoApiFetch<T = any>(path: string, options: RequestInit =
   }
 
   if (p === '/api/auth/me') return { profile: actor } as T;
+  if (p === '/api/auth/logout' && method === 'POST') return { ok: true, demo: true } as T;
   if (p === '/api/auth/demo-accounts') {
     const roles = ['Principal', 'Teacher', 'Parent', 'Student', 'Accountant', 'Staff'];
     const sample = roles.flatMap((r) => st.users.filter((u) => u.role === r).slice(0, 2));
@@ -1033,7 +1034,29 @@ export async function demoApiFetch<T = any>(path: string, options: RequestInit =
     }
   }
   if (p === '/api/attendance/holidays') return { holidays: st.holidays } as T;
-  if (p === '/api/attendance/transport') return { routes: st.routes } as T;
+  if (p === '/api/attendance/transport') {
+    if (method === 'GET') return { routes: st.routes } as T;
+    if (method === 'POST') {
+      const route = { id: st.nextId++, morningStatus: 'On Time', ...body };
+      st.routes.push(route);
+      saveState(st);
+      return route as T;
+    }
+  }
+  if (p.startsWith('/api/attendance/transport/')) {
+    const id = Number(p.split('/').pop());
+    const idx = st.routes.findIndex((r: any) => Number(r.id) === id);
+    if (method === 'PATCH' && idx >= 0) {
+      st.routes[idx] = { ...st.routes[idx], ...body };
+      saveState(st);
+      return st.routes[idx] as T;
+    }
+    if (method === 'DELETE' && idx >= 0) {
+      st.routes.splice(idx, 1);
+      saveState(st);
+      return { deleted: true, id } as T;
+    }
+  }
   if (p === '/api/attendance/compliance/registry') {
     return { date: dayStr(0), compliance: st.classes.map((c) => ({ classId: c.classId, title: c.title, teacher: c.teacher, status: 'Submitted' })) } as T;
   }
@@ -1181,6 +1204,12 @@ export async function demoApiFetch<T = any>(path: string, options: RequestInit =
     saveState(st);
     return (st.library[idx] || {}) as T;
   }
+  if (p.startsWith('/api/comms/library/') && method === 'DELETE') {
+    const id = Number(p.split('/').pop());
+    st.library = st.library.filter((b) => b.id !== id);
+    saveState(st);
+    return { deleted: true, id } as T;
+  }
   if (p === '/api/comms/certificates') {
     if (method === 'GET') {
       const restricted = actor.role === 'Parent' || actor.role === 'Student';
@@ -1223,7 +1252,32 @@ export async function demoApiFetch<T = any>(path: string, options: RequestInit =
   }
 
   // --- HR & PAYROLL ---
-  if (p === '/api/hr/salary-structures') return { structures: st.salaryStructures } as T;
+  if (p === '/api/hr/salary-structures') {
+    if (method === 'GET') return { structures: st.salaryStructures } as T;
+    if (method === 'POST') {
+      const baseSalary = Number(body.baseSalary || 0);
+      const hra = Number(body.hra || 0);
+      const da = Number(body.da || 0);
+      const pfDeduction = Number(body.pfDeduction || 0);
+      const netSalary = baseSalary + hra + da - pfDeduction;
+      const existing = st.salaryStructures.findIndex((s: any) => String(s.role).toLowerCase() === String(body.role || '').trim().toLowerCase());
+      const item = { id: existing >= 0 ? st.salaryStructures[existing].id : st.nextId++, role: String(body.role || '').trim(), baseSalary, hra, da, pfDeduction, netSalary };
+      if (existing >= 0) st.salaryStructures[existing] = item;
+      else st.salaryStructures.push(item);
+      saveState(st);
+      return item as T;
+    }
+  }
+  if (p.startsWith('/api/hr/salary-structures/') && method === 'DELETE') {
+    const id = Number(p.split('/').pop());
+    st.salaryStructures = st.salaryStructures.filter((s: any) => Number(s.id) !== id);
+    saveState(st);
+    return { deleted: true, id } as T;
+  }
+  if (p === '/api/billing/exports/tally') {
+    const rows = st.invoices.map((i: any) => `${i.id},${i.studentName || i.studentId},${i.amount},${i.status}`).join('\n');
+    return { csv: `Receipt,Student,Amount,Status\n${rows}`, demo: true } as T;
+  }
   if (p === '/api/hr/payroll') {
     const isFin = actor.role === 'Principal' || actor.role === 'Accountant';
     const slips = isFin ? st.payroll : st.payroll.filter((s) => s.staffUsername === actor.username);
@@ -1246,6 +1300,12 @@ export async function demoApiFetch<T = any>(path: string, options: RequestInit =
     saveState(st);
     return (st.payroll[idx] || {}) as T;
   }
+  if (p.startsWith('/api/hr/payroll/') && method === 'DELETE') {
+    const id = decodeURIComponent(p.split('/').pop() || '');
+    st.payroll = st.payroll.filter((s) => s.id !== id);
+    saveState(st);
+    return { deleted: true, id } as T;
+  }
   if (p === '/api/hr/expenses') {
     if (method === 'GET') return { expenses: st.expenses } as T;
     if (method === 'POST') {
@@ -1261,6 +1321,12 @@ export async function demoApiFetch<T = any>(path: string, options: RequestInit =
     if (idx >= 0) st.expenses[idx] = { ...st.expenses[idx], status: body.status || 'Approved', approvedBy: actor.fullName };
     saveState(st);
     return (st.expenses[idx] || {}) as T;
+  }
+  if (p.startsWith('/api/hr/expenses/') && method === 'DELETE') {
+    const id = Number(p.split('/').pop());
+    st.expenses = st.expenses.filter((e) => Number(e.id) !== id);
+    saveState(st);
+    return { deleted: true, id } as T;
   }
   if (p === '/api/hr/summary') {
     const totalNet = st.payroll.reduce((a, s) => a + Number(s.netPay || 0), 0);
@@ -1432,62 +1498,351 @@ export async function demoApiFetch<T = any>(path: string, options: RequestInit =
     }
   }
 
-  // --- HOSTEL & MESS ---
+  if (p === '/api/notify/deliveries/analytics') {
+    const deliveries: any[] = (st as any).deliveries || [];
+    const byStatus = {
+      sent: deliveries.filter((d) => d.status === 'sent').length,
+      sandbox: deliveries.filter((d) => d.status === 'sandbox').length,
+      failed: deliveries.filter((d) => d.status === 'failed').length,
+      skipped: deliveries.filter((d) => d.status === 'skipped').length
+    };
+    const channels = ['email', 'whatsapp', 'sms', 'in_app'];
+    const byChannel = channels.map((ch) => {
+      const sub = deliveries.filter((d) => d.channel === ch);
+      return {
+        channel: ch,
+        total: sub.length,
+        sent: sub.filter((d) => d.status === 'sent').length,
+        sandbox: sub.filter((d) => d.status === 'sandbox').length,
+        failed: sub.filter((d) => d.status === 'failed').length,
+        skipped: sub.filter((d) => d.status === 'skipped').length
+      };
+    });
+    const okCount = byStatus.sent + byStatus.sandbox;
+    return {
+      total: deliveries.length,
+      byStatus,
+      byChannel,
+      days: [{ day: dayStr(-2), total: 4 }, { day: dayStr(-1), total: 7 }, { day: dayStr(0), total: Math.max(2, deliveries.length) }],
+      successRate: deliveries.length ? Math.round((okCount / deliveries.length) * 100) : 100
+    } as T;
+  }
+  if (p === '/api/notify/templates' || p.startsWith('/api/notify/templates/')) {
+    const tpls: any[] = (st as any).notifyTemplates || [
+      { id: 1, name: 'Absence Alert (EN/TE)', eventKey: 'attendance_absent', channel: 'whatsapp', lang: 'en', body: 'Dear Parent, {{studentName}} was marked absent today.', waTemplateName: 'absence_alert_v1', updatedBy: 'system', updatedAt: new Date().toISOString() },
+      { id: 2, name: 'Bus Delay Alert (EN/TE)', eventKey: 'bus_delay', channel: 'sms', lang: 'en', body: '{{routeName}} is delayed by {{delayMins}} mins today.', dltTemplateId: '17071688855901', updatedBy: 'system', updatedAt: new Date().toISOString() },
+      { id: 3, name: 'Fee Due Reminder', eventKey: 'fee_due', channel: 'email', lang: 'en', body: 'Reminder: Fee balance ₹{{amount}} due for {{studentName}}.', updatedBy: 'system', updatedAt: new Date().toISOString() }
+    ];
+    (st as any).notifyTemplates = tpls;
+    if (p === '/api/notify/templates' && method === 'GET') return { templates: tpls } as T;
+    if (p === '/api/notify/templates' && method === 'POST') {
+      const tpl = { id: st.nextId++, ...body, updatedBy: actor.username, updatedAt: new Date().toISOString() };
+      tpls.unshift(tpl);
+      saveState(st);
+      return tpl as T;
+    }
+    if (method === 'DELETE') {
+      const id = decodeURIComponent(p.split('/').pop() || '');
+      (st as any).notifyTemplates = tpls.filter((t) => String(t.id) !== id);
+      saveState(st);
+      return { deleted: true, id } as T;
+    }
+  }
+  if (p === '/api/notify/routing' || p.startsWith('/api/notify/routing/')) {
+    const rows: any[] = (st as any).notifyRouting || [
+      { eventKey: 'attendance_absent', channels: ['in_app', 'whatsapp', 'sms'], enabled: true, updatedBy: 'system' },
+      { eventKey: 'fee_due', channels: ['in_app', 'email', 'whatsapp'], enabled: true, updatedBy: 'system' },
+      { eventKey: 'bus_delay', channels: ['in_app', 'sms', 'whatsapp'], enabled: true, updatedBy: 'system' },
+      { eventKey: 'hostel_outpass', channels: ['in_app', 'whatsapp'], enabled: true, updatedBy: 'system' }
+    ];
+    (st as any).notifyRouting = rows;
+    if (p === '/api/notify/routing' && method === 'GET') return { routing: rows } as T;
+    if (method === 'PUT') {
+      const eventKey = decodeURIComponent(p.split('/').pop() || '');
+      const idx = rows.findIndex((r) => r.eventKey === eventKey);
+      const updated = { eventKey, channels: body.channels || ['in_app'], enabled: body.enabled !== false, updatedBy: actor.username, updatedAt: new Date().toISOString() };
+      if (idx >= 0) rows[idx] = updated;
+      else rows.push(updated);
+      saveState(st);
+      return updated as T;
+    }
+  }
+  if (p === '/api/notify/consent') {
+    const rows: any[] = (st as any).notifyConsent || [
+      { id: 1, studentId: 'STU-901', channel: 'whatsapp', optedIn: true, lang: 'en', guardianPhone: '+91-98490-20001' },
+      { id: 2, studentId: 'STU-901', channel: 'sms', optedIn: true, lang: 'te', guardianPhone: '+91-98490-20001' },
+      { id: 3, studentId: 'STU-802', channel: 'email', optedIn: true, lang: 'en', email: 'sunita.reddy@gmail.com' }
+    ];
+    (st as any).notifyConsent = rows;
+    if (method === 'GET') return { consent: rows } as T;
+    if (method === 'PUT') {
+      const idx = rows.findIndex((r) => r.studentId === body.studentId && r.channel === body.channel);
+      const row = { id: idx >= 0 ? rows[idx].id : st.nextId++, ...body, updatedAt: new Date().toISOString() };
+      if (idx >= 0) rows[idx] = row;
+      else rows.unshift(row);
+      saveState(st);
+      return row as T;
+    }
+  }
+
+  // --- HOSTEL & MESS (stateful in demo localStorage) ---
+  const hRooms: any[] = (st as any).hostelRooms || [
+    { id: 1, blockName: 'Kakatiya Boys Block', roomNo: 'KB-101', floorLabel: '1st Floor', wing: 'Boys', capacity: 4, occupied: 2, wardenName: 'Sri Venkat Rao', status: 'Available' },
+    { id: 2, blockName: 'Rudrama Girls Block', roomNo: 'RG-201', floorLabel: '2nd Floor', wing: 'Girls', capacity: 4, occupied: 1, wardenName: 'Smt. Padma Devi', status: 'Available' }
+  ];
+  (st as any).hostelRooms = hRooms;
+  const hAllocs: any[] = (st as any).hostelAllocs || [
+    { id: 1, studentId: 'STU-901', studentName: 'Aarav Kumar', classGrade: 'Class 9', roomId: 1, blockName: 'Kakatiya Boys Block', roomNo: 'KB-101', wing: 'Boys', wardenName: 'Sri Venkat Rao', bedNo: 'Bed-A', guardianPhone: '+91-98490-20001', status: 'Active' },
+    { id: 2, studentId: 'STU-404', studentName: 'Ishaan Kumar', classGrade: 'Class 4', roomId: 1, blockName: 'Kakatiya Boys Block', roomNo: 'KB-101', wing: 'Boys', wardenName: 'Sri Venkat Rao', bedNo: 'Bed-B', guardianPhone: '+91-98490-20001', status: 'Active' }
+  ];
+  (st as any).hostelAllocs = hAllocs;
+  const hOutpasses: any[] = (st as any).hostelOutpasses || [
+    { id: 1, studentId: 'STU-901', studentName: 'Aarav Kumar', reason: 'Weekend Home Visit', destination: 'Subedari, Hanamkonda', leaveFrom: '2026-12-19 16:00', returnBy: '2026-12-20 19:00', pickupPerson: 'Sri Rajesh Kumar', otpCode: '482910', status: 'Approved' }
+  ];
+  (st as any).hostelOutpasses = hOutpasses;
+  const hMenu: any[] = (st as any).hostelMenu || [
+    { id: 1, dayOfWeek: 'Monday', breakfast: 'Idli, Sambar & Peanut Chutney', lunch: 'Rice, Tomato Pappu, Bendakaya Fry & Curd', snacks: 'Ragi Malt & Banana', dinner: 'Phulka, Paneer Masala, Jeera Rice & Milk', specialNote: 'Zero-oil tiffin option' },
+    { id: 2, dayOfWeek: 'Tuesday', breakfast: 'Pesarattu & Allam Chutney', lunch: 'Rice, Palak Dal, Aloo Fry & Buttermilk', snacks: 'Boiled Groundnuts', dinner: 'Chapati, Mixed Veg Kurma, Curd Rice', specialNote: 'Iron-rich greens lunch' },
+    { id: 3, dayOfWeek: 'Wednesday', breakfast: 'Upma & Coconut Chutney', lunch: 'Veg Pulao, Raita & Paneer Curry', snacks: 'Sprouts Chaat', dinner: 'Phulka, Chana Masala & Rice', specialNote: 'Mid-week protein special' },
+    { id: 4, dayOfWeek: 'Thursday', breakfast: 'Vada & Poha', lunch: 'Rice, Mudda Pappu, Avakaya & Curd', snacks: 'Roasted Makhana', dinner: 'Chapati, Aloo Gobi & Rasam', specialNote: 'Traditional Telangana lunch' },
+    { id: 5, dayOfWeek: 'Friday', breakfast: 'Masala Dosa & Sambar', lunch: 'Rice, Gongura Pappu & Poriyal', snacks: 'Badam Milk', dinner: 'Phulka, Dal Tadka & Veg Rice', specialNote: 'Fresh fruit dessert' },
+    { id: 6, dayOfWeek: 'Saturday', breakfast: 'Poori & Bhaji', lunch: 'Kichdi, Kadhi & Curd', snacks: 'Sweet Corn', dinner: 'Chapati, Methi Mutter & Curd Rice', specialNote: 'Parents visit tea at 4 PM' },
+    { id: 7, dayOfWeek: 'Sunday', breakfast: 'Aloo Paratha & Curd', lunch: 'Hyderabadi Biryani & Raita', snacks: 'Samosa & Juice', dinner: 'Jeera Rice, Dal Fry & Milk', specialNote: 'Sunday special feast' }
+  ];
+  (st as any).hostelMenu = hMenu;
+  const hRollcalls: any[] = (st as any).hostelRollcalls || [];
+  (st as any).hostelRollcalls = hRollcalls;
+  const hFeedback: any[] = (st as any).hostelFeedback || [];
+  (st as any).hostelFeedback = hFeedback;
+  const hWallets: any[] = (st as any).canteenWallets || [
+    { studentId: 'STU-901', studentName: 'Aarav Kumar', balance: 480, dailyLimit: 150 },
+    { studentId: 'STU-404', studentName: 'Ishaan Kumar', balance: 320, dailyLimit: 100 }
+  ];
+  (st as any).canteenWallets = hWallets;
+  const hTx: any[] = (st as any).canteenTx || [];
+  (st as any).canteenTx = hTx;
+  const hCanteenItems: any[] = (st as any).canteenItems || [
+    { id: 1, name: 'Hot Badam Milk', category: 'Drinks', price: 20, available: true },
+    { id: 2, name: 'Steamed Idli (2 pcs)', category: 'Snacks', price: 25, available: true },
+    { id: 3, name: 'Veg Puff', category: 'Snacks', price: 20, available: true },
+    { id: 4, name: 'Seasonal Fruit Cup', category: 'Healthy', price: 30, available: true },
+    { id: 5, name: 'Sprouts Chaat Bowl', category: 'Healthy', price: 25, available: true },
+    { id: 6, name: 'Ragi Malt Cup', category: 'Drinks', price: 15, available: true }
+  ];
+  (st as any).canteenItems = hCanteenItems;
+
   if (p === '/api/hostel/summary') {
-    return { totalBeds: 16, occupiedBeds: 4, activeOutpasses: 2, todayRollcalls: 4, canteenFloatInr: 1640 } as T;
+    return {
+      totalBeds: hRooms.reduce((a, r) => a + Number(r.capacity || 0), 0),
+      occupiedBeds: hRooms.reduce((a, r) => a + Number(r.occupied || 0), 0),
+      activeOutpasses: hOutpasses.filter((o) => o.status === 'Pending' || o.status === 'Approved' || o.status === 'Checked Out').length,
+      todayRollcalls: hRollcalls.length,
+      canteenFloatInr: hWallets.reduce((a, w) => a + Number(w.balance || 0), 0)
+    } as T;
   }
   if (p === '/api/hostel/rooms') {
-    return {
-      rooms: [
-        { id: 1, blockName: 'Kakatiya Boys Block', roomNo: 'KB-101', floorLabel: '1st Floor', wing: 'Boys', capacity: 4, occupied: 2, wardenName: 'Sri Venkat Rao', status: 'Available' },
-        { id: 2, blockName: 'Rudrama Girls Block', roomNo: 'RG-201', floorLabel: '2nd Floor', wing: 'Girls', capacity: 4, occupied: 1, wardenName: 'Smt. Padma Devi', status: 'Available' }
-      ]
-    } as T;
+    if (method === 'GET') return { rooms: hRooms } as T;
+    if (method === 'POST') {
+      const rm = { id: st.nextId++, occupied: 0, status: 'Available', ...body, capacity: Number(body.capacity || 4) };
+      hRooms.push(rm);
+      saveState(st);
+      return rm as T;
+    }
+  }
+  if (p.startsWith('/api/hostel/rooms/')) {
+    const id = Number(p.split('/').pop());
+    const idx = hRooms.findIndex((r) => Number(r.id) === id);
+    if (method === 'PATCH' && idx >= 0) {
+      hRooms[idx] = { ...hRooms[idx], ...body, capacity: Number(body.capacity ?? hRooms[idx].capacity) };
+      saveState(st);
+      return hRooms[idx] as T;
+    }
+    if (method === 'DELETE' && idx >= 0) {
+      if (Number(hRooms[idx].occupied) > 0) throw new Error('Vacate active bed allocations before deleting this room');
+      hRooms.splice(idx, 1);
+      saveState(st);
+      return { deleted: true, id } as T;
+    }
   }
   if (p === '/api/hostel/allocations') {
-    return {
-      allocations: [
-        { id: 1, studentId: 'STU-901', studentName: 'Aarav Kumar', classGrade: 'Class 9', roomId: 1, blockName: 'Kakatiya Boys Block', roomNo: 'KB-101', wing: 'Boys', wardenName: 'Sri Venkat Rao', bedNo: 'Bed-A', guardianPhone: '+91-98490-20001', status: 'Active' },
-        { id: 2, studentId: 'STU-404', studentName: 'Ishaan Kumar', classGrade: 'Class 4', roomId: 1, blockName: 'Kakatiya Boys Block', roomNo: 'KB-101', wing: 'Boys', wardenName: 'Sri Venkat Rao', bedNo: 'Bed-B', guardianPhone: '+91-98490-20001', status: 'Active' }
-      ]
-    } as T;
+    if (method === 'GET') return { allocations: hAllocs } as T;
+    if (method === 'POST') {
+      const rm = hRooms.find((r) => String(r.id) === String(body.roomId));
+      if (rm) { rm.occupied = Number(rm.occupied || 0) + 1; if (rm.occupied >= rm.capacity) rm.status = 'Full'; }
+      const al = { id: st.nextId++, blockName: rm?.blockName || 'Kakatiya Boys Block', roomNo: rm?.roomNo || 'KB-101', wing: rm?.wing || 'Boys', wardenName: rm?.wardenName || 'Sri Venkat Rao', status: 'Active', ...body };
+      hAllocs.unshift(al);
+      saveState(st);
+      return al as T;
+    }
   }
-  if (p === '/api/hostel/rollcalls') return { rollcalls: [] } as T;
-  if (p === '/api/hostel/rollcalls/bulk' && method === 'POST') return { count: (body.entries || []).length, rollcalls: body.entries || [] } as T;
+  if (p.startsWith('/api/hostel/allocations/') && method === 'DELETE') {
+    const id = Number(p.split('/').pop());
+    const idx = hAllocs.findIndex((a) => Number(a.id) === id);
+    if (idx >= 0) {
+      const rm = hRooms.find((r) => String(r.id) === String(hAllocs[idx].roomId));
+      if (rm && rm.occupied > 0) { rm.occupied -= 1; if (rm.status === 'Full') rm.status = 'Available'; }
+      hAllocs.splice(idx, 1);
+      saveState(st);
+    }
+    return { vacated: true, id } as T;
+  }
+  if (p === '/api/hostel/rollcalls') return { rollcalls: hRollcalls } as T;
+  if (p === '/api/hostel/rollcalls/bulk' && method === 'POST') {
+    const entries = (body.entries || []).map((e: any) => ({ id: st.nextId++, blockName: body.blockName, session: body.session, rollDate: dayStr(0), markedBy: actor.username, ...e }));
+    hRollcalls.unshift(...entries);
+    saveState(st);
+    return { count: entries.length, rollcalls: entries } as T;
+  }
   if (p === '/api/hostel/outpasses') {
-    return {
-      outpasses: [
-        { id: 1, studentId: 'STU-901', studentName: 'Aarav Kumar', reason: 'Weekend Home Visit', destination: 'Subedari, Hanamkonda', leaveFrom: '2026-12-19 16:00', returnBy: '2026-12-20 19:00', pickupPerson: 'Sri Rajesh Kumar', otpCode: '482910', status: 'Approved' }
-      ]
-    } as T;
+    if (method === 'GET') return { outpasses: hOutpasses } as T;
+    if (method === 'POST') {
+      const op = { id: st.nextId++, ...body, otpCode: String(Math.floor(100000 + Math.random() * 899999)), status: 'Pending' };
+      hOutpasses.unshift(op);
+      saveState(st);
+      return op as T;
+    }
   }
-  if (p.startsWith('/api/hostel/outpasses') && (method === 'POST' || method === 'PATCH')) return { id: 2, ...body, otpCode: '619420', status: body.status || 'Pending' } as T;
-  if (p === '/api/hostel/mess/menu') {
-    return {
-      menu: [
-        { id: 1, dayOfWeek: 'Monday', breakfast: 'Idli, Sambar & Peanut Chutney', lunch: 'Rice, Tomato Pappu, Bendakaya Fry & Curd', snacks: 'Ragi Malt & Banana', dinner: 'Phulka, Paneer Masala, Jeera Rice & Milk', specialNote: 'Zero-oil tiffin option' },
-        { id: 2, dayOfWeek: 'Tuesday', breakfast: 'Pesarattu & Allam Chutney', lunch: 'Rice, Palak Dal, Aloo Fry & Buttermilk', snacks: 'Boiled Groundnuts', dinner: 'Chapati, Mixed Veg Kurma, Curd Rice', specialNote: 'Iron-rich greens lunch' },
-        { id: 3, dayOfWeek: 'Wednesday', breakfast: 'Upma & Coconut Chutney', lunch: 'Veg Pulao, Raita & Paneer Curry', snacks: 'Sprouts Chaat', dinner: 'Phulka, Chana Masala & Rice', specialNote: 'Mid-week protein special' },
-        { id: 4, dayOfWeek: 'Thursday', breakfast: 'Vada & Poha', lunch: 'Rice, Mudda Pappu, Avakaya & Curd', snacks: 'Roasted Makhana', dinner: 'Chapati, Aloo Gobi & Rasam', specialNote: 'Traditional Telangana lunch' },
-        { id: 5, dayOfWeek: 'Friday', breakfast: 'Masala Dosa & Sambar', lunch: 'Rice, Gongura Pappu & Poriyal', snacks: 'Badam Milk', dinner: 'Phulka, Dal Tadka & Veg Rice', specialNote: 'Fresh fruit dessert' },
-        { id: 6, dayOfWeek: 'Saturday', breakfast: 'Poori & Bhaji', lunch: 'Kichdi, Kadhi & Curd', snacks: 'Sweet Corn', dinner: 'Chapati, Methi Mutter & Curd Rice', specialNote: 'Parents visit tea at 4 PM' },
-        { id: 7, dayOfWeek: 'Sunday', breakfast: 'Aloo Paratha & Curd', lunch: 'Hyderabadi Biryani & Raita', snacks: 'Samosa & Juice', dinner: 'Jeera Rice, Dal Fry & Milk', specialNote: 'Sunday special feast' }
-      ]
-    } as T;
+  if (p.startsWith('/api/hostel/outpasses/') && method === 'PATCH') {
+    const id = Number(p.split('/').pop());
+    const idx = hOutpasses.findIndex((o) => Number(o.id) === id);
+    if (idx >= 0) {
+      if (body.status === 'Checked Out' && body.otpCode && String(body.otpCode).trim() !== String(hOutpasses[idx].otpCode)) {
+        throw new Error('Invalid 6-digit gate pickup OTP');
+      }
+      hOutpasses[idx] = { ...hOutpasses[idx], status: body.status || hOutpasses[idx].status };
+      saveState(st);
+      return hOutpasses[idx] as T;
+    }
+    return {} as T;
   }
-  if (p === '/api/hostel/mess/feedback') return { feedback: [] } as T;
-  if (p === '/api/hostel/canteen/wallets') {
-    return {
-      wallets: [
-        { studentId: 'STU-901', studentName: 'Aarav Kumar', balance: 480, dailyLimit: 150 },
-        { studentId: 'STU-404', studentName: 'Ishaan Kumar', balance: 320, dailyLimit: 100 }
-      ],
-      transactions: []
-    } as T;
+  if (p === '/api/hostel/mess/menu') return { menu: hMenu } as T;
+  if (p.startsWith('/api/hostel/mess/menu/') && method === 'PUT') {
+    const day = decodeURIComponent(p.split('/').pop() || '');
+    const idx = hMenu.findIndex((m) => m.dayOfWeek === day);
+    if (idx >= 0) hMenu[idx] = { ...hMenu[idx], ...body };
+    saveState(st);
+    return (hMenu[idx] || {}) as T;
   }
-  if (p.startsWith('/api/hostel/canteen/wallets/')) return { studentId: body.studentId || 'STU-901', balance: 530 } as T;
+  if (p === '/api/hostel/mess/feedback') {
+    if (method === 'GET') return { feedback: hFeedback } as T;
+    if (method === 'POST') {
+      const fb = { id: st.nextId++, studentName: actor.fullName, ...body, createdAt: new Date().toISOString() };
+      hFeedback.unshift(fb);
+      saveState(st);
+      return fb as T;
+    }
+  }
+  if (p === '/api/hostel/canteen/wallets') return { wallets: hWallets, transactions: hTx } as T;
+  if (p === '/api/hostel/canteen/wallets/topup' && method === 'POST') {
+    const amt = Number(body.amount || 0);
+    let w = hWallets.find((x) => x.studentId === body.studentId);
+    if (!w) { w = { studentId: body.studentId, studentName: body.studentName || body.studentId, balance: 0, dailyLimit: 150 }; hWallets.push(w); }
+    w.balance += amt;
+    hTx.unshift({ id: st.nextId++, studentId: body.studentId, txType: 'topup', amount: amt, itemNote: body.note || 'Wallet Recharge', actor: actor.username });
+    saveState(st);
+    return w as T;
+  }
+  if (p === '/api/hostel/canteen/wallets/charge' && method === 'POST') {
+    const amt = Number(body.amount || 0);
+    const w = hWallets.find((x) => x.studentId === body.studentId);
+    if (!w) throw new Error('Student wallet not found');
+    if (w.balance < amt) throw new Error('Insufficient wallet balance');
+    w.balance -= amt;
+    hTx.unshift({ id: st.nextId++, studentId: body.studentId, txType: 'charge', amount: amt, itemNote: body.itemNote || 'Canteen Purchase', actor: actor.username });
+    saveState(st);
+    return w as T;
+  }
+  if (p === '/api/hostel/canteen/menu') {
+    if (method === 'GET') return { items: hCanteenItems } as T;
+    if (method === 'POST') {
+      const item = { id: st.nextId++, name: body.name, category: body.category || 'Snacks', price: Number(body.price || 0), available: body.available !== false };
+      hCanteenItems.push(item);
+      saveState(st);
+      return item as T;
+    }
+  }
+  if (p.startsWith('/api/hostel/canteen/menu/')) {
+    const id = Number(p.split('/').pop());
+    const idx = hCanteenItems.findIndex((x) => Number(x.id) === id);
+    if (method === 'PATCH' && idx >= 0) {
+      hCanteenItems[idx] = { ...hCanteenItems[idx], ...body, price: Number(body.price ?? hCanteenItems[idx].price) };
+      saveState(st);
+      return hCanteenItems[idx] as T;
+    }
+    if (method === 'DELETE' && idx >= 0) {
+      hCanteenItems.splice(idx, 1);
+      saveState(st);
+      return { deleted: true, id } as T;
+    }
+  }
+
+  // --- TELANGANA OPS ---
+  const tg = (st as any).telangana || {
+    settings: { district: 'warangal', gradingSchema: 'ssc-gpa' },
+    hallTickets: [
+      { id: 'STU-1003', name: 'Rohan Patel', classGrade: 'Class 10', feeDue: 4500, attendancePct: 72, override: false, reason: '' },
+      { id: 'STU-1006', name: 'Saanvi Nair', classGrade: 'Class 10', feeDue: 0, attendancePct: 94, override: false, reason: '' }
+    ],
+    epassClaims: [
+      { id: 'EP-2026-011', studentName: 'Aarav Kumar', category: 'BC-B', amount: 6500, stage: 'Principal Verification' },
+      { id: 'EP-2026-014', studentName: 'Diya Reddy', category: 'EWS', amount: 6500, stage: 'District Officer' }
+    ],
+    apaarRecords: [
+      { id: 'STU-901', name: 'Aarav Kumar', apaar: '912345678901', verified: true },
+      { id: 'STU-802', name: 'Diya Reddy', apaar: '', verified: false }
+    ],
+    visitingLogs: [
+      { id: 1, student: 'Aarav Kumar (KB-101)', visitor: 'Sri Rajesh Kumar', slot: 'Sun 10:30', verifiedBy: 'warden' }
+    ],
+    busSmsLogs: [
+      { id: 1, route: 'Route 1 · Kazipet', delayMins: 15, lang: 'te', messageBody: 'రూట్ 1 బస్సు ఈరోజు 15 నిమిషాలు ఆలస్యంగా వస్తుంది.', createdAt: new Date().toISOString() }
+    ],
+    auditLogs: []
+  };
+  (st as any).telangana = tg;
+  if (p === '/api/hostel/telangana/overview') return tg as T;
+  if (p === '/api/hostel/telangana/settings' && method === 'POST') {
+    tg.settings = { ...tg.settings, ...body };
+    saveState(st);
+    return tg.settings as T;
+  }
+  if (p === '/api/hostel/telangana/hall-tickets/override' && method === 'POST') {
+    const row = tg.hallTickets.find((r: any) => r.id === body.studentId);
+    if (row) { row.override = Boolean(body.override); row.reason = body.reason || ''; }
+    tg.auditLogs.unshift({ id: st.nextId++, action: 'HALL_TICKET_OVERRIDE', actor: actor.username, details: `${body.studentId}: ${body.reason || 'revoked'}`, createdAt: new Date().toISOString() });
+    saveState(st);
+    return (row || {}) as T;
+  }
+  if (p === '/api/hostel/telangana/epass/advance' && method === 'POST') {
+    const stages = ['Draft', 'Principal Verification', 'District Officer', 'Sanctioned', 'Disbursed'];
+    const row = tg.epassClaims.find((r: any) => r.id === body.refId);
+    if (row) { const i = stages.indexOf(row.stage); row.stage = stages[Math.min(stages.length - 1, i + 1)]; }
+    saveState(st);
+    return (row || {}) as T;
+  }
+  if (p === '/api/hostel/telangana/apaar' && method === 'POST') {
+    const row = tg.apaarRecords.find((r: any) => r.id === body.studentId);
+    if (row) { row.apaar = body.apaar; row.verified = /^\d{12}$/.test(String(body.apaar || '')); }
+    saveState(st);
+    return (row || {}) as T;
+  }
+  if (p === '/api/hostel/telangana/visits' && method === 'POST') {
+    const v = { id: st.nextId++, ...body, verifiedBy: actor.username };
+    tg.visitingLogs.unshift(v);
+    saveState(st);
+    return v as T;
+  }
+  if (p === '/api/hostel/telangana/bus-sms' && method === 'POST') {
+    const sms = { id: st.nextId++, ...body, createdAt: new Date().toISOString() };
+    tg.busSmsLogs.unshift(sms);
+    saveState(st);
+    return sms as T;
+  }
 
   // --- AI ---
+  if (p === '/api/ai/models') {
+    return { models: ['qwen3.5:4b', 'llama3.2:3b'], activeModel: 'qwen3.5:4b', mode: 'demo' } as T;
+  }
   if (p === '/api/ai/generate' && method === 'POST') {
     const raw = String(body.prompt || '').trim();
     const clean = maskPii(raw);

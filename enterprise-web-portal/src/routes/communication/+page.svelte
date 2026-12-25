@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { page } from '$app/state';
   import {
     Activity,
     BarChart3,
@@ -14,6 +13,9 @@
     Sparkles,
     Trash2
   } from '@lucide/svelte';
+  import { readTabParam, selectTab } from '#lib/tabs.svelte';
+
+  const COMMS_TABS = ['notices', 'messages', 'alerts', 'templates', 'routing', 'consent', 'analytics'] as const;
   import SchoolShell from '#lib/components/SchoolShell.svelte';
   import Drawer from '#lib/components/Drawer.svelte';
   import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
@@ -159,18 +161,8 @@
   });
 
   $effect(() => {
-    const t = page.url.searchParams.get('tab');
-    if (
-      t === 'notices' ||
-      t === 'messages' ||
-      t === 'alerts' ||
-      t === 'templates' ||
-      t === 'routing' ||
-      t === 'consent' ||
-      t === 'analytics'
-    ) {
-      tab = t;
-    }
+    const t = readTabParam(COMMS_TABS);
+    if (t) tab = t;
   });
 
   let noticeOpen = $state(false);
@@ -543,22 +535,22 @@
 
     <section class="card">
       <div class="card-header">
-        <div class="tabs comms-tabs" style="margin-bottom: 0; border-bottom: none; width: auto; flex-wrap: wrap;">
+        <div class="tabs comms-tabs" style="margin-bottom: 0; border-bottom: none; flex-wrap: wrap;">
           <div class="tab-group" role="tablist" aria-label="Messaging">
-            <button type="button" class={`tab-btn ${tab === 'notices' ? 'active' : ''}`} onclick={() => (tab = 'notices')}>Notice Board ({notices.length})</button>
-            <button type="button" class={`tab-btn ${tab === 'messages' ? 'active' : ''}`} onclick={() => (tab = 'messages')}>Direct Messages ({messages.length})</button>
+            <button type="button" class={`tab-btn ${tab === 'notices' ? 'active' : ''}`} onclick={() => selectTab('notices', 'notices')}>Notice Board ({notices.length})</button>
+            <button type="button" class={`tab-btn ${tab === 'messages' ? 'active' : ''}`} onclick={() => selectTab('messages', 'notices')}>Direct Messages ({messages.length})</button>
           </div>
           {#if canAlerts}
             <span class="tab-divider" aria-hidden="true"></span>
             <span class="tab-kicker">Delivery Setup:</span>
             <div class="tab-group" role="tablist" aria-label="Delivery setup">
-              <button type="button" class={`tab-btn ${tab === 'alerts' ? 'active' : ''}`} onclick={() => (tab = 'alerts')}>Alert Channels &amp; Logs ({deliveries.length})</button>
-              <button type="button" class={`tab-btn ${tab === 'templates' ? 'active' : ''}`} onclick={() => (tab = 'templates')}>Templates ({templates.length})</button>
+              <button type="button" class={`tab-btn ${tab === 'alerts' ? 'active' : ''}`} onclick={() => selectTab('alerts', 'notices')}>Alert Channels &amp; Logs ({deliveries.length})</button>
+              <button type="button" class={`tab-btn ${tab === 'templates' ? 'active' : ''}`} onclick={() => selectTab('templates', 'notices')}>Templates ({templates.length})</button>
               {#if canRouteConsent}
-                <button type="button" class={`tab-btn ${tab === 'routing' ? 'active' : ''}`} onclick={() => (tab = 'routing')}>Routing ({routing.length})</button>
-                <button type="button" class={`tab-btn ${tab === 'consent' ? 'active' : ''}`} onclick={() => (tab = 'consent')}>Consent ({consentRows.length})</button>
+                <button type="button" class={`tab-btn ${tab === 'routing' ? 'active' : ''}`} onclick={() => selectTab('routing', 'notices')}>Routing ({routing.length})</button>
+                <button type="button" class={`tab-btn ${tab === 'consent' ? 'active' : ''}`} onclick={() => selectTab('consent', 'notices')}>Consent ({consentRows.length})</button>
               {/if}
-              <button type="button" class={`tab-btn ${tab === 'analytics' ? 'active' : ''}`} onclick={() => (tab = 'analytics')}>Analytics</button>
+              <button type="button" class={`tab-btn ${tab === 'analytics' ? 'active' : ''}`} onclick={() => selectTab('analytics', 'notices')}>Analytics</button>
             </div>
           {/if}
         </div>
@@ -1283,7 +1275,7 @@
             alertOpen = false;
             alertForm = { ...alertForm, title: '', message: '', studentId: '' };
             showToast(`Alert dispatched (${res.deliveries?.length || 0} external deliveries)`);
-            tab = 'alerts';
+            selectTab('alerts', 'notices');
             await loadAll(user);
           } catch (err: any) {
             showToast(err.message, true);

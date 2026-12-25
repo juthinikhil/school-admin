@@ -172,6 +172,16 @@ async function initDb(retries = 12) {
           tenant_id TEXT NOT NULL DEFAULT 'TS-WARANGAL-01'
         );
 
+        CREATE TABLE IF NOT EXISTS canteen_menu (
+          id SERIAL PRIMARY KEY,
+          name TEXT NOT NULL,
+          category TEXT NOT NULL DEFAULT 'Snacks',
+          price NUMERIC(10,2) NOT NULL CHECK (price > 0),
+          available BOOLEAN NOT NULL DEFAULT TRUE,
+          created_at TIMESTAMPTZ DEFAULT NOW(),
+          tenant_id TEXT NOT NULL DEFAULT 'TS-WARANGAL-01'
+        );
+
         CREATE TABLE IF NOT EXISTS hostel_audit_logs (
           id SERIAL PRIMARY KEY,
           actor TEXT NOT NULL,
@@ -214,6 +224,26 @@ async function initDb(retries = 12) {
               al
             );
           }
+        }
+      }
+
+      const cmCount = await pool.query('SELECT COUNT(*)::int AS c FROM canteen_menu');
+      if (cmCount.rows[0].c === 0) {
+        const items = [
+          ['Hot Badam Milk', 'Drinks', 20],
+          ['Steamed Idli (2 pcs)', 'Snacks', 25],
+          ['Veg Puff', 'Snacks', 20],
+          ['Seasonal Fruit Cup', 'Healthy', 30],
+          ['Sprouts Chaat Bowl', 'Healthy', 25],
+          ['Ragi Malt Cup', 'Drinks', 15],
+          ['Samosa (2 pcs)', 'Snacks', 20],
+          ['Lemon Juice', 'Drinks', 15]
+        ];
+        for (const [name, category, price] of items) {
+          await pool.query(
+            `INSERT INTO canteen_menu (name, category, price, available) VALUES ($1,$2,$3,TRUE)`,
+            [name, category, price]
+          );
         }
       }
 
@@ -341,6 +371,49 @@ app.post('/rooms', requireRole(['Principal', 'Staff']), async (req, res) => {
   }
 });
 
+app.patch('/rooms/:id', requireRole(['Principal', 'Staff']), async (req, res) => {
+  try {
+    const tenantId = resolveTenantId(req);
+    const { blockName, roomNo, floorLabel, wing, capacity, wardenName, status } = req.body || {};
+    const sets = [];
+    const params = [];
+    if (blockName !== undefined) { params.push(String(blockName).trim()); sets.push(`block_name = $${params.length}`); }
+    if (roomNo !== undefined) { params.push(String(roomNo).trim()); sets.push(`room_no = $${params.length}`); }
+    if (floorLabel !== undefined) { params.push(String(floorLabel).trim()); sets.push(`floor_label = $${params.length}`); }
+    if (wing !== undefined && ['Boys', 'Girls', 'Staff'].includes(wing)) { params.push(wing); sets.push(`wing = $${params.length}`); }
+    if (capacity !== undefined) { params.push(Math.max(1, Math.min(20, Number(capacity) || 4))); sets.push(`capacity = $${params.length}`); }
+    if (wardenName !== undefined) { params.push(String(wardenName).trim()); sets.push(`warden_name = $${params.length}`); }
+    if (status !== undefined && ['Available', 'Full', 'Maintenance'].includes(status)) { params.push(status); sets.push(`status = $${params.length}`); }
+    if (sets.length === 0) return res.status(400).json({ error: 'No fields to update' });
+    params.push(Number(req.params.id), tenantId);
+    const r = await pool.query(
+      `UPDATE hostel_rooms SET ${sets.join(', ')}
+       WHERE id = $${params.length - 1} AND tenant_id = $${params.length}
+       RETURNING id, block_name AS "blockName", room_no AS "roomNo", floor_label AS "floorLabel", wing, capacity, occupied, warden_name AS "wardenName", status`,
+      params
+    );
+    if (r.rows.length === 0) return res.status(404).json({ error: 'Room not found' });
+    await logAudit(req.user.username, req.user.role, 'UPDATE_ROOM', `${r.rows[0].blockName} ${r.rows[0].roomNo}`, tenantId);
+    res.json(r.rows[0]);
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to update room', details: err.message });
+  }
+});
+
+app.delete('/rooms/:id', requireRole(['Principal', 'Staff']), async (req, res) => {
+  try {
+    const tenantId = resolveTenantId(req);
+    const check = await pool.query('SELECT occupied, room_no FROM hostel_rooms WHERE id = $1 AND tenant_id = $2', [Number(req.params.id), tenantId]);
+    if (check.rows.length === 0) return res.status(404).json({ error: 'Room not found' });
+    if (Number(check.rows[0].occupied) > 0) return res.status(409).json({ error: 'Vacate active bed allocations before deleting this room' });
+    await pool.query('DELETE FROM hostel_rooms WHERE id = $1 AND tenant_id = $2', [Number(req.params.id), tenantId]);
+    await logAudit(req.user.username, req.user.role, 'DELETE_ROOM', `Deleted room ${check.rows[0].room_no}`, tenantId);
+    res.json({ deleted: true, id: req.params.id });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to delete room', details: err.message });
+  }
+});
+
 app.get('/allocations', async (req, res) => {
   try {
     const tenantId = resolveTenantId(req);
@@ -403,6 +476,39 @@ app.post('/allocations', requireRole(['Principal', 'Staff']), async (req, res) =
   } catch (err) {
     await client.query('ROLLBACK').catch(() => {});
     res.status(500).json({ error: 'Failed to allocate bed', details: err.message });
+  } finally {
+    client.release();
+  }
+});
+
+app.delete('/allocations/:id', requireRole(['Principal', 'Staff']), async (req, res) => {
+  const client = await pool.connect();
+  try {
+    const tenantId = resolveTenantId(req);
+    await client.query('BEGIN');
+    const del = await client.query(
+      `UPDATE hostel_allocations SET status = 'Vacated'
+       WHERE id = $1 AND tenant_id = $2 AND status = 'Active'
+       RETURNING id, room_id, student_name`,
+      [Number(req.params.id), tenantId]
+    );
+    if (del.rows.length === 0) {
+      await client.query('ROLLBACK');
+      return res.status(404).json({ error: 'Active allocation not found' });
+    }
+    await client.query(
+      `UPDATE hostel_rooms
+       SET occupied = GREATEST(0, occupied - 1),
+           status = CASE WHEN status = 'Maintenance' THEN 'Maintenance' ELSE 'Available' END
+       WHERE id = $1 AND tenant_id = $2`,
+      [del.rows[0].room_id, tenantId]
+    );
+    await client.query('COMMIT');
+    await logAudit(req.user.username, req.user.role, 'VACATE_BED', `Vacated ${del.rows[0].student_name}`, tenantId);
+    res.json({ vacated: true, id: req.params.id });
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    res.status(500).json({ error: 'Failed to vacate bed', details: err.message });
   } finally {
     client.release();
   }
@@ -738,6 +844,82 @@ app.post('/canteen/wallets/charge', requireRole(['Principal', 'Accountant', 'Sta
     res.status(500).json({ error: 'Failed to charge canteen wallet', details: err.message });
   } finally {
     client.release();
+  }
+});
+
+// Canteen Menu Items CRUD
+app.get('/canteen/menu', requireRole([]), async (req, res) => {
+  try {
+    const tenantId = resolveTenantId(req);
+    const r = await pool.query(
+      `SELECT id, name, category, price::float AS price, available, created_at AS "createdAt"
+       FROM canteen_menu WHERE tenant_id = $1 ORDER BY category, name`,
+      [tenantId]
+    );
+    res.json({ items: r.rows });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to load canteen menu', details: err.message });
+  }
+});
+
+app.post('/canteen/menu', requireRole(['Principal', 'Staff', 'Accountant']), async (req, res) => {
+  try {
+    const tenantId = resolveTenantId(req);
+    const { name, category = 'Snacks', price, available = true } = req.body || {};
+    const numPrice = Number(price);
+    if (!name || !Number.isFinite(numPrice) || numPrice <= 0) {
+      return res.status(400).json({ error: 'name and positive price are required' });
+    }
+    const r = await pool.query(
+      `INSERT INTO canteen_menu (name, category, price, available, tenant_id)
+       VALUES ($1, $2, $3, $4, $5)
+       RETURNING id, name, category, price::float AS price, available, created_at AS "createdAt"`,
+      [String(name).trim(), String(category).trim() || 'Snacks', numPrice, Boolean(available), tenantId]
+    );
+    await logAudit(req.user.username, req.user.role, 'CREATE_CANTEEN_ITEM', `${r.rows[0].name} (₹${numPrice})`, tenantId);
+    res.status(201).json(r.rows[0]);
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to add canteen item', details: err.message });
+  }
+});
+
+app.patch('/canteen/menu/:id', requireRole(['Principal', 'Staff', 'Accountant']), async (req, res) => {
+  try {
+    const tenantId = resolveTenantId(req);
+    const { name, category, price, available } = req.body || {};
+    const sets = [];
+    const params = [];
+    if (name !== undefined) { params.push(String(name).trim()); sets.push(`name = $${params.length}`); }
+    if (category !== undefined) { params.push(String(category).trim()); sets.push(`category = $${params.length}`); }
+    if (price !== undefined) {
+      const p = Number(price);
+      if (!Number.isFinite(p) || p <= 0) return res.status(400).json({ error: 'price must be positive' });
+      params.push(p); sets.push(`price = $${params.length}`);
+    }
+    if (available !== undefined) { params.push(Boolean(available)); sets.push(`available = $${params.length}`); }
+    if (sets.length === 0) return res.status(400).json({ error: 'No fields to update' });
+    params.push(Number(req.params.id), tenantId);
+    const r = await pool.query(
+      `UPDATE canteen_menu SET ${sets.join(', ')}
+       WHERE id = $${params.length - 1} AND tenant_id = $${params.length}
+       RETURNING id, name, category, price::float AS price, available`,
+      params
+    );
+    if (r.rows.length === 0) return res.status(404).json({ error: 'Canteen item not found' });
+    res.json(r.rows[0]);
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to update canteen item', details: err.message });
+  }
+});
+
+app.delete('/canteen/menu/:id', requireRole(['Principal', 'Staff', 'Accountant']), async (req, res) => {
+  try {
+    const tenantId = resolveTenantId(req);
+    const r = await pool.query('DELETE FROM canteen_menu WHERE id = $1 AND tenant_id = $2 RETURNING id', [Number(req.params.id), tenantId]);
+    if (r.rows.length === 0) return res.status(404).json({ error: 'Canteen item not found' });
+    res.json({ deleted: true, id: req.params.id });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to delete canteen item', details: err.message });
   }
 });
 

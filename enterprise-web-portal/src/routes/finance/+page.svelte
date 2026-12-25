@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { page } from '$app/state';
   import SchoolShell from '#lib/components/SchoolShell.svelte';
   import Drawer from '#lib/components/Drawer.svelte';
   import QrSvg from '#lib/components/QrSvg.svelte';
@@ -7,6 +6,9 @@
   import ErrorState from '#lib/components/ErrorState.svelte';
   import { downloadPdfDocument } from '#lib/pdf-export';
   import { IS_STATIC_DEMO, apiFetch, canAccess, getActiveTenantId, getChildIds, getToken, inr, showToast, type UserProfile } from '#lib/school.svelte';
+  import { readTabParam, selectTab } from '#lib/tabs.svelte';
+
+  const FIN_TABS = ['ledger', 'struct', 'credit'] as const;
 
   let tab = $state<'ledger' | 'struct' | 'credit'>('ledger');
   let loading = $state(true);
@@ -22,8 +24,8 @@
   let cnReason = $state('Fee concession / billing correction');
 
   $effect(() => {
-    const t = page.url.searchParams.get('tab');
-    if (t === 'ledger' || t === 'struct' || t === 'credit') tab = t;
+    const t = readTabParam(FIN_TABS);
+    if (t) tab = t;
   });
 
   let invOpen = $state(false);
@@ -239,9 +241,9 @@
     <section class="card">
       <div class="card-header">
         <div class="tabs" style="margin-bottom: 0; border-bottom: none; width: auto;">
-          <button type="button" class={`tab-btn ${tab === 'ledger' ? 'active' : ''}`} onclick={() => (tab = 'ledger')}>Fee Ledger &amp; Receipts</button>
-          <button type="button" class={`tab-btn ${tab === 'struct' ? 'active' : ''}`} onclick={() => (tab = 'struct')}>Class Fee Structure (₹)</button>
-          <button type="button" class={`tab-btn ${tab === 'credit' ? 'active' : ''}`} onclick={() => (tab = 'credit')}>Credit Notes ({creditNotes.length})</button>
+          <button type="button" class={`tab-btn ${tab === 'ledger' ? 'active' : ''}`} onclick={() => selectTab('ledger', 'ledger')}>Fee Ledger &amp; Receipts</button>
+          <button type="button" class={`tab-btn ${tab === 'struct' ? 'active' : ''}`} onclick={() => selectTab('struct', 'ledger')}>Class Fee Structure (₹)</button>
+          <button type="button" class={`tab-btn ${tab === 'credit' ? 'active' : ''}`} onclick={() => selectTab('credit', 'ledger')}>Credit Notes ({creditNotes.length})</button>
         </div>
         <div class="chip-row no-print">
           <button class="btn btn-sm desktop-only-tools" onclick={downloadStatementPdf} type="button">Statement PDF ↓</button>

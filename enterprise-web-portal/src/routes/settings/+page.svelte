@@ -1,7 +1,9 @@
 <script lang="ts">
-  import { page } from '$app/state';
   import SchoolShell from '#lib/components/SchoolShell.svelte';
   import Avatar from '#lib/components/Avatar.svelte';
+  import { readTabParam, selectTab } from '#lib/tabs.svelte';
+
+  const SET_TABS = ['profile', 'setup', 'tenants'] as const;
   import {
     ACCENT_THEMES,
     DEFAULT_SITE_SETTINGS,
@@ -50,8 +52,8 @@
   let newTenant = $state({ id: '', schoolName: '', city: 'Hyderabad', board: 'CBSE (Classes 1-10)', udiseCode: '' });
 
   $effect(() => {
-    const t = page.url.searchParams.get('tab');
-    if (t === 'profile' || t === 'setup' || t === 'tenants') tab = t;
+    const t = readTabParam(SET_TABS);
+    if (t) tab = t;
   });
 
   async function loadSettings(user: UserProfile) {
@@ -242,9 +244,9 @@
 
     {#if isPrincipal}
       <div class="tabs">
-        <button type="button" class={`tab-btn ${tab === 'profile' ? 'active' : ''}`} onclick={() => (tab = 'profile')}>Profile &amp; Security</button>
-        <button type="button" class={`tab-btn ${tab === 'setup' ? 'active' : ''}`} onclick={() => (tab = 'setup')}>Website &amp; School Customizer</button>
-        <button type="button" class={`tab-btn ${tab === 'tenants' ? 'active' : ''}`} onclick={() => (tab = 'tenants')}>Multi-School Branches ({tenants.length || 1})</button>
+        <button type="button" class={`tab-btn ${tab === 'profile' ? 'active' : ''}`} onclick={() => selectTab('profile', 'profile')}>Profile &amp; Security</button>
+        <button type="button" class={`tab-btn ${tab === 'setup' ? 'active' : ''}`} onclick={() => selectTab('setup', 'profile')}>Website &amp; School Customizer</button>
+        <button type="button" class={`tab-btn ${tab === 'tenants' ? 'active' : ''}`} onclick={() => selectTab('tenants', 'profile')}>Multi-School Branches ({tenants.length || 1})</button>
       </div>
     {/if}
 

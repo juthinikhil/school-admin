@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { page } from '$app/state';
+  import { readTabParam, selectTab } from '#lib/tabs.svelte';
   import {
     Building2,
     CheckCircle2,
@@ -116,10 +116,8 @@
   let auditFilter = $state('');
 
   $effect(() => {
-    const t = page.url.searchParams.get('tab');
-    if (t === 'branches' || t === 'setup' || t === 'people' || t === 'audit') {
-      tab = t;
-    }
+    const t = readTabParam<AdminTab>(['branches', 'setup', 'people', 'audit']);
+    if (t) tab = t;
   });
 
   function isAdmin(u: UserProfile | null): boolean {
@@ -438,7 +436,7 @@
           role="tab"
           aria-selected={tab === 'branches'}
           class={`tab-btn ${tab === 'branches' ? 'active' : ''}`}
-          onclick={() => (tab = 'branches')}
+          onclick={() => selectTab('branches', 'branches')}
         >
           <Building2 size={14} style="vertical-align: -2px; margin-right: 5px;" />
           Branches ({branches.length})
@@ -449,7 +447,7 @@
           aria-selected={tab === 'setup'}
           class={`tab-btn ${tab === 'setup' ? 'active' : ''}`}
           onclick={() => {
-            tab = 'setup';
+            selectTab('setup', 'branches');
             if (selectedBranchId && !setupData) loadSetup(selectedBranchId);
           }}
         >
@@ -461,7 +459,7 @@
           role="tab"
           aria-selected={tab === 'people'}
           class={`tab-btn ${tab === 'people' ? 'active' : ''}`}
-          onclick={() => (tab = 'people')}
+          onclick={() => selectTab('people', 'branches')}
         >
           <Users size={14} style="vertical-align: -2px; margin-right: 5px;" />
           People &amp; Roles ({users.length})
@@ -471,7 +469,7 @@
           role="tab"
           aria-selected={tab === 'audit'}
           class={`tab-btn ${tab === 'audit' ? 'active' : ''}`}
-          onclick={() => (tab = 'audit')}
+          onclick={() => selectTab('audit', 'branches')}
         >
           <ShieldCheck size={14} style="vertical-align: -2px; margin-right: 5px;" />
           Audit ({auditLogs.length})
@@ -588,7 +586,7 @@
                             class="btn btn-sm"
                             onclick={() => {
                               selectedBranchId = b.id;
-                              tab = 'setup';
+                              selectTab('setup', 'branches');
                               loadSetup(b.id);
                             }}
                           >

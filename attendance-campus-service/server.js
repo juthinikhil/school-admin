@@ -662,16 +662,36 @@ app.post('/transport', requireRole(['Principal', 'Staff']), async (req, res) => 
 
 app.patch('/transport/:id', requireRole(['Principal', 'Staff']), async (req, res) => {
   try {
-    const { morningStatus } = req.body || {};
-    if (!morningStatus) return res.status(400).json({ error: 'morningStatus is required' });
+    const { routeName, vehicleNo, driverName, driverPhone, stops, morningStatus } = req.body || {};
+    const sets = [];
+    const params = [];
+    if (routeName !== undefined) { params.push(String(routeName).trim()); sets.push(`route_name = $${params.length}`); }
+    if (vehicleNo !== undefined) { params.push(String(vehicleNo).trim()); sets.push(`vehicle_no = $${params.length}`); }
+    if (driverName !== undefined) { params.push(String(driverName).trim()); sets.push(`driver_name = $${params.length}`); }
+    if (driverPhone !== undefined) { params.push(String(driverPhone).trim()); sets.push(`driver_phone = $${params.length}`); }
+    if (stops !== undefined) { params.push(String(stops).trim()); sets.push(`stops = $${params.length}`); }
+    if (morningStatus !== undefined) { params.push(String(morningStatus).trim()); sets.push(`morning_status = $${params.length}`); }
+    if (sets.length === 0) return res.status(400).json({ error: 'Provide at least one route field to update' });
+    params.push(req.params.id);
     const result = await pool.query(
-      'UPDATE transport_routes SET morning_status = $1 WHERE id = $2 RETURNING id, route_name AS "routeName", morning_status AS "morningStatus"',
-      [morningStatus.trim(), req.params.id]
+      `UPDATE transport_routes SET ${sets.join(', ')} WHERE id = $${params.length}
+       RETURNING id, route_name AS "routeName", vehicle_no AS "vehicleNo", driver_name AS "driverName", driver_phone AS "driverPhone", stops, morning_status AS "morningStatus"`,
+      params
     );
     if (result.rows.length === 0) return res.status(404).json({ error: 'Route not found' });
     res.json(result.rows[0]);
   } catch (err) {
     res.status(500).json({ error: 'Failed to update route', details: err.message });
+  }
+});
+
+app.delete('/transport/:id', requireRole(['Principal', 'Staff']), async (req, res) => {
+  try {
+    const result = await pool.query('DELETE FROM transport_routes WHERE id = $1 RETURNING id', [req.params.id]);
+    if (result.rows.length === 0) return res.status(404).json({ error: 'Route not found' });
+    res.json({ deleted: true, id: req.params.id });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to delete route', details: err.message });
   }
 });
 

@@ -2,11 +2,19 @@
   import SchoolShell from '#lib/components/SchoolShell.svelte';
   import { downloadPdfDocument } from '#lib/pdf-export';
   import { apiFetch, inr, showToast, tenantState, tr, type UserProfile } from '#lib/school.svelte';
+  import { readTabParam, selectTab } from '#lib/tabs.svelte';
+
+  const TG_TABS = ['hallticket', 'epass', 'apaar', 'ssc_gpa', 'calendar', 'sms_bus', 'audit'] as const;
 
   type DistrictKey = 'hanamkonda' | 'hyderabad' | 'karimnagar' | 'khammam' | 'nizamabad';
   type TabKey = 'hallticket' | 'epass' | 'apaar' | 'ssc_gpa' | 'calendar' | 'sms_bus' | 'audit';
 
   let tab = $state<TabKey>('hallticket');
+
+  $effect(() => {
+    const t = readTabParam(TG_TABS);
+    if (t) tab = t;
+  });
   let district = $state<DistrictKey>('hanamkonda');
   let gradingSchema = $state<'TG_SSC_GPA' | 'CBSE_PCT'>('TG_SSC_GPA');
   let smsLang = $state<'te' | 'en' | 'ur'>('te');
@@ -281,7 +289,7 @@
           { id: 'sms_bus', label: 'SMS Bus & Gurukul' },
           { id: 'audit', label: `Audit Trail (${auditLogs.length})` }
         ] as t}
-          <button type="button" class={`chip ${tab === t.id ? 'active' : ''}`} onclick={() => (tab = t.id as TabKey)}>
+          <button type="button" class={`chip ${tab === t.id ? 'active' : ''}`} onclick={() => selectTab(t.id as TabKey, 'hallticket')}>
             {t.label}
           </button>
         {/each}
