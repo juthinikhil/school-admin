@@ -3731,7 +3731,13 @@
   @media (max-width: 680px) {
     .masthead-inner {
       height: 3.625rem;
-      padding: 0 0.875rem;
+      padding: 0 0.75rem;
+      gap: 0.4375rem;
+    }
+
+    .mast-actions {
+      gap: 0.3125rem;
+      margin-left: auto;
     }
 
     .mast-logo { width: 1.875rem; height: 1.875rem; }
@@ -3740,17 +3746,30 @@
 
     .mast-brand-copy small { display: none; }
 
-    .mast-lang { display: none; }
+    .mast-lang {
+      display: inline-flex;
+      height: 1.875rem;
+    }
 
-    .mast-signin { display: none; }
+    .mast-lang button {
+      padding: 0 0.4375rem;
+      font-size: 0.65rem;
+    }
 
-    .mast-cta {
-      height: 2rem;
-      padding: 0 0.625rem;
+    .mast-signin {
+      display: inline-flex;
+      height: 1.875rem;
+      padding: 0 0.5rem;
       font-size: 0.72rem;
     }
 
-    .mast-cta span { max-width: 6.875rem; overflow: hidden; text-overflow: ellipsis; }
+    .mast-cta {
+      height: 1.875rem;
+      padding: 0 0.5rem;
+      font-size: 0.7rem;
+    }
+
+    .mast-cta span { display: none; }
 
     .hero { padding: 2.125rem 0 2.875rem; }
 

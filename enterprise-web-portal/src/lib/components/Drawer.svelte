@@ -79,7 +79,7 @@
   .df-drawer-backdrop {
     position: fixed;
     inset: 0;
-    z-index: 70;
+    z-index: 100;
     display: flex;
     justify-content: flex-end;
     background-color: var(--bg-scrim);

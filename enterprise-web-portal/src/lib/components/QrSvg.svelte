@@ -59,10 +59,11 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    padding: 0.3125rem;
+    padding: 0.375rem;
     background-color: #FCF9F2;
-    border: 1px solid var(--rule-ink);
-    border-radius: var(--radius-none);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-control);
+    box-shadow: var(--shadow-raised-xs);
     flex-shrink: 0;
   }
 

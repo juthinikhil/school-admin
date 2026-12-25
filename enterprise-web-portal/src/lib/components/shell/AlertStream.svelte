@@ -190,10 +190,21 @@
     position: absolute;
     top: calc(100% + 0.5rem);
     right: 0;
-    z-index: 65;
+    z-index: 80;
     width: min(23.75rem, calc(100vw - 1.5rem));
     max-height: 28.75rem;
     overflow-y: auto;
+  }
+
+  @media (max-width: 768px) {
+    .notif-popover {
+      position: fixed;
+      top: calc(var(--masthead-height) + 0.375rem);
+      left: 0.75rem;
+      right: 0.75rem;
+      width: auto;
+      max-height: calc(100dvh - var(--masthead-height) - var(--dock-height) - 1.5rem);
+    }
   }
 
   .notif-backdrop {

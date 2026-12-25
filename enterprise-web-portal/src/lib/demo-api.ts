@@ -1149,6 +1149,108 @@ export async function demoApiFetch<T = any>(path: string, options: RequestInit =
     saveState(st);
     return { verified: true, invoice: st.invoices[idx] } as T;
   }
+  const pgCfg: any = (st as any).paymentGateway || {
+    provider: 'upi_direct',
+    mode: 'sandbox',
+    enabled: true,
+    upiId: 'jananvarta.fees@sbi',
+    merchantName: 'Telangana State Model High School',
+    keyId: '',
+    hasSecret: false,
+    secretHint: '',
+    hasWebhookSecret: false,
+    webhookSecretHint: '',
+    callbackUrl: '',
+    webhookPath: '/api/billing/webhooks/payment',
+    readyForCheckout: true,
+    updatedBy: 'system',
+    updatedAt: new Date().toISOString()
+  };
+  (st as any).paymentGateway = pgCfg;
+  const pgOrders: any[] = (st as any).paymentOrders || [];
+  (st as any).paymentOrders = pgOrders;
+  if (p === '/api/billing/gateway/config') {
+    if (method === 'PUT') {
+      Object.assign(pgCfg, {
+        provider: body.provider || pgCfg.provider,
+        mode: body.mode === 'live' ? 'live' : 'sandbox',
+        enabled: body.enabled !== undefined ? Boolean(body.enabled) : pgCfg.enabled,
+        upiId: String(body.upiId ?? pgCfg.upiId).trim() || 'jananvarta.fees@sbi',
+        merchantName: String(body.merchantName ?? pgCfg.merchantName).trim() || 'Jananvarta School',
+        keyId: String(body.keyId ?? pgCfg.keyId).trim(),
+        hasSecret: Boolean(body.keySecret || pgCfg.hasSecret),
+        secretHint: body.keySecret ? `••••${String(body.keySecret).slice(-4)}` : pgCfg.secretHint,
+        hasWebhookSecret: Boolean(body.webhookSecret || pgCfg.hasWebhookSecret),
+        webhookSecretHint: body.webhookSecret ? `••••${String(body.webhookSecret).slice(-4)}` : pgCfg.webhookSecretHint,
+        callbackUrl: String(body.callbackUrl ?? pgCfg.callbackUrl).trim(),
+        updatedBy: actor.username,
+        updatedAt: new Date().toISOString()
+      });
+      pgCfg.readyForCheckout = Boolean(pgCfg.enabled);
+      saveState(st);
+    }
+    return { config: pgCfg } as T;
+  }
+  if (p === '/api/billing/gateway/test' && method === 'POST') {
+    return {
+      ok: Boolean(pgCfg.enabled),
+      provider: pgCfg.provider,
+      mode: pgCfg.mode,
+      message: pgCfg.enabled
+        ? `Demo ${pgCfg.provider} (${pgCfg.mode}) checkout is ready (${pgCfg.upiId}).`
+        : 'Payment portal is disabled.'
+    } as T;
+  }
+  if (p === '/api/billing/orders' && method === 'GET') {
+    const restricted = actor.role === 'Parent' || actor.role === 'Student';
+    const allowed = actor.linkedStudentIds?.length ? actor.linkedStudentIds : [actor.linkedStudentId || actor.username];
+    return { orders: restricted ? pgOrders.filter((o) => allowed.includes(o.studentId)) : pgOrders } as T;
+  }
+  if (p === '/api/billing/orders' && method === 'POST') {
+    const inv = st.invoices.find((i) => String(i.id) === String(body.invoiceId));
+    if (!inv) throw new Error('Invoice not found');
+    const orderId = `ORD-${Date.now().toString(36).toUpperCase()}`;
+    const ord = {
+      id: orderId,
+      invoiceId: inv.id,
+      studentId: inv.studentId,
+      amount: Number(inv.amount),
+      currency: 'INR',
+      provider: pgCfg.provider,
+      mode: 'sandbox',
+      gatewayOrderId: orderId,
+      gatewayPaymentId: '',
+      paymentMethod: body.paymentMethod || 'UPI',
+      status: 'created',
+      createdBy: actor.username,
+      createdAt: new Date().toISOString()
+    };
+    pgOrders.unshift(ord);
+    saveState(st);
+    const upiUri = `upi://pay?pa=${encodeURIComponent(pgCfg.upiId)}&pn=${encodeURIComponent(pgCfg.merchantName)}&am=${Number(inv.amount).toFixed(2)}&cu=INR&tr=${encodeURIComponent(orderId)}`;
+    return { order: ord, invoice: inv, upiUri, upiId: pgCfg.upiId, merchantName: pgCfg.merchantName, checkout: {} } as T;
+  }
+  if (p === '/api/billing/orders/verify' && method === 'POST') {
+    const ord = pgOrders.find((o) => o.id === body.orderId);
+    if (!ord) throw new Error('Payment order not found');
+    const ref = String(body.reference || body.gatewayPaymentId || `DEMO-${Date.now().toString().slice(-8)}`).trim();
+    ord.status = 'paid';
+    ord.gatewayPaymentId = ref;
+    ord.paymentMethod = body.paymentMethod || ord.paymentMethod;
+    ord.paidAt = new Date().toISOString();
+    const invIdx = st.invoices.findIndex((i) => String(i.id) === String(ord.invoiceId));
+    if (invIdx >= 0) {
+      st.invoices[invIdx] = {
+        ...st.invoices[invIdx],
+        status: 'Paid',
+        paymentMode: `${ord.provider === 'upi_direct' ? 'UPI' : `${ord.provider} (Demo)`}`,
+        paymentRef: ref,
+        paidAt: ord.paidAt
+      };
+    }
+    saveState(st);
+    return { verified: true, reference: ref, orderId: ord.id, invoice: invIdx >= 0 ? st.invoices[invIdx] : null } as T;
+  }
 
   // --- COMMS ---
   if (p === '/api/comms/notices') {

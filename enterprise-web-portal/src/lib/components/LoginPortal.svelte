@@ -378,7 +378,7 @@
             class:active={mode === 'otp'}
             onclick={() => { mode = 'otp'; authError = ''; }}
           >
-            {tr('One-Time Code', 'వన్‌టైమ్ కోడ్')}
+            {tr('OTP', 'OTP')}
           </button>
           <button
             type="button"
@@ -398,7 +398,7 @@
             class:active={mode === 'reg'}
             onclick={() => { mode = 'reg'; authError = ''; }}
           >
-            {tr('Create account', 'ఖాతా సృష్టించండి')}
+            {tr('Register', 'కొత్త ఖాతా')}
           </button>
         </div>
 
@@ -620,6 +620,7 @@
   .login-split {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
     min-height: 100dvh;
     background-color: var(--bg-stage);
   }
@@ -627,6 +628,7 @@
   @media (min-width: 960px) {
     .login-split {
       grid-template-columns: minmax(0, 44%) minmax(0, 56%);
+      grid-template-rows: minmax(0, 1fr);
     }
   }
 
@@ -637,7 +639,7 @@
     background-color: var(--sidebar-bg);
     border-right: 1px solid var(--sidebar-border);
     color: var(--sidebar-ink);
-    min-height: 11.875rem;
+    min-height: auto;
   }
 
   .login-brand-panel::before {
@@ -907,14 +909,16 @@
     border: 1px solid transparent;
     background: transparent;
     color: var(--ink-secondary);
-    height: 1.875rem;
-    padding: 0 0.5rem;
+    height: 2rem;
+    padding: 0 0.375rem;
     border-radius: var(--radius-control);
     font-family: var(--font-sans);
     font-size: 0.78rem;
     font-weight: 500;
     cursor: pointer;
     white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
     transition:
       background-color var(--dur-ui) var(--ease-os),
       color var(--dur-ui) var(--ease-os),
@@ -972,17 +976,17 @@
     position: relative;
   }
 
-  .input-icon-wrap :global(.has-left-icon) {
-    padding-left: 2.125rem;
+  .input-icon-wrap input.has-left-icon {
+    padding-left: 2.375rem !important;
   }
 
-  .input-icon-wrap :global(.has-right-icon) {
-    padding-right: 2.375rem;
+  .input-icon-wrap input.has-right-icon {
+    padding-right: 2.5rem !important;
   }
 
-  .input-icon-wrap :global(.has-both-icons) {
-    padding-left: 2.125rem;
-    padding-right: 2.375rem;
+  .input-icon-wrap input.has-both-icons {
+    padding-left: 2.375rem !important;
+    padding-right: 2.5rem !important;
   }
 
   .input-icon {

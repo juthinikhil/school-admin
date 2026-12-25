@@ -401,6 +401,10 @@
               <a class="btn btn-primary btn-sm" href={appHref('/finance?tab=struct')}>Open Fee Bands →</a>
             </div>
             <div class="list-item">
+              <div><strong>Configure Payment Gateway Portal</strong><small>Connect Razorpay, PhonePe, Cashfree, Stripe or Direct UPI QR &amp; webhooks</small></div>
+              <a class="btn btn-primary btn-sm" href={appHref('/finance?tab=payments')}>Open Payment Portal →</a>
+            </div>
+            <div class="list-item">
               <div><strong>Upload School Documents &amp; Templates</strong><small>Add admission forms, syllabus PDFs &amp; circulars</small></div>
               <a class="btn btn-soft btn-sm" href={appHref('/schoolinfo?tab=docs')}>Open Document Vault →</a>
             </div>

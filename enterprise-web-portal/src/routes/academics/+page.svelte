@@ -89,7 +89,7 @@
 
     <section class="card">
       <div class="card-header">
-        <div class="tabs" style="margin-bottom: 0; border-bottom: none; width: auto;">
+        <div class="tabs">
           <button type="button" class={`tab-btn ${tab === 'courses' ? 'active' : ''}`} onclick={() => selectTab('courses', 'courses')}>Subjects</button>
           <button type="button" class={`tab-btn ${tab === 'asgn' ? 'active' : ''}`} onclick={() => selectTab('asgn', 'courses')}>Homework</button>
           <button type="button" class={`tab-btn ${tab === 'recaps' ? 'active' : ''}`} onclick={() => selectTab('recaps', 'courses')}>Daily Recaps</button>

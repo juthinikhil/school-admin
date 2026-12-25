@@ -174,7 +174,7 @@
 
     <section class="card">
       <div class="card-header">
-        <div class="tabs" style="margin-bottom: 0; border-bottom: none; width: auto;">
+        <div class="tabs">
           <button type="button" class={`tab-btn ${tab === 'reg' ? 'active' : ''}`} onclick={() => selectTab('reg', 'reg')}>Class Attendance</button>
           <button type="button" class={`tab-btn ${tab === 'abs' ? 'active' : ''}`} onclick={() => selectTab('abs', 'reg')}>Uninformed Absences</button>
           <button type="button" class={`tab-btn ${tab === 'hw' ? 'active' : ''}`} onclick={() => selectTab('hw', 'reg')}>Pending Homework</button>

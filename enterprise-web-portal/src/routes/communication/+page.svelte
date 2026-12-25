@@ -535,7 +535,7 @@
 
     <section class="card">
       <div class="card-header">
-        <div class="tabs comms-tabs" style="margin-bottom: 0; border-bottom: none; flex-wrap: wrap;">
+        <div class="tabs comms-tabs">
           <div class="tab-group" role="tablist" aria-label="Messaging">
             <button type="button" class={`tab-btn ${tab === 'notices' ? 'active' : ''}`} onclick={() => selectTab('notices', 'notices')}>Notice Board ({notices.length})</button>
             <button type="button" class={`tab-btn ${tab === 'messages' ? 'active' : ''}`} onclick={() => selectTab('messages', 'notices')}>Direct Messages ({messages.length})</button>
@@ -1392,16 +1392,40 @@
     box-shadow: none;
     padding: 0;
     gap: 0.5rem;
+    flex-direction: column;
+    align-items: stretch;
   }
 
   .tab-group {
     display: flex;
     align-items: center;
     gap: 0.25rem;
+    max-width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
     padding: 0.25rem;
     border-radius: var(--radius-panel);
     background: var(--bg-subtle);
     box-shadow: var(--shadow-inset-sm);
+  }
+
+  .tab-group::-webkit-scrollbar {
+    display: none;
+  }
+
+  @media (min-width: 1024px) {
+    .comms-tabs {
+      flex-direction: row;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+  }
+
+  @media (max-width: 1023px) {
+    .tab-divider {
+      display: none;
+    }
   }
 
   .tab-divider {
