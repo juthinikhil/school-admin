@@ -9,7 +9,7 @@
   let tab = $state<'courses' | 'asgn' | 'recaps' | 'subs' | 'grades' | 'quizzes' | 'syl' | 'cosch'>('courses');
 
   $effect(() => {
-    const t = readTabParam(['courses', 'asgn', 'recaps', 'subs', 'grades', 'quizzes', 'syl', 'cosch']);
+    const t = readTabParam(['courses', 'asgn', 'recaps', 'subs', 'grades', 'quizzes', 'syl', 'cosch'] as const, 'courses');
     if (t) tab = t;
   });
   let loading = $state(true);

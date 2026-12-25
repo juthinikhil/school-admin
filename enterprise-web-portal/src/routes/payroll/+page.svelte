@@ -10,7 +10,7 @@
   let tab = $state<'slips' | 'expenses' | 'structures' | 'audit'>('slips');
 
   $effect(() => {
-    const t = readTabParam(['slips', 'expenses', 'structures', 'audit'] as const);
+    const t = readTabParam(['slips', 'expenses', 'structures', 'audit'] as const, 'slips');
     if (t) tab = t;
   });
   let loading = $state(true);

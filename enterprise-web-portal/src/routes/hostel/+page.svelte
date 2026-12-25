@@ -7,7 +7,7 @@
   import EmptyState from '#lib/components/EmptyState.svelte';
   import ErrorState from '#lib/components/ErrorState.svelte';
   import QrSvg from '#lib/components/QrSvg.svelte';
-  import { readTabParam, selectTab } from '#lib/tabs.svelte';
+  import { getActiveUrl, readTabParam, selectTab } from '#lib/tabs.svelte';
   import {
     apiFetch,
     canAccess,
@@ -59,17 +59,18 @@
   let menuForm = $state({ breakfast: '', lunch: '', snacks: '', dinner: '', specialNote: '' });
 
   const HOSTEL_TABS = ['rollcall', 'rooms', 'outpass', 'menu', 'canteen'] as const;
+  let defaultTab = $state<'rollcall' | 'menu'>('menu');
 
   $effect(() => {
-    const t = readTabParam(HOSTEL_TABS);
+    const t = readTabParam(HOSTEL_TABS, defaultTab);
     if (t) tab = t;
   });
 
   function loadAll(u?: UserProfile) {
     loading = true;
     loadError = '';
-    if (u && ['Principal', 'Teacher', 'Staff'].includes(u.role) && !page.url.searchParams.get('tab')) {
-      tab = 'rollcall';
+    if (u) {
+      defaultTab = canAccess(u, 'Principal', 'Teacher', 'Staff') ? 'rollcall' : 'menu';
     }
     if (u && (u.role === 'Parent' || u.role === 'Student')) {
       const cid = getChildIds(u)[0] || u.linkedStudentId || u.username;
@@ -195,20 +196,20 @@
     <section class="card">
       <div class="tabs">
         {#if canManage}
-          <button type="button" class={`tab-btn ${tab === 'rollcall' ? 'active' : ''}`} onclick={() => selectTab('rollcall', 'menu')}>
+          <button type="button" class={`tab-btn ${tab === 'rollcall' ? 'active' : ''}`} onclick={() => selectTab('rollcall', defaultTab)}>
             {tr('Night & Morning Roll-Call', 'హాస్టల్ హాజరు')}
           </button>
         {/if}
-        <button type="button" class={`tab-btn ${tab === 'menu' ? 'active' : ''}`} onclick={() => selectTab('menu', 'menu')}>
+        <button type="button" class={`tab-btn ${tab === 'menu' ? 'active' : ''}`} onclick={() => selectTab('menu', defaultTab)}>
           {tr('Telangana Mess Menu', 'వారపు మెస్ మెనూ')}
         </button>
-        <button type="button" class={`tab-btn ${tab === 'outpass' ? 'active' : ''}`} onclick={() => selectTab('outpass', 'menu')}>
+        <button type="button" class={`tab-btn ${tab === 'outpass' ? 'active' : ''}`} onclick={() => selectTab('outpass', defaultTab)}>
           {tr('Outing & Home-Pass OTP', 'అవుట్‌పాస్ OTP')}
         </button>
-        <button type="button" class={`tab-btn ${tab === 'canteen' ? 'active' : ''}`} onclick={() => selectTab('canteen', 'menu')}>
+        <button type="button" class={`tab-btn ${tab === 'canteen' ? 'active' : ''}`} onclick={() => selectTab('canteen', defaultTab)}>
           {tr('Canteen & Wallet (₹)', 'క్యాంటీన్ & వాలెట్ (₹)')}
         </button>
-        <button type="button" class={`tab-btn ${tab === 'rooms' ? 'active' : ''}`} onclick={() => selectTab('rooms', 'menu')}>
+        <button type="button" class={`tab-btn ${tab === 'rooms' ? 'active' : ''}`} onclick={() => selectTab('rooms', defaultTab)}>
           {tr('Rooms & Beds', 'గదులు & బెడ్లు')}
         </button>
       </div>

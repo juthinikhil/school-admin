@@ -1,6 +1,6 @@
 <script lang="ts">
   import { page } from '$app/state';
-  import { readTabParam, selectTab } from '#lib/tabs.svelte';
+  import { getActiveUrl, readTabParam, selectTab } from '#lib/tabs.svelte';
   import SchoolShell from '#lib/components/SchoolShell.svelte';
   import Drawer from '#lib/components/Drawer.svelte';
   import EmptyState from '#lib/components/EmptyState.svelte';
@@ -11,8 +11,10 @@
   let currentUser = $state<UserProfile | null>(null);
   let tab = $state<'bulk' | 'roll' | 'leaves'>('roll');
 
+  let defaultTab = $state<'bulk' | 'roll'>('roll');
+
   $effect(() => {
-    const t = readTabParam(['bulk', 'roll', 'leaves']);
+    const t = readTabParam(['bulk', 'roll', 'leaves'] as const, defaultTab);
     if (t) tab = t;
   });
   let loading = $state(true);
@@ -46,9 +48,7 @@
     if (!u) return;
     currentUser = u;
     const isChildScoped = canAccess(u, 'Parent', 'Student');
-    if (canAccess(u, 'Principal', 'Teacher') && tab === 'roll' && !records.length) {
-      tab = 'bulk';
-    }
+    defaultTab = canAccess(u, 'Principal', 'Teacher') ? 'bulk' : 'roll';
     loading = true;
     loadError = '';
     try {
@@ -71,7 +71,7 @@
       });
       bulkSel = { ...initSel, ...bulkSel };
 
-      const qClass = page.url.searchParams.get('classId') || '';
+      const qClass = getActiveUrl().searchParams.get('classId') || '';
       const activeCid = classId || qClass || clsList[0]?.classId || 'cls9-math';
       if (!classId && activeCid) classId = activeCid;
 
@@ -164,10 +164,10 @@
 
       <div class="tabs">
         {#if canWrite}
-          <button type="button" class={`tab-btn ${tab === 'bulk' ? 'active' : ''}`} onclick={() => selectTab('bulk', 'roll')}>1-Click Class Roll-Call</button>
+          <button type="button" class={`tab-btn ${tab === 'bulk' ? 'active' : ''}`} onclick={() => selectTab('bulk', defaultTab)}>1-Click Class Roll-Call</button>
         {/if}
-        <button type="button" class={`tab-btn ${tab === 'roll' ? 'active' : ''}`} onclick={() => selectTab('roll', 'roll')}>Attendance Register</button>
-        <button type="button" class={`tab-btn ${tab === 'leaves' ? 'active' : ''}`} onclick={() => selectTab('leaves', 'roll')}>Leave Requests</button>
+        <button type="button" class={`tab-btn ${tab === 'roll' ? 'active' : ''}`} onclick={() => selectTab('roll', defaultTab)}>Attendance Register</button>
+        <button type="button" class={`tab-btn ${tab === 'leaves' ? 'active' : ''}`} onclick={() => selectTab('leaves', defaultTab)}>Leave Requests</button>
       </div>
 
       {#key tab}

@@ -12,7 +12,7 @@
   let tab = $state<TabKey>('hallticket');
 
   $effect(() => {
-    const t = readTabParam(TG_TABS);
+    const t = readTabParam(TG_TABS, 'hallticket');
     if (t) tab = t;
   });
   let district = $state<DistrictKey>('hanamkonda');

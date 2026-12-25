@@ -7,7 +7,7 @@
   import ErrorState from '#lib/components/ErrorState.svelte';
   import { downloadPdfDocument } from '#lib/pdf-export';
   import { apiFetch, appHref, canAccess, getChildIds, inr, showToast, type UserProfile } from '#lib/school.svelte';
-  import { readTabParam, selectTab } from '#lib/tabs.svelte';
+  import { getActiveUrl, readTabParam, selectTab } from '#lib/tabs.svelte';
 
   const SP_TABS = ['overview', 'report', 'admit', 'attendance', 'conduct'] as const;
 
@@ -31,8 +31,8 @@
   let coForm = $state({ examTerm: 'SA-1', artGrade: 'A', sportsGrade: 'A', disciplineGrade: 'A+', workEducation: 'A', remarks: 'Active participation' });
 
   $effect(() => {
-    const qid = new URLSearchParams(page.url.search).get('id') || '';
-    const qtab = readTabParam(SP_TABS);
+    const qid = getActiveUrl().searchParams.get('id') || '';
+    const qtab = readTabParam(SP_TABS, 'overview');
     if (qtab) tab = qtab;
     if (currentUser && qid && qid !== studentId) {
       studentId = qid;

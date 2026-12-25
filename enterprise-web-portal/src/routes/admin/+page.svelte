@@ -180,7 +180,7 @@
   let auditFilter = $state('');
 
   $effect(() => {
-    const t = readTabParam<AdminTab>(['branches', 'access', 'enquiry', 'setup', 'people', 'audit']);
+    const t = readTabParam<AdminTab>(['branches', 'access', 'enquiry', 'setup', 'people', 'audit'], 'branches');
     if (t) tab = t;
   });
 
@@ -412,9 +412,10 @@
     try {
       setActiveTenantId(id);
       activeTid = id;
+      selectedBranchId = id;
       await refreshTenantBranding();
       showToast(`Switched active branch to ${id}`);
-      await loadUsers();
+      await Promise.all([loadBranches(), loadSetup(id), loadUsers(), loadAudit(), loadRoleMatrix(), loadEnquiryConsole()]);
     } catch (err: any) {
       showToast(err?.message || 'Could not switch branch', true);
     }

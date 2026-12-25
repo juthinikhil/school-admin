@@ -40,7 +40,7 @@
   let cnReason = $state('Fee concession / billing correction');
 
   $effect(() => {
-    const t = readTabParam(FIN_TABS);
+    const t = readTabParam(FIN_TABS, 'ledger');
     if (t) tab = t;
   });
 
@@ -770,9 +770,9 @@
             </select>
           </label>
         </div>
-        <label class="field" style="flex-direction:row;align-items:center;gap:8px;">
-          <input type="checkbox" bind:checked={gwForm.enabled} style="width:1rem;height:1rem;" />
-          <span>Enable online fee checkout portal</span>
+        <label class="list-item" style="cursor:pointer;">
+          <span><strong>Enable online fee checkout portal</strong><small>Allow parents &amp; students to pay online</small></span>
+          <input type="checkbox" bind:checked={gwForm.enabled} />
         </label>
         <label class="field">School UPI ID<input required bind:value={gwForm.upiId} placeholder="yourschool.fees@sbi" /></label>
         <label class="field">Merchant Display Name<input required bind:value={gwForm.merchantName} placeholder="School Name" /></label>

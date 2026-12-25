@@ -13,7 +13,7 @@
   let tab = $state<'recaps' | 'ptm' | 'teachers' | 'bus' | 'esc'>('recaps');
 
   $effect(() => {
-    const t = readTabParam(PP_TABS);
+    const t = readTabParam(PP_TABS, 'recaps');
     if (t) tab = t;
   });
   let loading = $state(true);

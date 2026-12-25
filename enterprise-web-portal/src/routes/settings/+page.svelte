@@ -52,7 +52,7 @@
   let newTenant = $state({ id: '', schoolName: '', city: 'Hyderabad', board: 'CBSE (Classes 1-10)', udiseCode: '' });
 
   $effect(() => {
-    const t = readTabParam(SET_TABS);
+    const t = readTabParam(SET_TABS, 'profile');
     if (t) tab = t;
   });
 

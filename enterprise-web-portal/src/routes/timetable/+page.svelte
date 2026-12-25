@@ -14,7 +14,7 @@
   let tab = $state<'week' | 'exams'>('week');
 
   $effect(() => {
-    const t = readTabParam(TT_TABS);
+    const t = readTabParam(TT_TABS, 'week');
     if (t) tab = t;
   });
   let dayFilter = $state('');

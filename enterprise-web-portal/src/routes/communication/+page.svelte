@@ -161,7 +161,7 @@
   });
 
   $effect(() => {
-    const t = readTabParam(COMMS_TABS);
+    const t = readTabParam(COMMS_TABS, 'notices');
     if (t) tab = t;
   });
 
@@ -1294,23 +1294,23 @@
         </label>
         <label class="field">Specific Student ID (optional)<input bind:value={alertForm.studentId} placeholder="e.g. STU-901" /></label>
         <label class="field">Alert Message<textarea required rows={4} bind:value={alertForm.message}></textarea></label>
-        <div class="chip-row">
-          <label><input type="checkbox" bind:checked={alertForm.chInApp} /> In-App SSE</label>
-          <label><input type="checkbox" bind:checked={alertForm.chEmail} /> Email</label>
-          <label><input type="checkbox" bind:checked={alertForm.chWhatsapp} /> WhatsApp</label>
-          <label><input type="checkbox" bind:checked={alertForm.chSms} /> SMS</label>
+        <div class="chip-row" style="gap: 0.75rem;">
+          <label style="display:inline-flex;align-items:center;gap:0.45rem;cursor:pointer;"><input type="checkbox" bind:checked={alertForm.chInApp} /> In-App SSE</label>
+          <label style="display:inline-flex;align-items:center;gap:0.45rem;cursor:pointer;"><input type="checkbox" bind:checked={alertForm.chEmail} /> Email</label>
+          <label style="display:inline-flex;align-items:center;gap:0.45rem;cursor:pointer;"><input type="checkbox" bind:checked={alertForm.chWhatsapp} /> WhatsApp</label>
+          <label style="display:inline-flex;align-items:center;gap:0.45rem;cursor:pointer;"><input type="checkbox" bind:checked={alertForm.chSms} /> SMS</label>
         </div>
         <button class="btn btn-primary" type="submit">Dispatch Alert</button>
       </form>
     </Drawer>
 
     <Drawer open={cfgOpen} title={`Configure ${cfgChannel.toUpperCase()} Channel`} onClose={() => (cfgOpen = false)}>
-      <form class="list" onsubmit={(e) => saveChannelConfig(e, user)}>
-        <label><input type="checkbox" bind:checked={cfgEnabled} /> Channel Enabled</label>
+      <form class="list" style="gap:0.75rem;" onsubmit={(e) => saveChannelConfig(e, user)}>
+        <label class="list-item" style="cursor:pointer;"><span><strong>Channel Enabled</strong><small>Route outbound alerts through this provider</small></span><input type="checkbox" bind:checked={cfgEnabled} /></label>
         {#if cfgChannel === 'email'}
           <label class="field">SMTP Host<input bind:value={cfgFields.host} placeholder="smtp.gmail.com or smtp-relay.brevo.com" /></label>
           <label class="field">SMTP Port<input type="number" bind:value={cfgFields.port} /></label>
-          <label><input type="checkbox" bind:checked={cfgFields.secure} /> Use TLS (port 465)</label>
+          <label style="display:inline-flex;align-items:center;gap:0.5rem;cursor:pointer;"><input type="checkbox" bind:checked={cfgFields.secure} /> Use TLS (port 465)</label>
           <label class="field">SMTP Username<input bind:value={cfgFields.user} /></label>
           <label class="field">SMTP Password / App Key (blank keeps existing)<input type="password" bind:value={cfgFields.pass} /></label>
           <label class="field">From Header<input bind:value={cfgFields.from} /></label>

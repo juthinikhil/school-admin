@@ -26,7 +26,7 @@
   let tab = $state<'pipeline' | 'assessments' | 'audit'>('pipeline');
 
   $effect(() => {
-    const t = readTabParam(['pipeline', 'assessments', 'audit']);
+    const t = readTabParam(['pipeline', 'assessments', 'audit'] as const, 'pipeline');
     if (t) tab = t;
   });
 

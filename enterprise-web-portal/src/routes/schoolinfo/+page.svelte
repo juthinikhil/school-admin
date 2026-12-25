@@ -201,7 +201,7 @@
   let docForm = $state({ title: '', category: 'Admission Doc', studentId: '', fileName: 'sample-note.txt', mimeType: 'text/plain', contentBase64: '' });
 
   $effect(() => {
-    const t = readTabParam(['holidays', 'transport', 'library', 'certs', 'docs', 'health'] as const);
+    const t = readTabParam(['holidays', 'transport', 'library', 'certs', 'docs', 'health'] as const, 'holidays');
     if (t) tab = t;
   });
 

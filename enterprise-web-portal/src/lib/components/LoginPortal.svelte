@@ -1028,18 +1028,20 @@
   .remember-row {
     display: flex;
     align-items: center;
-    gap: 0.5rem;
+    gap: 0.5625rem;
     font-size: 0.78rem;
     font-weight: 500;
+    line-height: 1.35;
     color: var(--ink-secondary);
     cursor: pointer;
+    user-select: none;
   }
 
   .remember-row input {
-    width: 0.9375rem;
-    height: 0.9375rem;
-    min-height: auto;
-    accent-color: var(--accent-signal);
+    width: 1rem;
+    height: 1rem;
+    flex: 0 0 auto;
+    margin: 0;
   }
 
   .btn-signal-full {

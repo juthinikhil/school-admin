@@ -12,7 +12,7 @@
   let tab = $state<'reg' | 'abs' | 'hw' | 'subs' | 'tl' | 'esc' | 'audit'>('reg');
 
   $effect(() => {
-    const t = readTabParam(PO_TABS);
+    const t = readTabParam(PO_TABS, 'reg');
     if (t) tab = t;
   });
   let loading = $state(true);
