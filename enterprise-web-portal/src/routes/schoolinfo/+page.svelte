@@ -1,11 +1,49 @@
 <script lang="ts">
   import { page } from '$app/state';
   import SchoolShell from '#lib/components/SchoolShell.svelte';
+  import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
   import Drawer from '#lib/components/Drawer.svelte';
   import EmptyState from '#lib/components/EmptyState.svelte';
   import ErrorState from '#lib/components/ErrorState.svelte';
   import { downloadPdfDocument } from '#lib/pdf-export';
-  import { IS_STATIC_DEMO, apiFetch, appHref, canAccess, getActiveTenantId, getToken, showToast, type UserProfile } from '#lib/school.svelte';
+  import { IS_STATIC_DEMO, apiFetch, appHref, canAccess, getActiveTenantId, getToken, showToast, tr, whatsappShareUrl, type UserProfile } from '#lib/school.svelte';
+
+  let delayTarget = $state<any | null>(null);
+  let delayBusy = $state(false);
+
+  async function confirmBusDelay() {
+    const r = delayTarget;
+    if (!r || delayBusy) return;
+    delayBusy = true;
+    const msg = `${r.routeName} (${r.vehicleNo}) is running 15–20 min late today. Driver: ${r.driverName || 'Transport Desk'} ${r.driverPhone || ''}. / ${r.routeName} బస్సు ఈరోజు 15–20 నిమిషాలు ఆలస్యంగా వస్తుంది.`;
+    try {
+      await Promise.all([
+        apiFetch(`/api/attendance/transport/${r.id}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ morningStatus: 'Delayed' })
+        }),
+        apiFetch('/api/notify/notifications/publish', {
+          method: 'POST',
+          body: JSON.stringify({
+            title: `Bus Delay: ${r.routeName}`,
+            message: msg,
+            category: 'Transport',
+            severity: 'warn',
+            targetRole: 'All',
+            linkHref: '/schoolinfo?tab=transport',
+            channels: ['in_app', 'whatsapp', 'sms']
+          })
+        })
+      ]);
+      showToast(`Marked ${r.routeName} delayed & published alert`);
+      delayTarget = null;
+      loadAll();
+    } catch (err: any) {
+      showToast(err?.message || 'Could not publish bus delay alert', true);
+    } finally {
+      delayBusy = false;
+    }
+  }
 
   function exportCertificatePdf(c: any) {
     downloadPdfDocument({
@@ -166,8 +204,8 @@
 </script>
 
 <SchoolShell
-  title="Bus, Holidays & Library"
-  eyebrow="Holidays · School Bus · Library · Certificates · System Status"
+  title={tr('Campus Services', 'క్యాంపస్ సేవలు')}
+  eyebrow={tr('Bus Routes · Library · Certificates · Holidays · Documents', 'బస్సు రూట్లు · లైబ్రరీ · ధృవీకరణలు · సెలవులు · డాక్యుమెంట్లు')}
   onUser={loadAll}
 >
   {#snippet children(user)}
@@ -258,7 +296,22 @@
                           >
                             Toggle
                           </button>
+                          <button
+                            class="btn btn-danger btn-sm"
+                            type="button"
+                            onclick={() => (delayTarget = r)}
+                          >
+                            Delay &amp; Alert
+                          </button>
                         {/if}
+                        <a
+                          class="btn btn-sm"
+                          target="_blank"
+                          rel="noopener"
+                          href={whatsappShareUrl(`*Bus Update: ${r.routeName}*\nStatus: ${r.morningStatus || 'On Time'}\nVehicle: ${r.vehicleNo} · Driver: ${r.driverName || ''} ${r.driverPhone || ''}`)}
+                        >
+                          WhatsApp
+                        </a>
                       </div>
                     </td>
                   </tr>
@@ -534,5 +587,17 @@
         <button class="btn btn-primary" type="submit">Upload Document</button>
       </form>
     </Drawer>
+
+    <ConfirmDialog
+      open={delayTarget !== null}
+      title={delayTarget ? `Mark ${delayTarget.routeName} delayed & alert campus?` : 'Bus Delay Alert'}
+      message={delayTarget
+        ? `This marks ${delayTarget.routeName} (${delayTarget.vehicleNo}) as Delayed and publishes an urgent EN/TE Bus Delay notification.`
+        : ''}
+      confirmLabel={delayBusy ? 'Sending…' : 'Mark Delayed & Send Alert'}
+      danger
+      onCancel={() => (delayTarget = null)}
+      onConfirm={confirmBusDelay}
+    />
   {/snippet}
 </SchoolShell>

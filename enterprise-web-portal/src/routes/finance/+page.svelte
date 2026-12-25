@@ -1,7 +1,6 @@
 <script lang="ts">
   import { page } from '$app/state';
   import SchoolShell from '#lib/components/SchoolShell.svelte';
-  import PowerActionsStrip from '#lib/components/os/PowerActionsStrip.svelte';
   import Drawer from '#lib/components/Drawer.svelte';
   import QrSvg from '#lib/components/QrSvg.svelte';
   import EmptyState from '#lib/components/EmptyState.svelte';
@@ -236,12 +235,6 @@
       <div class="kpi-card"><div class="kpi-label">Collected (₹)</div><div class="kpi-value">{inr(summary.paidAmount)}</div></div>
       <div class="kpi-card"><div class="kpi-label">Pending Dues (₹)</div><div class="kpi-value">{inr(summary.pendingAmount)}</div></div>
     </section>
-
-    {#if isFinanceAdmin}
-      <div class="no-print" style="margin-bottom: 16px;">
-        <PowerActionsStrip {user} compact />
-      </div>
-    {/if}
 
     <section class="card">
       <div class="card-header">

@@ -1,7 +1,7 @@
 <script lang="ts">
   import SchoolShell from '#lib/components/SchoolShell.svelte';
   import { downloadPdfDocument } from '#lib/pdf-export';
-  import { apiFetch, inr, showToast, tenantState, type UserProfile } from '#lib/school.svelte';
+  import { apiFetch, inr, showToast, tenantState, tr, type UserProfile } from '#lib/school.svelte';
 
   type DistrictKey = 'hanamkonda' | 'hyderabad' | 'karimnagar' | 'khammam' | 'nizamabad';
   type TabKey = 'hallticket' | 'epass' | 'apaar' | 'ssc_gpa' | 'calendar' | 'sms_bus' | 'audit';
@@ -264,8 +264,8 @@
 </script>
 
 <SchoolShell
-  title="Telangana Operations Suite"
-  eyebrow="Persistent PostgreSQL workflows: SSC hall-ticket fee gate, ePass pipeline, APAAR validator, TG SSC GPA, district calendar, SMS-first bus/Gurukul logs & immutable audit trail"
+  title={tr('State Ops', 'రాష్ట్ర సేవలు')}
+  eyebrow={tr('SSC Hall-Ticket Gate · ePass Pipeline · APAAR / UDISE+ · TG SSC GPA · Audit Trail', 'SSC హాల్-టికెట్ గేట్ · ePass · APAAR / UDISE+ · TG SSC GPA · ఆడిట్')}
   allowedRoles={['Principal', 'Staff', 'Accountant']}
   onUser={() => loadOverview()}
 >

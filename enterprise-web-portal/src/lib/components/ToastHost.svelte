@@ -37,16 +37,16 @@
     min-width: 16.25rem;
     max-width: 22.5rem;
     padding: 0.75rem 1rem;
-    background-color: var(--bg-chalk);
-    color: var(--ink-on-chalk);
-    border: 1px solid var(--rule-strong);
-    border-left: 3px solid var(--accent-brass);
-    border-radius: var(--radius-control);
-    box-shadow: var(--shadow-overlay);
+    background-color: var(--bg-elevated);
+    color: var(--ink-primary);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-panel);
+    box-shadow: var(--shadow-popover);
   }
 
   .df-toast.is-error {
-    border-left-color: var(--status-danger);
+    background-image: linear-gradient(var(--status-danger-wash), var(--status-danger-wash));
+    border-color: color-mix(in srgb, var(--status-danger) 28%, var(--border-subtle));
   }
 
   .df-toast-kicker {
@@ -65,7 +65,7 @@
   .df-toast-msg {
     font-size: var(--text-sm);
     line-height: 1.4;
-    color: var(--ink-on-chalk);
+    color: var(--ink-primary);
   }
 
   @media (max-width: 720px) {

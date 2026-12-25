@@ -42,7 +42,7 @@
       courses = cRes.courses || [];
       students = uRes.users || [];
       attSummary = aRes.summary || { rate: 100, present: 0, total: 0 };
-      const firstId = courses[0]?.id || 'cls9-math';
+      const firstId = courses[0]?.id || '';
       if (!rollClassId) rollClassId = firstId;
       if (!diaryForm.courseId) diaryForm.courseId = firstId;
       const init: Record<string, 'present' | 'absent' | 'late'> = {};
@@ -60,8 +60,13 @@
   });
 
   const myClasses = $derived.by(() => {
-    const last = (user.fullName || '').split(' ').pop()?.toLowerCase() || '';
-    const mine = courses.filter((c) => (c.teacher || '').toLowerCase().includes(last));
+    const name = (user.fullName || '').trim().toLowerCase();
+    const homeroom = (user.homeroomClass || '').trim().toLowerCase();
+    const mine = courses.filter((c) => {
+      const teacher = String(c.teacher || '').trim().toLowerCase();
+      const cid = String(c.id || '').trim().toLowerCase();
+      return (name !== '' && teacher === name) || (homeroom !== '' && cid === homeroom);
+    });
     return mine.length ? mine : courses.slice(0, 5);
   });
 
@@ -72,8 +77,7 @@
 
   const rollRoster = $derived.by(() => {
     if (!classGradeMatch) return students;
-    const filtered = students.filter((s) => String(s.grade || '').includes(classGradeMatch));
-    return filtered.length ? filtered : students;
+    return students.filter((s) => String(s.grade || '').includes(classGradeMatch));
   });
 
   function cycleStatus(id: string) {
@@ -114,7 +118,7 @@
   });
 
   async function submitRoll() {
-    if (!rollRoster.length) return;
+    if (!rollClassId || !rollRoster.length) return;
     rollBusy = true;
     try {
       const today = new Date().toISOString().split('T')[0];
@@ -247,7 +251,7 @@
             <select class="input-sm" style="width:auto;" bind:value={rollClassId} aria-label="Class">
               {#each courses as c}<option value={c.id}>{c.title}</option>{/each}
             </select>
-            <button type="button" class="btn btn-primary btn-sm" disabled={rollBusy || !rollRoster.length} onclick={submitRoll}>
+            <button type="button" class="btn btn-primary btn-sm" disabled={rollBusy || !rollClassId || !rollRoster.length} onclick={submitRoll}>
               {rollBusy ? 'Saving…' : 'Save Roll'}
             </button>
           </div>
@@ -267,7 +271,11 @@
             {/each}
           </div>
         {:else}
-          <p style="margin:0;color:var(--muted);">No student roster returned. Use <a href={appHref('/attendance?tab=bulk')} style="text-decoration:underline;color:var(--primary);">Full Attendance</a>.</p>
+          <p style="margin:0;color:var(--muted);">
+            No students enrolled in {rollClassId || 'the selected class'}{classGradeMatch ? ` (Class ${classGradeMatch})` : ''}.
+            Saving roll-call is disabled until a roster exists — verify enrollment in
+            <a href={appHref('/attendance?tab=bulk')} style="text-decoration:underline;color:var(--primary);">Full Attendance</a>.
+          </p>
         {/if}
       </section>
 

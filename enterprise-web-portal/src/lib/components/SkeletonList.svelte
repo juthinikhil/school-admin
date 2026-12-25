@@ -21,9 +21,11 @@
   .df-skel-list {
     display: flex;
     flex-direction: column;
-    background-color: var(--bg-paper);
-    border: 1px solid var(--rule-strong);
-    border-radius: var(--radius-control);
+    background-color: var(--bg-surface);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-panel);
+    box-shadow: var(--shadow-inset-sm);
+    overflow: hidden;
   }
 
   .df-skel-row {
@@ -32,7 +34,7 @@
     gap: 0.875rem;
     min-height: var(--row-height);
     padding: 0.625rem var(--cell-px);
-    border-bottom: 1px solid var(--rule-subtle);
+    border-bottom: 1px solid var(--border-subtle);
   }
 
   .df-skel-row:last-child {

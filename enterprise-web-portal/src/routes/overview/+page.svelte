@@ -1,7 +1,6 @@
 <script lang="ts">
   import SchoolShell from '#lib/components/SchoolShell.svelte';
   import CampusPulseBar from '#lib/components/os/CampusPulseBar.svelte';
-  import PowerActionsStrip from '#lib/components/os/PowerActionsStrip.svelte';
   import CampusOpsQueue from '#lib/components/os/CampusOpsQueue.svelte';
   import PrincipalToday from '#lib/components/home/PrincipalToday.svelte';
   import TeacherToday from '#lib/components/home/TeacherToday.svelte';
@@ -20,9 +19,8 @@
     {#if user.role === 'Principal' || user.role === 'Admin'}
       <div class="os-overview-stack">
         <CampusPulseBar {user} />
-        <PowerActionsStrip {user} compact />
-        <div><PrincipalToday {user} /></div>
         <CampusOpsQueue {user} />
+        <div><PrincipalToday {user} /></div>
       </div>
     {:else if user.role === 'Teacher'}
       <TeacherToday {user} />

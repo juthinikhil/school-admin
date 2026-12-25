@@ -1,6 +1,7 @@
 <script lang="ts">
   import SchoolShell from '#lib/components/SchoolShell.svelte';
   import Drawer from '#lib/components/Drawer.svelte';
+  import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
   import EmptyState from '#lib/components/EmptyState.svelte';
   import ErrorState from '#lib/components/ErrorState.svelte';
   import { apiFetch, showToast } from '#lib/school.svelte';
@@ -29,6 +30,9 @@
   let escId = $state('');
   let escStatus = $state('Under Review');
   let escReply = $state('');
+
+  let confirmApprove = $state(false);
+  let approvingAll = $state(false);
 
   async function loadAll() {
     loading = true;
@@ -81,8 +85,10 @@
         body: JSON.stringify({ lock: true })
       });
       showToast(`Approved & locked ${res.updatedCount} report card marks`);
+      return true;
     } catch (err: any) {
       showToast(err.message, true);
+      return false;
     }
   }
 
@@ -170,7 +176,7 @@
           <button type="button" class={`tab-btn ${tab === 'audit' ? 'active' : ''}`} onclick={() => (tab = 'audit')}>Activity Log</button>
         </div>
         <div class="chip-row">
-          <button class="btn btn-soft btn-sm" type="button" onclick={approveAllReportCards}>✔ Approve Report Cards</button>
+          <button class="btn btn-soft btn-sm" type="button" onclick={() => (confirmApprove = true)}>✔ Approve Report Cards</button>
           <button class="btn btn-primary btn-sm" type="button" onclick={() => (subDrawer = true)}>+ Assign Substitute</button>
         </div>
       </div>
@@ -453,5 +459,23 @@
         </div>
       </form>
     </Drawer>
+
+    <ConfirmDialog
+      open={confirmApprove}
+      title="Approve & Lock All Report Cards"
+      message="This will approve and permanently lock all report card marks. This action cannot be undone."
+      confirmLabel="Approve & Lock All"
+      danger
+      busy={approvingAll}
+      onConfirm={async () => {
+        approvingAll = true;
+        try {
+          if (await approveAllReportCards()) confirmApprove = false;
+        } finally {
+          approvingAll = false;
+        }
+      }}
+      onCancel={() => (confirmApprove = false)}
+    />
   {/snippet}
 </SchoolShell>

@@ -254,7 +254,7 @@
     border-radius: var(--radius-panel);
     border: 1px solid var(--border-subtle);
     background-color: var(--bg-surface);
-    box-shadow: var(--shadow-card);
+    box-shadow: var(--shadow-raised-sm);
   }
 
   .ops-head {
@@ -278,10 +278,11 @@
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 0.25rem;
-    padding: 0.1875rem;
+    padding: 0.25rem;
     border-radius: var(--radius-control);
     background-color: var(--bg-subtle);
-    border: 1px solid var(--border-subtle);
+    border: 1px solid transparent;
+    box-shadow: var(--shadow-inset-sm);
   }
 
   .ops-tab {
@@ -291,7 +292,7 @@
     gap: 0.375rem;
     height: 1.75rem;
     padding: 0 0.625rem;
-    border-radius: 5px;
+    border-radius: calc(var(--radius-control) - 3px);
     border: 1px solid transparent;
     background: transparent;
     color: var(--ink-secondary);
@@ -302,21 +303,40 @@
     transition:
       background-color var(--dur-ui) var(--ease-os),
       color var(--dur-ui) var(--ease-os),
-      border-color var(--dur-ui) var(--ease-os);
+      border-color var(--dur-ui) var(--ease-os),
+      box-shadow var(--dur-ui) var(--ease-os),
+      transform var(--dur-press) var(--ease-os);
   }
 
   .ops-tab:hover {
     color: var(--ink-primary);
+    background-color: color-mix(in srgb, var(--bg-surface) 55%, transparent);
   }
 
   .ops-tab.active {
     background-color: var(--bg-surface);
-    border-color: var(--border-strong);
+    border-color: var(--border-subtle);
     color: var(--ink-primary);
-    box-shadow: var(--shadow-card);
+    font-weight: 600;
+    box-shadow: var(--shadow-raised-xs);
+  }
+
+  .ops-tab.active:hover:not(:active) {
+    transform: translateY(-1px);
+    box-shadow: var(--shadow-raised-sm);
+  }
+
+  .ops-tab:active {
+    transform: translateY(0);
+    box-shadow: var(--shadow-inset-sm);
+    transition-duration: var(--dur-press);
   }
 
   .ops-count {
+    padding: 0 0.3125rem;
+    border-radius: var(--radius-tag);
+    background-color: var(--bg-subtle);
+    box-shadow: var(--shadow-inset-sm);
     font-family: var(--font-mono);
     font-size: 0.68rem;
     color: var(--ink-muted);
@@ -325,7 +345,14 @@
   .ops-list {
     display: flex;
     flex-direction: column;
+    gap: 0.375rem;
     max-height: 20rem;
+    margin: 0.75rem;
+    padding: 0.375rem;
+    border-radius: var(--radius-panel);
+    border: 1px solid transparent;
+    background-color: var(--bg-subtle);
+    box-shadow: var(--shadow-inset-sm);
     overflow-y: auto;
   }
 
@@ -334,12 +361,19 @@
     align-items: center;
     justify-content: space-between;
     gap: 0.75rem;
-    padding: 0.6875rem 1rem;
-    border-bottom: 1px solid var(--border-subtle);
+    padding: 0.625rem 0.75rem;
+    border-radius: var(--radius-control);
+    border: 1px solid var(--border-subtle);
+    background-color: var(--bg-surface);
+    box-shadow: var(--shadow-raised-xs);
+    transition:
+      box-shadow var(--dur-ui) var(--ease-os),
+      transform var(--dur-press) var(--ease-os);
   }
 
-  .ops-row:last-child {
-    border-bottom: 0;
+  .ops-row:hover {
+    transform: translateY(-1px);
+    box-shadow: var(--shadow-raised-sm);
   }
 
   .ops-main {
@@ -378,14 +412,17 @@
     width: 1.75rem;
     height: 1.75rem;
     border-radius: var(--radius-control);
-    border: 1px solid var(--border-strong);
+    border: 1px solid var(--border-subtle);
     background-color: var(--bg-surface);
+    box-shadow: var(--shadow-raised-xs);
     display: inline-grid;
     place-items: center;
     cursor: pointer;
     transition:
       background-color var(--dur-ui) var(--ease-os),
-      border-color var(--dur-ui) var(--ease-os);
+      border-color var(--dur-ui) var(--ease-os),
+      box-shadow var(--dur-ui) var(--ease-os),
+      transform var(--dur-press) var(--ease-os);
   }
 
   .ops-act-btn.is-approve {
@@ -394,7 +431,7 @@
 
   .ops-act-btn.is-approve:hover:not(:disabled) {
     background-color: var(--status-ok-wash);
-    border-color: color-mix(in srgb, var(--status-ok) 45%, transparent);
+    border-color: color-mix(in srgb, var(--status-ok) 32%, transparent);
   }
 
   .ops-act-btn.is-reject {
@@ -403,13 +440,27 @@
 
   .ops-act-btn.is-reject:hover:not(:disabled) {
     background-color: var(--status-danger-wash);
-    border-color: color-mix(in srgb, var(--status-danger) 45%, transparent);
+    border-color: color-mix(in srgb, var(--status-danger) 32%, transparent);
+  }
+
+  .ops-act-btn:hover:not(:disabled),
+  .ops-topup-btn:hover:not(:disabled) {
+    transform: translateY(-1px);
+    box-shadow: var(--shadow-raised-sm);
+  }
+
+  .ops-act-btn:active:not(:disabled),
+  .ops-topup-btn:active:not(:disabled) {
+    transform: translateY(0);
+    box-shadow: var(--shadow-inset-sm);
+    transition-duration: var(--dur-press);
   }
 
   .ops-act-btn:disabled,
   .ops-topup-btn:disabled {
     opacity: 0.5;
     cursor: not-allowed;
+    box-shadow: var(--shadow-inset-sm);
   }
 
   .ops-topup-btn {
@@ -419,34 +470,43 @@
     height: 1.75rem;
     padding: 0 0.5625rem;
     border-radius: var(--radius-control);
-    border: 1px solid var(--border-strong);
+    border: 1px solid var(--border-subtle);
     background-color: var(--bg-surface);
     color: var(--ink-primary);
     font-family: var(--font-mono);
     font-size: 0.72rem;
     font-weight: 500;
     cursor: pointer;
+    box-shadow: var(--shadow-raised-xs);
     transition:
       background-color var(--dur-ui) var(--ease-os),
-      border-color var(--dur-ui) var(--ease-os);
+      border-color var(--dur-ui) var(--ease-os),
+      box-shadow var(--dur-ui) var(--ease-os),
+      transform var(--dur-press) var(--ease-os);
   }
 
   .ops-topup-btn:hover:not(:disabled) {
-    background-color: var(--bg-subtle);
+    background-color: var(--bg-elevated);
   }
 
   .ops-topup-btn.is-accent {
-    border-color: color-mix(in srgb, var(--accent-signal) 35%, transparent);
+    border-color: color-mix(in srgb, var(--accent-signal) 24%, transparent);
     background-color: var(--accent-wash);
     color: var(--accent-signal);
   }
 
   .ops-topup-btn.is-accent:hover:not(:disabled) {
-    border-color: var(--accent-signal);
+    border-color: color-mix(in srgb, var(--accent-signal) 45%, transparent);
+    background-color: var(--accent-wash);
   }
 
   .ops-empty {
+    margin: 0.75rem;
     padding: 1.5rem 1rem;
+    border-radius: var(--radius-panel);
+    border: 1px solid transparent;
+    background-color: var(--bg-subtle);
+    box-shadow: var(--shadow-inset-sm);
     text-align: center;
     font-family: var(--font-mono);
     font-size: 0.76rem;

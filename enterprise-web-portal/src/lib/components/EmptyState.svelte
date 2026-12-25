@@ -43,41 +43,24 @@
     justify-content: center;
     text-align: center;
     padding: 2.5rem 1.5rem;
-    background-color: var(--bg-paper);
-    border: 1px dashed var(--rule-strong);
-    border-radius: var(--radius-control);
-  }
-
-  .df-empty::before {
-    content: "";
-    position: absolute;
-    inset: 0.375rem;
-    pointer-events: none;
-    background:
-      linear-gradient(to right, var(--accent-brass) 8px, transparent 8px) 0 0,
-      linear-gradient(to bottom, var(--accent-brass) 8px, transparent 8px) 0 0,
-      linear-gradient(to left, var(--accent-brass) 8px, transparent 8px) 100% 0,
-      linear-gradient(to bottom, var(--accent-brass) 8px, transparent 8px) 100% 0,
-      linear-gradient(to right, var(--accent-brass) 8px, transparent 8px) 0 100%,
-      linear-gradient(to top, var(--accent-brass) 8px, transparent 8px) 0 100%,
-      linear-gradient(to left, var(--accent-brass) 8px, transparent 8px) 100% 100%,
-      linear-gradient(to top, var(--accent-brass) 8px, transparent 8px) 100% 100%;
-    background-repeat: no-repeat;
-    background-size: 8px 1.5px, 1.5px 8px;
-    opacity: 0.75;
+    background-color: var(--bg-subtle);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-panel);
+    box-shadow: var(--shadow-inset-sm);
   }
 
   .df-empty-emblem {
-    width: 2.875rem;
-    height: 2.875rem;
+    width: 3.125rem;
+    height: 3.125rem;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    margin-bottom: 0.875rem;
-    border: 1px solid var(--rule-strong);
+    margin-bottom: 0.9375rem;
+    border: 1px solid var(--border-subtle);
     border-radius: var(--radius-control);
-    background-color: var(--bg-recessed);
-    color: var(--ink-secondary);
+    background-color: var(--bg-surface);
+    box-shadow: var(--shadow-raised-sm);
+    color: var(--accent-signal);
   }
 
   .df-empty-title {

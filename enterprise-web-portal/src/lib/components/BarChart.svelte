@@ -108,19 +108,18 @@
   .df-bar-track {
     position: relative;
     width: 100%;
-    height: 0.5rem;
-    border-radius: 0px;
-    background-color: var(--bg-recessed);
-    background-image:
-      linear-gradient(to right, transparent calc(25% - 0.5px), var(--rule-strong) 25%, transparent calc(25% + 0.5px)),
-      linear-gradient(to right, transparent calc(50% - 0.5px), var(--rule-strong) 50%, transparent calc(50% + 0.5px)),
-      linear-gradient(to right, transparent calc(75% - 0.5px), var(--rule-strong) 75%, transparent calc(75% + 0.5px));
+    height: 0.625rem;
+    border-radius: var(--radius-tag);
+    background-color: var(--bg-subtle);
+    box-shadow: var(--shadow-inset-sm);
+    border: 1px solid var(--border-subtle);
     overflow: hidden;
   }
 
   .df-bar-fill {
     height: 100%;
-    border-radius: 0px;
-    transition: width 260ms var(--ease-folio);
+    border-radius: var(--radius-tag);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35);
+    transition: width 260ms var(--ease-os);
   }
 </style>

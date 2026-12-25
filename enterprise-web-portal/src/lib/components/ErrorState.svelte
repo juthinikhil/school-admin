@@ -31,10 +31,10 @@
     justify-content: space-between;
     gap: 1rem;
     padding: 1rem 1.125rem;
-    background-color: var(--bg-paper);
-    border: 1px solid var(--rule-strong);
-    border-left: 3px solid var(--status-danger);
-    border-radius: var(--radius-control);
+    background-color: var(--bg-surface);
+    border: 1px solid color-mix(in srgb, var(--status-danger) 28%, var(--border-subtle));
+    border-radius: var(--radius-panel);
+    box-shadow: var(--shadow-raised-sm);
   }
 
   .df-error-body {
@@ -45,6 +45,11 @@
   }
 
   .df-error-kicker {
+    display: inline-flex;
+    width: fit-content;
+    padding: 0.125rem 0.5rem;
+    border-radius: var(--radius-tag);
+    background-color: var(--status-danger-wash);
     font-family: var(--font-mono);
     font-size: var(--text-stamp);
     font-weight: 600;

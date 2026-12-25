@@ -16,10 +16,11 @@
   } from '@lucide/svelte';
   import SchoolShell from '#lib/components/SchoolShell.svelte';
   import Drawer from '#lib/components/Drawer.svelte';
+  import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
   import EmptyState from '#lib/components/EmptyState.svelte';
   import ErrorState from '#lib/components/ErrorState.svelte';
   import AreaChart from '#lib/components/charts/AreaChart.svelte';
-  import { apiFetch, showToast, type UserProfile } from '#lib/school.svelte';
+  import { apiFetch, showToast, tr, whatsappShareUrl, type UserProfile } from '#lib/school.svelte';
 
   type CommsTab = 'notices' | 'messages' | 'alerts' | 'templates' | 'routing' | 'consent' | 'analytics';
 
@@ -174,6 +175,47 @@
 
   let noticeOpen = $state(false);
   let noticeForm = $state({ title: '', target: 'All', message: '' });
+  let noticeToDelete = $state<any | null>(null);
+  let noticeDeleting = $state(false);
+
+  const NOTICE_QUICK_TEMPLATES = [
+    {
+      label: 'Rain Holiday',
+      labelTe: 'వర్ష సెలవు',
+      title: 'Rain Holiday Tomorrow / రేపు వర్ష సెలవు',
+      target: 'All',
+      message:
+        'Dear Parents & Students, due to heavy rain, the school will remain closed tomorrow for all classes. Stay safe.\nప్రియమైన తల్లిదండ్రులు మరియు విద్యార్థులకు, భారీ వర్షం కారణంగా రేపు పాఠశాలకు సెలవు. జాగ్రత్తగా ఉండండి.'
+    },
+    {
+      label: 'Bus Delay',
+      labelTe: 'బస్ ఆలస్యం',
+      title: 'Morning Bus Delay / ఉదయం బస్ ఆలస్యం',
+      target: 'All',
+      message:
+        "Dear Parents, this morning's school bus is running about 15 minutes late due to traffic. Please plan accordingly.\nప్రియమైన తల్లిదండ్రులకు, ఈ ఉదయం పాఠశాల బస్సు ట్రాఫిక్ కారణంగా సుమారు 15 నిమిషాలు ఆలస్యంగా నడుస్తోంది."
+    },
+    {
+      label: 'Fee Reminder',
+      labelTe: 'ఫీజు రిమైండర్',
+      title: 'Term Fee Reminder / టర్మ్ ఫీజు రిమైండర్',
+      target: 'Parents',
+      message:
+        'Dear Parents, kindly pay the current term school fees before the 10th to avoid late charges. Contact the accounts office for assistance.\nప్రియమైన తల్లిదండ్రులు, ఆలస్య రుసుము నివారించడానికి ఈ నెల 10వ తేదీలోపు టర్మ్ ఫీజు చెల్లించగలరు.'
+    },
+    {
+      label: 'PTM Tomorrow',
+      labelTe: 'రేపు PTM',
+      title: 'Parent-Teacher Meeting Tomorrow / రేపు తల్లిదండ్రుల-ఉపాధ్యాయ సమావేశం',
+      target: 'Parents',
+      message:
+        'Dear Parents, the Parent-Teacher Meeting is scheduled tomorrow from 10:00 AM to 1:00 PM. Please attend with your child to review progress.\nప్రియమైన తల్లిదండ్రులు, రేపు ఉదయం 10:00 నుండి మధ్యాహ్నం 1:00 వరకు తల్లిదండ్రుల-ఉపాధ్యాయ సమావేశం జరుగుతుంది.'
+    }
+  ];
+
+  function applyNoticeTemplate(tpl: (typeof NOTICE_QUICK_TEMPLATES)[number]) {
+    noticeForm = { title: tpl.title, target: tpl.target, message: tpl.message };
+  }
 
   let msgOpen = $state(false);
   let msgForm = $state({ recipientUsername: '', recipientRole: 'Teacher', subject: '', body: '' });
@@ -485,7 +527,7 @@
   }
 </script>
 
-<SchoolShell title="Notices & Messages" eyebrow="School Announcements · Templates · Routing · Consent · Analytics" onUser={loadAll}>
+<SchoolShell title={tr('Messages & Notices', 'సందేశాలు & ప్రకటనలు')} eyebrow="School Announcements · Templates · Routing · Consent · Analytics" onUser={loadAll}>
   {#snippet children(user)}
     {@const canPostNotice = hasRole(user, 'Principal', 'Teacher', 'Staff')}
     {@const canDeleteNotice = hasRole(user, 'Principal', 'Teacher')}
@@ -501,19 +543,23 @@
 
     <section class="card">
       <div class="card-header">
-        <div class="tabs" style="margin-bottom: 0; border-bottom: none; width: auto; flex-wrap: wrap;">
-          <button type="button" class={`tab-btn ${tab === 'notices' ? 'active' : ''}`} onclick={() => (tab = 'notices')}>Notice Board ({notices.length})</button>
-          <button type="button" class={`tab-btn ${tab === 'messages' ? 'active' : ''}`} onclick={() => (tab = 'messages')}>Direct Messages ({messages.length})</button>
+        <div class="tabs comms-tabs" style="margin-bottom: 0; border-bottom: none; width: auto; flex-wrap: wrap;">
+          <div class="tab-group" role="tablist" aria-label="Messaging">
+            <button type="button" class={`tab-btn ${tab === 'notices' ? 'active' : ''}`} onclick={() => (tab = 'notices')}>Notice Board ({notices.length})</button>
+            <button type="button" class={`tab-btn ${tab === 'messages' ? 'active' : ''}`} onclick={() => (tab = 'messages')}>Direct Messages ({messages.length})</button>
+          </div>
           {#if canAlerts}
-            <button type="button" class={`tab-btn ${tab === 'alerts' ? 'active' : ''}`} onclick={() => (tab = 'alerts')}>Alert Channels &amp; Logs ({deliveries.length})</button>
-            <button type="button" class={`tab-btn ${tab === 'templates' ? 'active' : ''}`} onclick={() => (tab = 'templates')}>Templates ({templates.length})</button>
-          {/if}
-          {#if canRouteConsent}
-            <button type="button" class={`tab-btn ${tab === 'routing' ? 'active' : ''}`} onclick={() => (tab = 'routing')}>Routing ({routing.length})</button>
-            <button type="button" class={`tab-btn ${tab === 'consent' ? 'active' : ''}`} onclick={() => (tab = 'consent')}>Consent ({consentRows.length})</button>
-          {/if}
-          {#if canAlerts}
-            <button type="button" class={`tab-btn ${tab === 'analytics' ? 'active' : ''}`} onclick={() => (tab = 'analytics')}>Analytics</button>
+            <span class="tab-divider" aria-hidden="true"></span>
+            <span class="tab-kicker">Delivery Setup:</span>
+            <div class="tab-group" role="tablist" aria-label="Delivery setup">
+              <button type="button" class={`tab-btn ${tab === 'alerts' ? 'active' : ''}`} onclick={() => (tab = 'alerts')}>Alert Channels &amp; Logs ({deliveries.length})</button>
+              <button type="button" class={`tab-btn ${tab === 'templates' ? 'active' : ''}`} onclick={() => (tab = 'templates')}>Templates ({templates.length})</button>
+              {#if canRouteConsent}
+                <button type="button" class={`tab-btn ${tab === 'routing' ? 'active' : ''}`} onclick={() => (tab = 'routing')}>Routing ({routing.length})</button>
+                <button type="button" class={`tab-btn ${tab === 'consent' ? 'active' : ''}`} onclick={() => (tab = 'consent')}>Consent ({consentRows.length})</button>
+              {/if}
+              <button type="button" class={`tab-btn ${tab === 'analytics' ? 'active' : ''}`} onclick={() => (tab = 'analytics')}>Analytics</button>
+            </div>
           {/if}
         </div>
         <div class="chip-row">
@@ -535,10 +581,24 @@
                   <div style="margin-top: 4px;">{n.message}</div>
                   <small>Posted by {n.author || 'Admin'} · {n.date || ''}</small>
                 </div>
-                {#if canDeleteNotice}
-                  <button class="btn btn-danger btn-sm" type="button" onclick={async () => { await apiFetch(`/api/comms/notices/${encodeURIComponent(n.id)}`, { method: 'DELETE' }); showToast('Notice deleted'); loadAll(user); }}>
-                    Delete
-                  </button>
+                {#if canDeleteNotice || canPostNotice}
+                  <div class="chip-row notice-actions">
+                    {#if canPostNotice}
+                      <a
+                        class="btn btn-soft btn-sm"
+                        target="_blank"
+                        rel="noopener"
+                        href={whatsappShareUrl(`${n.title}\n${n.message}`)}
+                      >
+                        WhatsApp
+                      </a>
+                    {/if}
+                    {#if canDeleteNotice}
+                      <button class="btn btn-danger btn-sm" type="button" onclick={() => (noticeToDelete = n)}>
+                        Delete
+                      </button>
+                    {/if}
+                  </div>
                 {/if}
               </div>
             {/each}
@@ -1144,6 +1204,16 @@
 
     <Drawer open={noticeOpen} title="Publish School Notice" onClose={() => (noticeOpen = false)}>
       <form class="list" onsubmit={async (e) => { e.preventDefault(); try { await apiFetch('/api/comms/notices', { method: 'POST', body: JSON.stringify(noticeForm) }); noticeOpen = false; noticeForm = { title: '', target: 'All', message: '' }; showToast('Notice published'); loadAll(user); } catch (err: any) { showToast(err.message, true); } }}>
+        <div class="quick-tpl-row">
+          <span class="quick-tpl-label">Quick templates:</span>
+          <div class="chip-row">
+            {#each NOTICE_QUICK_TEMPLATES as tpl}
+              <button type="button" class="chip" onclick={() => applyNoticeTemplate(tpl)}>
+                {tr(tpl.label, tpl.labelTe)}
+              </button>
+            {/each}
+          </div>
+        </div>
         <label class="field">Headline<input required bind:value={noticeForm.title} /></label>
         <label class="field">
           Target Audience
@@ -1297,5 +1367,88 @@
         </button>
       </div>
     </Drawer>
+
+    <ConfirmDialog
+      open={Boolean(noticeToDelete)}
+      title="Delete Notice"
+      message={noticeToDelete ? `Delete notice "${noticeToDelete.title}"? This action cannot be undone.` : ''}
+      confirmLabel="Delete Notice"
+      danger
+      busy={noticeDeleting}
+      onConfirm={async () => {
+        if (!noticeToDelete) return;
+        noticeDeleting = true;
+        try {
+          await apiFetch(`/api/comms/notices/${encodeURIComponent(noticeToDelete.id)}`, { method: 'DELETE' });
+          showToast('Notice deleted');
+          noticeToDelete = null;
+          await loadAll(user);
+        } catch (err: any) {
+          showToast(err.message, true);
+        } finally {
+          noticeDeleting = false;
+        }
+      }}
+      onCancel={() => (noticeToDelete = null)}
+    />
   {/snippet}
 </SchoolShell>
+
+<style>
+  .comms-tabs {
+    background: transparent;
+    box-shadow: none;
+    padding: 0;
+    gap: 0.5rem;
+  }
+
+  .tab-group {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.25rem;
+    border-radius: var(--radius-panel);
+    background: var(--bg-subtle);
+    box-shadow: var(--shadow-inset-sm);
+  }
+
+  .tab-divider {
+    width: 1px;
+    height: 1.35rem;
+    flex: 0 0 auto;
+    background: var(--border-subtle);
+  }
+
+  .tab-kicker {
+    flex: 0 0 auto;
+    font-size: 0.68rem;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    white-space: nowrap;
+    color: var(--ink-secondary);
+  }
+
+  .notice-actions {
+    flex: 0 0 auto;
+    justify-content: flex-end;
+  }
+
+  .quick-tpl-row {
+    display: flex;
+    flex-direction: column;
+    gap: 0.375rem;
+    padding: 0.625rem 0.75rem;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-control);
+    background: var(--bg-subtle);
+  }
+
+  .quick-tpl-label {
+    font-size: 0.72rem;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--ink-secondary);
+  }
+</style>

@@ -299,6 +299,22 @@
           <a class="btn btn-sm" target="_blank" rel="noopener" href={whatsappShareUrl(`Namaste! Checking bus/attendance status for ${activeChildId}.`)}>WhatsApp Office</a>
         </div>
         <form class="list-stack" onsubmit={submitLeave}>
+          <div class="chip-row" role="group" aria-label={tr('Quick absence reasons', 'త్వరిత సెలవు కారణాలు')}>
+            {#each [
+              { en: 'Fever / Mild Illness', te: 'జ్వరం / అనారోగ్యం' },
+              { en: 'Family Function', te: 'కుటుంబ కార్యక్రమం' },
+              { en: 'Out of Town / Travel', te: 'ప్రయాణం' },
+              { en: 'Medical Checkup', te: 'వైద్య పరీక్ష' }
+            ] as preset}
+              <button
+                type="button"
+                class="chip"
+                onclick={() => (leaveForm.reason = preset.en)}
+              >
+                {tr(preset.en, preset.te)}
+              </button>
+            {/each}
+          </div>
           <div class="form-row">
             <label class="field">
               Class

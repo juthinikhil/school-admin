@@ -3,7 +3,7 @@
   import Drawer from '#lib/components/Drawer.svelte';
   import EmptyState from '#lib/components/EmptyState.svelte';
   import ErrorState from '#lib/components/ErrorState.svelte';
-  import { apiFetch, appHref, canAccess, getChildIds, inr, showToast, type UserProfile } from '#lib/school.svelte';
+  import { apiFetch, appHref, canAccess, getChildIds, inr, showToast, tr, type UserProfile } from '#lib/school.svelte';
 
   let students = $state<UserProfile[]>([]);
   let sid = $state('');
@@ -29,7 +29,10 @@
   let desc = $state('');
 
   let ptmOpen = $state(false);
-  let ptmDate = $state('2026-12-12');
+  const tomorrow = new Date();
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  const tomorrowISO = `${tomorrow.getFullYear()}-${String(tomorrow.getMonth() + 1).padStart(2, '0')}-${String(tomorrow.getDate()).padStart(2, '0')}`;
+  let ptmDate = $state(tomorrowISO);
   let ptmTime = $state('11:30 AM');
   let ptmNotes = $state('10-min Parent Review');
 
@@ -95,7 +98,7 @@
   const activeChild = $derived(students.find((s) => (s.linkedStudentId || s.username) === sid));
 </script>
 
-<SchoolShell title="Parent Desk" eyebrow="Daily Class Updates · Marks · PTM Booking" allowedRoles={['Principal', 'Teacher', 'Parent']} onUser={initPortal}>
+<SchoolShell title={tr('Class Desk', 'క్లాస్ డెస్క్')} eyebrow={tr('Daily Class Diary · PTM Booking · Principal Tickets', 'రోజువారీ క్లాస్ డైరీ · PTM బుకింగ్ · అభ్యర్థనలు')} allowedRoles={['Principal', 'Teacher', 'Parent']} onUser={initPortal}>
   {#snippet children(user)}
     {#if loadError && !loading}
       <ErrorState message={loadError} onRetry={() => activeUser && initPortal(activeUser)} />

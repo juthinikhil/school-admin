@@ -126,11 +126,25 @@
     applyTheme(initTheme);
     refreshTenantBranding();
 
+    const autoParam = page.url.searchParams.get('auto');
+    const roleParam = page.url.searchParams.get('role') as Role | null;
+    const tok = getToken();
+    const shouldAutoLogin = autoParam === '1' && Boolean(roleParam && ALL_ROLES.includes(roleParam));
+
     apiFetch<{ demoMode?: boolean; users?: UserProfile[] }>('/api/auth/demo-accounts')
       .then((res) => {
         if (Array.isArray(res?.users) && res.users.length) demoAccounts = res.users;
+        if (shouldAutoLogin && roleParam && (IS_STATIC_DEMO || res?.demoMode === true) && !autoTriggered) {
+          autoTriggered = true;
+          submitLogin(ROLE_DEFAULT_USER[roleParam], 'password123');
+        }
       })
-      .catch(() => {});
+      .catch(() => {
+        if (shouldAutoLogin && roleParam && IS_STATIC_DEMO && !autoTriggered) {
+          autoTriggered = true;
+          submitLogin(ROLE_DEFAULT_USER[roleParam], 'password123');
+        }
+      });
 
     const modeParam = page.url.searchParams.get('mode');
     if (modeParam === 'staff' || modeParam === 'reg' || modeParam === 'otp') {
@@ -147,9 +161,6 @@
       }
     }
 
-    const autoParam = page.url.searchParams.get('auto');
-    const roleParam = page.url.searchParams.get('role') as Role | null;
-    const tok = getToken();
     if (redirectIfSignedIn && tok && !autoParam) {
       apiFetch<{ profile: UserProfile }>('/api/auth/me')
         .then((me) => {
@@ -158,10 +169,6 @@
         })
         .catch(() => clearSession());
       return;
-    }
-    if (autoParam === '1' && roleParam && ALL_ROLES.includes(roleParam) && !autoTriggered) {
-      autoTriggered = true;
-      submitLogin(ROLE_DEFAULT_USER[roleParam], 'password123');
     }
   });
 
@@ -721,7 +728,8 @@
   .showcase-logo {
     width: 2.75rem;
     height: 2.75rem;
-    border-radius: 3px;
+    border-radius: 10px;
+    box-shadow: var(--shadow-raised-xs);
     border: 1px solid rgba(246, 240, 228, 0.16);
     background-color: rgba(246, 240, 228, 0.06);
     flex-shrink: 0;

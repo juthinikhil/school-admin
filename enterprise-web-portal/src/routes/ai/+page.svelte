@@ -2,7 +2,7 @@
   import SchoolShell from '#lib/components/SchoolShell.svelte';
   import EmptyState from '#lib/components/EmptyState.svelte';
   import ErrorState from '#lib/components/ErrorState.svelte';
-  import { apiFetch, canAccess, showToast, type UserProfile } from '#lib/school.svelte';
+  import { apiFetch, canAccess, showToast, tr, type UserProfile } from '#lib/school.svelte';
 
   const PRESETS = [
     { label: 'SA-1 Question Paper (Class 8 Math)', prompt: 'Draft a balanced 40-mark CBSE SA-1 Mathematics question paper covering Linear Equations and Quadrilaterals with MCQs, short answers, and 2 case-study questions.' },
@@ -72,8 +72,8 @@
 </script>
 
 <SchoolShell
-  title="Jananvarta AI Desk"
-  eyebrow="Dialogue of Knowledge · Privacy Protected"
+  title={tr('AI Desk', 'AI డెస్క్')}
+  eyebrow={tr('Study & Teaching Helper · Privacy Protected', 'చదువు & బోధన సహాయకుడు · గోప్యత సురక్షితం')}
   allowedRoles={['Principal', 'Teacher', 'Parent', 'Student']}
   onUser={loadAudit}
 >

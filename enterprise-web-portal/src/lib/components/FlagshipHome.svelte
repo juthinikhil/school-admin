@@ -507,9 +507,8 @@
       }));
     }
 
-    if (routeRes.status === 'fulfilled' && Array.isArray(routeRes.value?.routes) && routeRes.value.routes.length > 0) {
-      kpis.busesOnRoute =
-        routeRes.value.routes.filter((r) => r.status !== 'Reached').length || routeRes.value.routes.length;
+    if (routeRes.status === 'fulfilled' && Array.isArray(routeRes.value?.routes)) {
+      kpis.busesOnRoute = routeRes.value.routes.filter((r) => r.status !== 'Reached').length;
     }
   }
 

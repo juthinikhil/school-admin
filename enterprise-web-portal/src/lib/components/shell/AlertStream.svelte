@@ -2,7 +2,8 @@
   import { Bell, X } from '@lucide/svelte';
   import { fade, fly } from 'svelte/transition';
   import { cubicOut } from 'svelte/easing';
-  import { IS_STATIC_DEMO, apiFetch, appHref, getToken, showToast } from '#lib/school.svelte';
+  import { apiFetch, appHref, getToken, showToast } from '#lib/school.svelte';
+  import { sseState, subscribeSchoolEvents } from '#lib/events.svelte';
 
   let {
     onEmergency
@@ -11,7 +12,7 @@
   } = $props();
 
   let open = $state(false);
-  let connected = $state(false);
+  let connected = $derived(sseState.status !== 'ready');
   let wrapEl = $state<HTMLDivElement | null>(null);
   let notifs = $state<{ id?: number; title: string; sub: string; href: string; isRead?: boolean }[]>([]);
   let unreadCount = $state(0);
@@ -52,26 +53,17 @@
     const tok = getToken();
     if (!tok) return;
     loadAlerts();
-    if (IS_STATIC_DEMO) {
-      connected = true;
-      return;
-    }
-    let es: EventSource | null = null;
-    try {
-      es = new EventSource(appHref(`/api/notify/events/stream?token=${encodeURIComponent(tok)}`));
-      es.addEventListener('connected', () => (connected = true));
-      es.addEventListener('school_alert', (ev) => {
-        try {
-          const d = JSON.parse((ev as MessageEvent).data);
-          if (d.id && notifs.some((n) => n.id === d.id)) return;
-          notifs = [{ id: d.id, title: d.title, sub: d.message, href: d.linkHref || '/overview', isRead: false }, ...notifs];
-          unreadCount += 1;
-          showToast(d.title);
-        } catch {}
-      });
-      es.onerror = () => (connected = false);
-    } catch {}
-    return () => es?.close();
+    return subscribeSchoolEvents(tok, {
+      onAlert: (d) => {
+        if (d.id && notifs.some((n) => n.id === d.id)) return;
+        notifs = [
+          { id: d.id, title: d.title, sub: d.message, href: d.linkHref || '/overview', isRead: false },
+          ...notifs
+        ];
+        unreadCount += 1;
+        showToast(d.title);
+      }
+    });
   });
 
   export function markRead(it: any) {
@@ -215,7 +207,7 @@
     padding: 0;
     overflow: hidden;
     background-color: var(--bg-elevated);
-    border: 1px solid var(--rule-strong);
+    border: 1px solid var(--border-subtle);
     border-radius: var(--radius-overlay);
     box-shadow: var(--shadow-popover);
   }
@@ -226,8 +218,8 @@
     align-items: center;
     gap: 0.5rem;
     padding: 0.75rem 0.875rem;
-    background-color: var(--bg-paper);
-    border-bottom: var(--rule-double);
+    background-color: var(--bg-surface);
+    border-bottom: 1px solid var(--border-subtle);
   }
 
   .df-alerts-title-row {
@@ -258,6 +250,8 @@
   .df-alerts-list {
     display: flex;
     flex-direction: column;
+    gap: 0.1875rem;
+    padding: 0.375rem;
     max-height: 22.5rem;
     overflow-y: auto;
   }
@@ -267,38 +261,52 @@
     display: flex;
     align-items: flex-start;
     gap: 0.625rem;
-    padding: 0.6875rem 0.875rem;
-    border-bottom: 1px solid var(--rule-subtle);
-    border-left: 3px solid transparent;
-    background-color: var(--bg-canvas);
+    padding: 0.625rem 0.75rem;
+    border: 1px solid transparent;
+    border-radius: var(--radius-control);
+    background-color: transparent;
     color: var(--ink-secondary);
     text-decoration: none;
     transition:
       background-color var(--dur-ui) var(--ease-ui),
-      border-left-color var(--dur-ui) var(--ease-ui);
-  }
-
-  .df-alert-item:last-child {
-    border-bottom: 0;
+      border-color var(--dur-ui) var(--ease-ui),
+      box-shadow var(--dur-ui) var(--ease-ui),
+      color var(--dur-ui) var(--ease-ui);
   }
 
   .df-alert-item:hover {
-    background-color: var(--bg-recessed);
+    background-color: var(--bg-subtle);
+    color: var(--ink-primary);
     text-decoration: none;
   }
 
+  .df-alert-item:active {
+    box-shadow: var(--shadow-inset-sm);
+  }
+
   .df-alert-item.is-unread {
-    background-color: var(--bg-paper);
-    border-left-color: var(--accent-seal);
+    background-color: var(--accent-wash);
+    border-color: var(--border-subtle);
+    box-shadow: var(--shadow-raised-xs);
     color: var(--ink-primary);
   }
 
+  .df-alert-item.is-unread:hover {
+    background-color: var(--accent-wash);
+  }
+
+  .df-alert-item.is-unread:active {
+    box-shadow: var(--shadow-inset-sm);
+  }
+
   .df-unread-sq {
-    width: 0.3125rem;
-    height: 0.3125rem;
-    margin-top: 0.375rem;
+    width: 0.4375rem;
+    height: 0.4375rem;
+    margin-top: 0.4rem;
     flex-shrink: 0;
-    background-color: var(--accent-seal);
+    border-radius: var(--radius-tag);
+    background-color: var(--accent-signal);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-signal) 16%, transparent);
   }
 
   .df-alert-copy {

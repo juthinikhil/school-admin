@@ -81,22 +81,21 @@
         d={linePath(s.points)}
         fill="none"
         stroke={strokeColor}
-        stroke-width="1.85"
-        stroke-linejoin="miter"
-        stroke-linecap="square"
+        stroke-width="2.25"
+        stroke-linejoin="round"
+        stroke-linecap="round"
       />
       {#each s.points as v, i}
-        <rect
-          x={x(i) - 2.25}
-          y={y(v) - 2.25}
-          width="4.5"
-          height="4.5"
-          fill="var(--bg-paper)"
+        <circle
+          cx={x(i)}
+          cy={y(v)}
+          r="3.25"
+          fill="var(--bg-surface)"
           stroke={strokeColor}
-          stroke-width="1.5"
+          stroke-width="2"
         >
           <title>{s.label}: {valueFormat(v)}</title>
-        </rect>
+        </circle>
       {/each}
     {/each}
 
@@ -118,6 +117,11 @@
 <style>
   .df-area-chart {
     width: 100%;
+    padding: 0.75rem 0.625rem 0.375rem;
+    border-radius: var(--radius-control);
+    background-color: var(--bg-subtle);
+    border: 1px solid var(--border-subtle);
+    box-shadow: var(--shadow-inset-sm);
     overflow: hidden;
   }
 

@@ -2,12 +2,18 @@
   import { Search, X, ArrowRight } from '@lucide/svelte';
   import { goto } from '$app/navigation';
   import {
+    NAV_GROUPS,
+    getNavForUser,
+    getNavLabel,
+    getNavTeLabel
+  } from '#lib/nav';
+  import {
     INTENT_ACTIONS,
-    MODULES,
-    NAV_GROUP_LABELS,
     apiFetch,
     appHref,
-    moduleLabel,
+    getSiteSettings,
+    tenantState,
+    tr,
     type UserProfile
   } from '#lib/school.svelte';
 
@@ -30,18 +36,26 @@
   async function ensureIndex() {
     if (loadedForUser === user.username || loading) return;
     loading = true;
+    const nav = getNavForUser(user, getSiteSettings(tenantState.value));
+    const groupMap = new Map(NAV_GROUPS.map((g) => [g.id, tr(g.label, g.teLabel)]));
     const base = [
-      ...INTENT_ACTIONS.filter((a) => a.roles.includes(user.role)).map((a) => ({
+      ...INTENT_ACTIONS.filter((a) => user.role === 'Admin' || a.roles.includes(user.role)).map((a) => ({
         title: a.title,
         subtitle: a.subtitle,
         href: a.href,
         keywords: a.keywords
       })),
-      ...MODULES.filter((m) => m.roles.includes(user.role)).map((m) => ({
-        title: moduleLabel(m, user.role),
-        subtitle: `${NAV_GROUP_LABELS[m.group]} · Module`,
-        href: m.href,
-        keywords: moduleLabel(m, user.role).toLowerCase()
+      ...nav.allVisible.map((entry) => ({
+        title: tr(getNavLabel(entry, user.role), getNavTeLabel(entry, user.role)),
+        subtitle: `${groupMap.get(entry.group) || entry.group} · Page`,
+        href: entry.href,
+        keywords: [
+          getNavLabel(entry, user.role),
+          getNavTeLabel(entry, user.role),
+          ...(entry.aliases || [])
+        ]
+          .join(' ')
+          .toLowerCase()
       }))
     ];
     items = base;
@@ -124,17 +138,19 @@
   >
     <div class="cmd-dialog" role="dialog" aria-modal="true" aria-label="Jump to task, student, or page">
       <div class="cmd-input-row">
-        <span class="cmd-search-ico" aria-hidden="true">
-          <Search size={16} />
-        </span>
-        <input
-          bind:this={inputEl}
-          bind:value={query}
-          oninput={() => (activeIdx = 0)}
-          onkeydown={handleKey}
-          placeholder="Search student, class, UPI receipt, TC, hostel..."
-          aria-label="Command search"
-        />
+        <div class="cmd-input-well">
+          <span class="cmd-search-ico" aria-hidden="true">
+            <Search size={16} />
+          </span>
+          <input
+            bind:this={inputEl}
+            bind:value={query}
+            oninput={() => (activeIdx = 0)}
+            onkeydown={handleKey}
+            placeholder="Search student, class, UPI receipt, TC, hostel..."
+            aria-label="Command search"
+          />
+        </div>
         <button
           type="button"
           class="icon-btn cmd-close"
@@ -197,7 +213,7 @@
   .cmd-dialog {
     width: min(37.5rem, 100%);
     background-color: var(--bg-elevated);
-    border: 1px solid var(--rule-ink);
+    border: 1px solid var(--border-subtle);
     border-radius: var(--radius-overlay);
     box-shadow: var(--shadow-overlay);
     overflow: hidden;
@@ -206,11 +222,32 @@
   .cmd-input-row {
     display: flex;
     align-items: center;
+    gap: 0.5rem;
+    padding: 0.75rem;
+    background-color: var(--bg-surface);
+    border-bottom: 1px solid var(--border-subtle);
+  }
+
+  .cmd-input-well {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    align-items: center;
     gap: 0.625rem;
-    height: 3rem;
-    padding: 0 0.75rem 0 1rem;
-    background-color: var(--bg-paper);
-    border-bottom: 2px solid var(--rule-strong);
+    height: 2.75rem;
+    padding: 0 0.875rem;
+    background-color: var(--bg-subtle);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-control);
+    box-shadow: var(--shadow-inset-sm);
+    transition:
+      border-color var(--dur-ui) var(--ease-ui),
+      box-shadow var(--dur-ui) var(--ease-ui);
+  }
+
+  .cmd-input-well:focus-within {
+    border-color: var(--accent-primary);
+    box-shadow: var(--shadow-inset-sm), var(--focus-ring);
   }
 
   .cmd-search-ico {
@@ -219,7 +256,7 @@
     flex-shrink: 0;
   }
 
-  .cmd-input-row input {
+  .cmd-input-well input {
     flex: 1 1 auto;
     min-width: 0;
     height: 100%;
@@ -234,20 +271,21 @@
   }
 
   .cmd-close {
-    width: 2rem;
-    height: 2rem;
+    width: 2.125rem;
+    height: 2.125rem;
     flex-shrink: 0;
   }
 
   .cmd-list {
     max-height: min(56vh, 23.75rem);
     overflow-y: auto;
+    padding: 0.3125rem 0;
   }
 
   .cmd-head {
     padding: 0.5rem 1rem;
-    background-color: var(--bg-recessed);
-    border-bottom: 1px solid var(--rule-subtle);
+    background-color: var(--bg-surface);
+    border-bottom: 1px solid var(--border-subtle);
     font-family: var(--font-kicker);
     font-size: var(--text-kicker);
     font-weight: 600;
@@ -257,31 +295,38 @@
   }
 
   .cmd-item {
-    width: 100%;
+    width: calc(100% - 0.75rem);
+    margin: 0.125rem 0.375rem;
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 0.75rem;
-    padding: 0.625rem 1rem 0.625rem 0.8125rem;
+    padding: 0.625rem 0.75rem;
     text-align: left;
-    border: 0;
-    border-left: 3px solid transparent;
-    border-bottom: 1px solid var(--rule-subtle);
-    background: transparent;
+    border: 1px solid transparent;
+    border-radius: var(--radius-control);
+    background-color: transparent;
+    box-shadow: none;
     color: var(--ink-primary);
     cursor: pointer;
     transition:
       background-color var(--dur-ui) var(--ease-ui),
-      border-left-color var(--dur-ui) var(--ease-ui);
+      border-color var(--dur-ui) var(--ease-ui),
+      box-shadow var(--dur-ui) var(--ease-ui);
   }
 
-  .cmd-item:last-child {
-    border-bottom: 0;
+  .cmd-item:hover {
+    background-color: color-mix(in srgb, var(--bg-subtle) 62%, transparent);
+  }
+
+  .cmd-item:active {
+    box-shadow: var(--shadow-inset-sm);
   }
 
   .cmd-item.is-active {
-    background-color: var(--accent-primary-wash);
-    border-left-color: var(--accent-primary);
+    background-color: var(--accent-wash);
+    border-color: var(--border-subtle);
+    box-shadow: var(--shadow-raised-xs);
   }
 
   .cmd-item-copy {
@@ -327,20 +372,21 @@
     display: flex;
     align-items: center;
     gap: 1rem;
-    padding: 0.5rem 1rem;
-    background-color: var(--bg-recessed);
-    border-top: 1px solid var(--rule-strong);
+    padding: 0.5rem 0.875rem;
+    background-color: var(--bg-surface);
+    border-top: 1px solid var(--border-subtle);
     font-family: var(--font-mono);
     font-size: 0.7rem;
     color: var(--ink-muted);
   }
 
   .cmd-foot kbd {
-    padding: 0.0625rem 0.25rem;
+    padding: 0.125rem 0.3125rem;
     margin-right: 0.1875rem;
-    background-color: var(--bg-paper);
-    border: 1px solid var(--rule-strong);
-    border-radius: var(--radius-control);
+    background-color: var(--bg-elevated);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-tag);
+    box-shadow: var(--shadow-raised-xs);
     font-size: 0.68rem;
     color: var(--ink-secondary);
   }

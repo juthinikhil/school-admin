@@ -40,6 +40,14 @@
   import LiveTelemetryPill from './os/LiveTelemetryPill.svelte';
   import QrCheckinDrawer from './os/QrCheckinDrawer.svelte';
   import {
+    NAV_GROUPS,
+    getNavForUser,
+    getNavLabel,
+    getNavTeLabel,
+    isNavEntryActive,
+    type NavEntry
+  } from '#lib/nav';
+  import {
     apiFetch,
     appHref,
     applyTheme,
@@ -47,6 +55,7 @@
     clearSession,
     getLandingPage,
     getSiteSettings,
+    getStoredUser,
     getTheme,
     getToken,
     initLang,
@@ -60,126 +69,6 @@
     type Role,
     type UserProfile
   } from '#lib/school.svelte';
-
-  interface FlatNavItem {
-    href: string;
-    label: string;
-    teLabel: string;
-    roles?: Role[];
-    adminOnly?: boolean;
-    matchPrefixes?: string[];
-  }
-
-  const PRIMARY_NAV: FlatNavItem[] = [
-    { href: '/overview', label: 'Today', teLabel: 'ఈరోజు' },
-    {
-      href: '/students',
-      label: 'Students',
-      teLabel: 'విద్యార్థులు',
-      roles: ['Principal', 'Teacher', 'Staff'],
-      matchPrefixes: ['/students', '/student-profile']
-    },
-    {
-      href: '/student-profile',
-      label: 'My Profile',
-      teLabel: 'నా ప్రొఫైల్',
-      roles: ['Parent', 'Student'],
-      matchPrefixes: ['/student-profile']
-    },
-    {
-      href: '/academics',
-      label: 'Academics',
-      teLabel: 'విద్యా విషయాలు',
-      roles: ['Principal', 'Teacher', 'Parent', 'Student']
-    },
-    {
-      href: '/attendance',
-      label: 'Attendance',
-      teLabel: 'హాజరు',
-      matchPrefixes: ['/attendance', '/attendance-class']
-    },
-    {
-      href: '/finance',
-      label: 'Finance',
-      teLabel: 'ఫీజులు',
-      roles: ['Principal', 'Accountant', 'Parent', 'Student']
-    },
-    { href: '/hostel', label: 'Hostel & Bus', teLabel: 'హాస్టల్ & బస్సు' },
-    { href: '/communication', label: 'Notices', teLabel: 'ప్రకటనలు' },
-    {
-      href: '/reports',
-      label: 'Reports',
-      teLabel: 'నివేదికలు',
-      roles: ['Principal', 'Teacher', 'Accountant', 'Staff']
-    }
-  ];
-
-  const SECONDARY_NAV: FlatNavItem[] = [
-    { href: '/timetable', label: 'Timetable', teLabel: 'టైమ్‌టేబుల్' },
-    {
-      href: '/ai',
-      label: 'Marks helper',
-      teLabel: 'AI సహాయకుడు',
-      roles: ['Principal', 'Teacher', 'Parent', 'Student']
-    },
-    {
-      href: '/admissions',
-      label: 'Admissions',
-      teLabel: 'ప్రవేశాలు',
-      roles: ['Principal', 'Teacher', 'Staff']
-    },
-    {
-      href: '/parents',
-      label: 'Parents',
-      teLabel: 'తల్లిదండ్రులు',
-      roles: ['Principal', 'Teacher', 'Staff']
-    },
-    {
-      href: '/teachers',
-      label: 'Teachers',
-      teLabel: 'ఉపాధ్యాయులు',
-      roles: ['Principal', 'Teacher', 'Parent', 'Staff', 'Accountant']
-    },
-    {
-      href: '/payroll',
-      label: 'Payroll',
-      teLabel: 'జీతాలు',
-      roles: ['Principal', 'Accountant', 'Teacher', 'Staff']
-    },
-    {
-      href: '/principal-ops',
-      label: 'Morning Check',
-      teLabel: 'ఉదయపు తనిఖీ',
-      roles: ['Principal']
-    },
-    {
-      href: '/parent-portal',
-      label: 'Class Recap',
-      teLabel: 'క్లాస్ రీక్యాప్',
-      roles: ['Teacher', 'Parent']
-    },
-    {
-      href: '/logins',
-      label: 'Logins',
-      teLabel: 'లాగిన్లు',
-      roles: ['Principal']
-    },
-    {
-      href: '/telangana',
-      label: 'Telangana Ops',
-      teLabel: 'తెలంగాణ సేవలు',
-      roles: ['Principal', 'Staff', 'Accountant']
-    },
-    { href: '/schoolinfo', label: 'Bus & Certs', teLabel: 'బస్సు & ధృవీకరణలు' },
-    {
-      href: '/admin',
-      label: 'Admin Console',
-      teLabel: 'అడ్మిన్ కన్సోల్',
-      roles: ['Admin'],
-      adminOnly: true
-    },
-    { href: '/settings', label: 'Settings', teLabel: 'సెట్టింగులు' }
-  ];
 
   let {
     title,
@@ -196,6 +85,7 @@
   } = $props();
 
   let user = $state<UserProfile | null>(null);
+  let verifiedToken = '';
   let viewportWidth = $state(1440);
   let theme = $state<'light' | 'dark'>('light');
   let cmdOpen = $state(false);
@@ -217,46 +107,22 @@
   });
   const canQrCheckin = $derived(canAccess(user, 'Principal', 'Teacher', 'Staff'));
 
-  function isTabEnabledByPrincipal(href: string): boolean {
-    if (href === '/attendance' && !site.enableAttendance) return false;
-    if (href === '/academics' && !site.enableAcademics) return false;
-    if (href === '/timetable' && !site.enableTimetable) return false;
-    if (href === '/admissions' && !site.enableAdmissions) return false;
-    if (href === '/finance' && !site.enableFees) return false;
-    if (href === '/payroll' && !site.enablePayroll) return false;
-    if (href === '/reports' && !site.enableReports) return false;
-    if (href === '/hostel' && !site.enableHostel) return false;
-    if (href === '/communication' && !site.enableNotices) return false;
-    if (href === '/telangana' && !site.enableTelanganaOps) return false;
-    if (href === '/ai' && !site.enableAiHelper) return false;
-    return true;
-  }
-
-  // Admin is a group-level super-role: it sees every Principal tab and bypasses
-  // module switches, plus its own Admin Console (while avoiding duplicate My Profile row).
-  function tabVisible(t: FlatNavItem): boolean {
-    if (!user) return false;
-    if (t.adminOnly) return user.role === 'Admin';
-    if (user.role === 'Admin') {
-      if (t.href === '/student-profile') return false;
-      return true;
-    }
-    if (t.roles && !t.roles.includes(user.role)) return false;
-    if (user.role !== 'Principal' && !isTabEnabledByPrincipal(t.href)) return false;
-    return true;
-  }
-
-  const visiblePrimary = $derived(user ? PRIMARY_NAV.filter((t) => tabVisible(t)) : []);
-  const visibleSecondary = $derived(user ? SECONDARY_NAV.filter((t) => tabVisible(t)) : []);
-
+  const navModel = $derived(getNavForUser(user, site));
   // Narrow desktops (1024-1179px) show 4 primary links so the masthead never crowds.
   const maxTopLinks = $derived(viewportWidth > 0 && viewportWidth < 1180 ? 4 : 5);
-  const topLinks = $derived(visiblePrimary.slice(0, maxTopLinks));
-  const morePrimary = $derived(visiblePrimary.slice(maxTopLinks));
-  const showMore = $derived(morePrimary.length > 0 || visibleSecondary.length > 0);
+  const topLinks = $derived(navModel.primary.slice(0, maxTopLinks));
+  const overflowPrimary = $derived(navModel.primary.slice(maxTopLinks));
+  const showMore = $derived(overflowPrimary.length > 0 || navModel.groupedMore.length > 0);
   const moreActive = $derived(
-    [...morePrimary, ...visibleSecondary].some((item) => isNavActive(item))
+    [...overflowPrimary, ...navModel.secondary].some((item) => isNavEntryActive(item, pathname, appHref))
   );
+  const groupLabel = (id: string) => {
+    const g = NAV_GROUPS.find((x) => x.id === id);
+    return g ? tr(g.label, g.teLabel) : id;
+  };
+  const labelFor = (item: NavEntry) => tr(getNavLabel(item, user?.role), getNavTeLabel(item, user?.role));
+  const dockLabelFor = (item: NavEntry) =>
+    tr(item.mobileLabel || getNavLabel(item, user?.role), item.mobileTeLabel || getNavTeLabel(item, user?.role));
 
   const userInitials = $derived(
     user?.fullName
@@ -267,29 +133,6 @@
       .join('') || 'JV'
   );
 
-  const mobileStudentsHref = $derived(
-    user?.role === 'Parent' || user?.role === 'Student'
-      ? '/student-profile'
-      : user?.role === 'Accountant'
-        ? '/teachers'
-        : '/students'
-  );
-  const mobileStudentsLabel = $derived(
-    user?.role === 'Parent' || user?.role === 'Student'
-      ? tr('Profile', 'ప్రొఫైల్')
-      : user?.role === 'Accountant'
-        ? tr('Teachers', 'ఉపాధ్యాయులు')
-        : tr('Students', 'విద్యార్థులు')
-  );
-  const mobileFinanceHref = $derived(
-    user && user.role !== 'Admin' && (user.role === 'Teacher' || user.role === 'Staff') ? '/payroll' : '/finance'
-  );
-  const mobileFinanceLabel = $derived(
-    user && user.role !== 'Admin' && (user.role === 'Teacher' || user.role === 'Staff')
-      ? tr('Payroll', 'జీతాలు')
-      : tr('Finance', 'ఫీజులు')
-  );
-
   function resolveHref(href: string) {
     if (href === '/student-profile' && user?.linkedStudentId && !href.includes('?')) {
       return appHref(`/student-profile?id=${encodeURIComponent(user.linkedStudentId)}`);
@@ -297,21 +140,15 @@
     return appHref(href);
   }
 
-  function isNavActive(item: FlatNavItem): boolean {
-    const cleanPath = pathname.replace(/\/$/, '') || '/';
-    const targets = item.matchPrefixes && item.matchPrefixes.length ? item.matchPrefixes : [item.href];
-    return targets.some((t) => {
-      const cleanTarget = appHref(t).replace(/\/$/, '');
-      return cleanPath === cleanTarget || cleanPath.startsWith(`${cleanTarget}/`);
-    });
-  }
-
-  function isDockActive(href: string, extra: string[] = []): boolean {
-    const cleanPath = pathname.replace(/\/$/, '') || '/';
-    return [href, ...extra].some((t) => {
-      const cleanTarget = appHref(t).replace(/\/$/, '');
-      return cleanPath === cleanTarget || cleanPath.startsWith(`${cleanTarget}/`);
-    });
+  function enforceRoleAndNotify(profile: UserProfile): boolean {
+    if (allowedRoles && profile.role !== 'Admin' && !allowedRoles.includes(profile.role)) {
+      showToast(`Access restricted for ${profile.role}`, true);
+      goto(appHref(getLandingPage(profile)), { replaceState: true });
+      return false;
+    }
+    user = profile;
+    onUser?.(profile);
+    return true;
   }
 
   $effect(() => {
@@ -323,7 +160,15 @@
 
     const tok = getToken();
     if (!tok) {
+      verifiedToken = '';
       goto(appHref('/login'), { replaceState: true });
+      return;
+    }
+
+    // Re-use verified session profile across client navigations for the same token.
+    const cached = getStoredUser();
+    if (verifiedToken === tok && cached) {
+      enforceRoleAndNotify(cached);
       return;
     }
 
@@ -332,20 +177,16 @@
     apiFetch<{ profile: UserProfile }>('/api/auth/me', { signal: ac.signal })
       .then((me) => {
         if (cancelled) return;
+        verifiedToken = tok;
         setSession(tok, me.profile);
-        if (allowedRoles && me.profile.role !== 'Admin' && !allowedRoles.includes(me.profile.role)) {
-          showToast(`Access restricted for ${me.profile.role}`, true);
-          goto(appHref(getLandingPage(me.profile)), { replaceState: true });
-          return;
-        }
-        user = me.profile;
-        onUser?.(me.profile);
+        if (!enforceRoleAndNotify(me.profile)) return;
         refreshTenantBranding();
       })
       .catch((err: unknown) => {
         const e = err as { name?: string; status?: number };
         if (cancelled || e?.name === 'AbortError') return;
         if (e?.status === 401 || e?.status === 403 || e?.status === 404) {
+          verifiedToken = '';
           clearSession();
           goto(appHref('/login'), { replaceState: true });
         }
@@ -375,6 +216,7 @@
     mobileMenu = false;
     moreOpen = false;
     profileOpen = false;
+    verifiedToken = '';
     user = null;
     clearSession();
     goto(appHref('/login'), { replaceState: true });
@@ -457,11 +299,11 @@
           {#each topLinks as item (item.href)}
             <a
               class="topnav-link"
-              class:active={isNavActive(item)}
-              aria-current={isNavActive(item) ? 'page' : undefined}
+              class:active={isNavEntryActive(item, pathname, appHref)}
+              aria-current={isNavEntryActive(item, pathname, appHref) ? 'page' : undefined}
               href={resolveHref(item.href)}
             >
-              {tr(item.label, item.teLabel)}
+              {labelFor(item)}
             </a>
           {/each}
 
@@ -484,41 +326,41 @@
 
               {#if moreOpen}
                 <div class="nav-panel" role="menu">
-                  {#if morePrimary.length > 0}
+                  {#if overflowPrimary.length > 0}
                     <div class="nav-panel-group">
                       <div class="nav-panel-title">{tr('Workspace', 'పని ప్రదేశం')}</div>
-                      {#each morePrimary as item (item.href)}
+                      {#each overflowPrimary as item (item.href)}
                         <a
                           class="nav-panel-link"
-                          class:active={isNavActive(item)}
+                          class:active={isNavEntryActive(item, pathname, appHref)}
                           role="menuitem"
                           href={resolveHref(item.href)}
                           onclick={() => (moreOpen = false)}
                         >
                           {@render navIcon(item.href)}
-                          <span>{tr(item.label, item.teLabel)}</span>
+                          <span>{labelFor(item)}</span>
                         </a>
                       {/each}
                     </div>
                   {/if}
 
-                  {#if visibleSecondary.length > 0}
+                  {#each navModel.groupedMore as section (section.group.id)}
                     <div class="nav-panel-group">
-                      <div class="nav-panel-title">{tr('School tools', 'పాఠశాల సాధనాలు')}</div>
-                      {#each visibleSecondary as item (item.href)}
+                      <div class="nav-panel-title">{groupLabel(section.group.id)}</div>
+                      {#each section.items as item (item.href)}
                         <a
                           class="nav-panel-link"
-                          class:active={isNavActive(item)}
+                          class:active={isNavEntryActive(item, pathname, appHref)}
                           role="menuitem"
                           href={resolveHref(item.href)}
                           onclick={() => (moreOpen = false)}
                         >
                           {@render navIcon(item.href)}
-                          <span>{tr(item.label, item.teLabel)}</span>
+                          <span>{labelFor(item)}</span>
                         </a>
                       {/each}
                     </div>
-                  {/if}
+                  {/each}
                 </div>
               {/if}
             </div>
@@ -662,25 +504,15 @@
     </div>
 
     <nav class="mobile-dock" aria-label="Mobile navigation">
-      <a href={appHref('/overview')} class:active={isDockActive('/overview')}>
-        <LayoutDashboard size={19} />
-        <span>{tr('Today', 'ఈరోజు')}</span>
-      </a>
-      <a
-        href={resolveHref(mobileStudentsHref)}
-        class:active={isDockActive(mobileStudentsHref, mobileStudentsHref === '/students' ? ['/student-profile'] : [])}
-      >
-        <Users size={19} />
-        <span>{mobileStudentsLabel}</span>
-      </a>
-      <a href={appHref(mobileFinanceHref)} class:active={isDockActive(mobileFinanceHref)}>
-        <Wallet size={19} />
-        <span>{mobileFinanceLabel}</span>
-      </a>
-      <a href={appHref('/communication')} class:active={isDockActive('/communication')}>
-        <MessageSquare size={19} />
-        <span>{tr('Notices', 'ప్రకటనలు')}</span>
-      </a>
+      {#each navModel.mobileDock as item (item.href)}
+        <a
+          href={resolveHref(item.href)}
+          class:active={isNavEntryActive(item, pathname, appHref)}
+        >
+          {@render navIcon(item.href)}
+          <span>{dockLabelFor(item)}</span>
+        </a>
+      {/each}
       <button
         type="button"
         class="dock-more-btn"
@@ -706,42 +538,42 @@
 
         <div class="nav-sheet-body">
           <div class="nav-sheet-group">
-            <div class="nav-sheet-group-title">{tr('Workspace', 'పని ప్రదేశం')}</div>
+            <div class="nav-sheet-group-title">{tr('Quick Access', 'త్వరిత ప్రాప్యత')}</div>
             <div class="nav-sheet-grid">
-              {#each visiblePrimary as item (item.href)}
+              {#each navModel.primary as item (item.href)}
                 <a
                   class="nav-sheet-link"
-                  class:active={isNavActive(item)}
-                  aria-current={isNavActive(item) ? 'page' : undefined}
+                  class:active={isNavEntryActive(item, pathname, appHref)}
+                  aria-current={isNavEntryActive(item, pathname, appHref) ? 'page' : undefined}
                   href={resolveHref(item.href)}
                   onclick={() => (mobileMenu = false)}
                 >
                   {@render navIcon(item.href)}
-                  <span>{tr(item.label, item.teLabel)}</span>
+                  <span>{labelFor(item)}</span>
                 </a>
               {/each}
             </div>
           </div>
 
-          {#if visibleSecondary.length > 0}
+          {#each navModel.groupedMore as section (section.group.id)}
             <div class="nav-sheet-group">
-              <div class="nav-sheet-group-title">{tr('School tools', 'పాఠశాల సాధనాలు')}</div>
+              <div class="nav-sheet-group-title">{groupLabel(section.group.id)}</div>
               <div class="nav-sheet-grid">
-                {#each visibleSecondary as item (item.href)}
+                {#each section.items as item (item.href)}
                   <a
                     class="nav-sheet-link"
-                    class:active={isNavActive(item)}
-                    aria-current={isNavActive(item) ? 'page' : undefined}
+                    class:active={isNavEntryActive(item, pathname, appHref)}
+                    aria-current={isNavEntryActive(item, pathname, appHref) ? 'page' : undefined}
                     href={resolveHref(item.href)}
                     onclick={() => (mobileMenu = false)}
                   >
                     {@render navIcon(item.href)}
-                    <span>{tr(item.label, item.teLabel)}</span>
+                    <span>{labelFor(item)}</span>
                   </a>
                 {/each}
               </div>
             </div>
-          {/if}
+          {/each}
         </div>
 
         <div class="nav-sheet-foot">
@@ -789,9 +621,11 @@
   .brand-mark {
     width: 2.125rem;
     height: 2.125rem;
-    border-radius: 3px;
+    border-radius: 10px;
     flex-shrink: 0;
     object-fit: cover;
+    box-shadow: var(--shadow-raised-xs);
+    border: 1px solid var(--border-subtle);
   }
 
   .search-inner {

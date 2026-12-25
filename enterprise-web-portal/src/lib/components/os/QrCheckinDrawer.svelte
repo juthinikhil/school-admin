@@ -31,14 +31,21 @@
     };
   }
 
+  interface CourseOption {
+    id: string;
+    title?: string;
+  }
+
   let { open, onClose }: { open: boolean; onClose: () => void } = $props();
 
   let scanToken = $state('');
-  let classId = $state('cls9-math');
+  let classId = $state('');
+  let courses = $state<CourseOption[]>([]);
   let busy = $state(false);
   let inputEl = $state<HTMLInputElement | null>(null);
   let ticker = $state<CheckinRecord[]>([]);
   let refocusTimer: number | undefined;
+  let coursesRequested = false;
 
   $effect(() => {
     if (!open) return;
@@ -49,6 +56,18 @@
     };
   });
 
+  $effect(() => {
+    if (!open || coursesRequested) return;
+    coursesRequested = true;
+    loadCourses();
+  });
+
+  async function loadCourses() {
+    const res = await apiFetch<{ courses: CourseOption[] }>('/api/academic/courses').catch(() => ({ courses: [] as CourseOption[] }));
+    courses = res.courses || [];
+    if (!classId.trim()) classId = courses[0]?.id || '';
+  }
+
   function formatStatus(status: string): string {
     const clean = status.trim();
     if (!clean) return 'Present';
@@ -58,7 +77,7 @@
   function parseToken(raw: string): { studentId: string; studentName?: string; classId: string } {
     const cleaned = raw.trim();
     const parts = cleaned.split('|').map((p) => p.trim());
-    const defaultClass = classId.trim() || 'cls9-math';
+    const defaultClass = classId.trim() || courses[0]?.id || '';
     if (parts.length >= 2) {
       return {
         studentId: parts[0],
@@ -144,13 +163,21 @@
       </div>
 
       <div class="field">
-        <label for="qr-class-input">Default Class ID</label>
-        <input
-          id="qr-class-input"
-          bind:value={classId}
-          placeholder="cls9-math"
-          disabled={busy}
-        />
+        <label for="qr-class-input">Default Class</label>
+        {#if courses.length}
+          <select id="qr-class-input" bind:value={classId} disabled={busy}>
+            {#each courses as c (c.id)}
+              <option value={c.id}>{c.title || c.id}</option>
+            {/each}
+          </select>
+        {:else}
+          <input
+            id="qr-class-input"
+            bind:value={classId}
+            placeholder="Class ID"
+            disabled={busy}
+          />
+        {/if}
       </div>
 
       <button type="submit" class="btn btn-primary" disabled={busy || !scanToken.trim()}>
@@ -201,18 +228,20 @@
     display: flex;
     align-items: flex-start;
     gap: 0.75rem;
-    padding: 0.75rem 0.875rem;
+    padding: 0.875rem;
     background-color: var(--accent-wash);
-    border: 1px solid color-mix(in srgb, var(--accent-signal) 28%, transparent);
+    border: 1px solid color-mix(in srgb, var(--accent-signal) 18%, transparent);
     border-radius: var(--radius-panel);
+    box-shadow: var(--shadow-raised-sm);
   }
 
   .qr-banner-ico {
     width: 2.125rem;
     height: 2.125rem;
     border-radius: var(--radius-control);
-    background-color: var(--bg-surface);
-    border: 1px solid var(--border-subtle);
+    background-color: var(--bg-subtle);
+    border: 1px solid transparent;
+    box-shadow: var(--shadow-inset-sm);
     color: var(--accent-signal);
     display: grid;
     place-items: center;
@@ -240,9 +269,10 @@
   }
 
   .qr-ticker {
-    border: 1px solid var(--border-subtle);
+    border: 1px solid transparent;
     border-radius: var(--radius-panel);
-    background-color: var(--bg-stage);
+    background-color: var(--bg-subtle);
+    box-shadow: var(--shadow-inset-sm);
     overflow: hidden;
   }
 
@@ -251,7 +281,7 @@
     align-items: center;
     justify-content: space-between;
     padding: 0.5rem 0.75rem;
-    background-color: var(--bg-subtle);
+    background-color: transparent;
     border-bottom: 1px solid var(--border-subtle);
     font-family: var(--font-kicker);
     font-size: 0.68rem;
@@ -263,7 +293,9 @@
   .qr-ticker-list {
     display: flex;
     flex-direction: column;
+    gap: 0.375rem;
     max-height: 18.75rem;
+    padding: 0.375rem;
     overflow-y: auto;
   }
 
@@ -273,12 +305,18 @@
     justify-content: space-between;
     gap: 0.625rem;
     padding: 0.625rem 0.75rem;
-    border-bottom: 1px solid var(--border-subtle);
+    border-radius: var(--radius-control);
+    border: 1px solid var(--border-subtle);
     background-color: var(--bg-surface);
+    box-shadow: var(--shadow-raised-xs);
+    transition:
+      box-shadow var(--dur-ui) var(--ease-os),
+      transform var(--dur-press) var(--ease-os);
   }
 
-  .qr-ticker-row:last-child {
-    border-bottom: 0;
+  .qr-ticker-row:hover {
+    transform: translateY(-1px);
+    box-shadow: var(--shadow-raised-sm);
   }
 
   .qr-ticker-main {

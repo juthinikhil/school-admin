@@ -90,8 +90,10 @@
     height: 100%;
     display: flex;
     flex-direction: column;
-    background-color: var(--bg-paper);
-    border-left: 2px solid var(--rule-ink);
+    background-color: var(--bg-surface);
+    border: 1px solid var(--border-subtle);
+    border-right: 0;
+    border-radius: var(--radius-overlay) 0 0 var(--radius-overlay);
     box-shadow: var(--shadow-overlay);
     outline: none;
   }
@@ -102,8 +104,8 @@
     justify-content: space-between;
     gap: 0.875rem;
     padding: 1rem 1.25rem;
-    background-color: var(--bg-paper);
-    border-bottom: var(--rule-double);
+    background-color: var(--bg-surface);
+    border-bottom: 1px solid var(--border-subtle);
     flex-shrink: 0;
   }
 
@@ -123,25 +125,34 @@
   }
 
   .df-drawer-close {
-    width: 2rem;
-    height: 2rem;
+    width: 2.125rem;
+    height: 2.125rem;
     flex-shrink: 0;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     border-radius: var(--radius-control);
-    border: 1px solid var(--rule-strong);
-    background-color: var(--bg-paper);
-    color: var(--ink-primary);
+    border: 1px solid var(--border-subtle);
+    background-color: var(--bg-subtle);
+    box-shadow: var(--shadow-inset-sm);
+    color: var(--ink-secondary);
     cursor: pointer;
     transition:
       background-color var(--dur-ui) var(--ease-ui),
-      border-color var(--dur-ui) var(--ease-ui);
+      border-color var(--dur-ui) var(--ease-ui),
+      box-shadow var(--dur-ui) var(--ease-ui),
+      color var(--dur-ui) var(--ease-ui);
   }
 
   .df-drawer-close:hover {
-    background-color: var(--bg-recessed);
-    border-color: var(--ink-primary);
+    background-color: var(--bg-elevated);
+    color: var(--ink-primary);
+    box-shadow: var(--shadow-raised-xs);
+  }
+
+  .df-drawer-close:active {
+    box-shadow: var(--shadow-inset-sm);
+    color: var(--ink-primary);
   }
 
   .df-drawer-body {

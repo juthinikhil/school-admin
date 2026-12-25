@@ -2,6 +2,7 @@
   import { AlertTriangle, ArrowRight, Bell, CheckCircle2, FileText, IndianRupee, Settings, ShieldCheck, Sparkles, TrendingUp, Users, BedDouble, Wallet } from '@lucide/svelte';
   import AreaChart from '#lib/components/charts/AreaChart.svelte';
   import DonutChart from '#lib/components/DonutChart.svelte';
+  import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
   import SkeletonList from '#lib/components/SkeletonList.svelte';
   import ErrorState from '#lib/components/ErrorState.svelte';
   import { apiFetch, appHref, inr, showToast, tenantState, tr, type UserProfile } from '#lib/school.svelte';
@@ -10,6 +11,8 @@
 
   let loading = $state(true);
   let loadError = $state('');
+  let lastSynced = $state('');
+  let confirmBroadcast = $state(false);
   let attSummary = $state({ rate: 100, present: 0, total: 0 });
   let billSummary = $state({ totalAmount: 0, paidAmount: 0, pendingAmount: 0 });
   let hostelSummary = $state({ totalBeds: 0, occupiedBeds: 0, activeOutpasses: 0, todayRollcalls: 0, canteenFloatInr: 0 });
@@ -43,9 +46,6 @@
       pendingOutpasses = (opRes.outpasses || []).filter((o: any) => o.status === 'Pending' || o.status === 'Requested').slice(0, 5);
 
       const q: { title: string; detail: string; level: 'bad' | 'warn'; href: string }[] = [];
-      for (const op of pendingOutpasses) {
-        q.push({ title: `Outpass: ${op.studentName}`, detail: op.reason || 'Awaiting gate approval', level: 'warn', href: '/hostel?tab=outpass' });
-      }
       for (const x of (attRes.records || []).filter((r: any) => r.status === 'absent').slice(0, 4)) {
         q.push({ title: `Absent: ${x.studentName || x.studentId}`, detail: `${x.classId} · ${x.date}`, level: 'warn', href: '/attendance' });
       }
@@ -53,6 +53,7 @@
         q.push({ title: `Low score: ${g.studentName}`, detail: `${g.courseId} · ${g.score}% (${g.gradeLetter})`, level: 'bad', href: '/academics?tab=grades' });
       }
       risks = q;
+      lastSynced = new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
     } catch (err: any) {
       loadError = err?.message || 'Could not load principal overview';
     } finally {
@@ -80,8 +81,13 @@
     return out.slice(0, 4);
   });
 
-  async function publishAlert(e: Event) {
+  function requestBroadcast(e: Event) {
     e.preventDefault();
+    if (!alertMsg.trim()) return;
+    confirmBroadcast = true;
+  }
+
+  async function publishAlert() {
     if (!alertMsg.trim()) return;
     alertBusy = true;
     try {
@@ -98,6 +104,7 @@
         })
       });
       showToast('Campus alert published.');
+      confirmBroadcast = false;
       alertTitle = '';
       alertMsg = '';
       load();
@@ -113,7 +120,10 @@
   <div style="min-width:0;">
     <small style="text-transform:uppercase;letter-spacing:0.1em;font-weight:600;">{tenantState.value.schoolName} · Command Dashboard</small>
     <h2 style="margin:6px 0 4px;font-size:1.7rem;">{tr('Namaste', 'నమస్తే')}, {user.fullName}</h2>
-    <p style="margin:0;color:rgba(255,255,255,0.85);font-size:0.9rem;">{risks.length} item(s) need attention today.</p>
+    <p style="margin:0;color:rgba(255,255,255,0.85);font-size:0.9rem;">
+      {risks.length} {tr('item(s) need attention today.', 'అంశాలు పరిశీలన అవసరం.')}
+      {#if lastSynced} · {tr('Synced', 'అప్‌డేట్')} {lastSynced}{/if}
+    </p>
   </div>
   <div style="display:flex;align-items:center;gap:24px;flex-wrap:wrap;">
     <div style="text-align:right;">
@@ -121,8 +131,10 @@
       <small style="color:rgba(255,255,255,0.8);">fees collected</small>
     </div>
     <div style="display:flex;flex-direction:column;gap:8px;">
-      <a class="btn" style="background:var(--ink-on-chalk);color:var(--bg-chalk);border-color:var(--ink-on-chalk);" href={appHref('/principal-ops')}>Morning Check <ArrowRight size={14} /></a>
-      <a class="btn" style="background:rgba(244,239,228,0.08);color:var(--ink-on-chalk);border-color:rgba(244,239,228,0.34);" href={appHref('/settings?tab=setup')}><Settings size={14} /> School Setup</a>
+      <a class="btn" style="background:var(--ink-on-chalk);color:var(--bg-chalk);border-color:var(--ink-on-chalk);" href={appHref(user.role === 'Admin' ? '/admin' : '/principal-ops')}>
+        {user.role === 'Admin' ? tr('Admin Console', 'అడ్మిన్') : tr('Principal Desk', 'ప్రిన్సిపాల్')} <ArrowRight size={14} />
+      </a>
+      <a class="btn" style="background:rgba(244,239,228,0.08);color:var(--ink-on-chalk);border-color:rgba(244,239,228,0.34);" href={appHref('/settings?tab=setup')}><Settings size={14} /> {tr('School Setup', 'పాఠశాల సెటప్')}</a>
     </div>
   </div>
 </section>
@@ -241,14 +253,24 @@
     <div class="dash-4" style="display:flex;flex-direction:column;gap:16px;min-width:0;">
       <section class="card">
         <div class="card-header">
-          <div style="display:flex;align-items:center;gap:9px;"><Bell size={16} style="color:var(--accent);" /><div><h3>Broadcast Alert</h3><small>Rain holiday, bus delay, or urgent circular</small></div></div>
+          <div style="display:flex;align-items:center;gap:9px;"><Bell size={16} style="color:var(--accent);" /><div><h3>{tr('Quick Broadcast', 'త్వరిత ప్రకటన')}</h3><small>{tr('Rain holiday, bus delay, or urgent circular', 'వర్షం సెలవు, బస్సు ఆలస్యం లేదా అత్యవసర ప్రకటన')}</small></div></div>
         </div>
-        <form class="list-stack" onsubmit={publishAlert}>
-          <label class="field">Subject<input bind:value={alertTitle} placeholder="e.g. Rain Holiday Notice" /></label>
-          <label class="field">Message<textarea bind:value={alertMsg} required placeholder="Write the exact announcement before broadcasting to parents & staff…"></textarea></label>
-          <button type="submit" class="btn btn-danger btn-sm" disabled={alertBusy}>{alertBusy ? 'Publishing…' : 'Send Campus Alert'}</button>
+        <form class="list-stack" onsubmit={requestBroadcast}>
+          <label class="field">{tr('Subject', 'విషయం')}<input bind:value={alertTitle} placeholder="e.g. Rain Holiday Notice" /></label>
+          <label class="field">{tr('Message', 'సందేశం')}<textarea bind:value={alertMsg} required placeholder="Write the exact announcement before broadcasting to parents & staff…"></textarea></label>
+          <button type="submit" class="btn btn-danger btn-sm" disabled={alertBusy}>{alertBusy ? tr('Publishing…', 'పంపిస్తున్నాము…') : tr('Review & Send Alert', 'పరిశీలించి పంపండి')}</button>
         </form>
       </section>
+
+      <ConfirmDialog
+        open={confirmBroadcast}
+        title={tr('Send campus-wide alert?', 'పాఠశాల మొత్తం ప్రకటన పంపాలా?')}
+        message={`Audience: ALL parents, students & staff. Subject: "${alertTitle.trim() || 'Campus Alert'}". Message: "${alertMsg.trim()}"`}
+        confirmLabel={alertBusy ? 'Sending…' : 'Send Broadcast'}
+        danger
+        onCancel={() => (confirmBroadcast = false)}
+        onConfirm={publishAlert}
+      />
 
       <section class="card">
         <div class="card-header">

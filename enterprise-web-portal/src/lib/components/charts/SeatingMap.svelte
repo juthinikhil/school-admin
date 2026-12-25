@@ -90,14 +90,16 @@
     min-height: 3.375rem;
     padding: 0.375rem 0.25rem;
     border-radius: var(--radius-control);
-    border: 1.5px solid var(--rule-strong);
-    background-color: var(--bg-paper);
+    border: 1px solid var(--border-subtle);
+    background-color: var(--bg-surface);
     color: var(--ink-primary);
+    box-shadow: var(--shadow-raised-xs);
     cursor: pointer;
     transition:
-      transform var(--dur-press) var(--ease-stamp),
-      background-color var(--dur-ui) var(--ease-ui),
-      border-color var(--dur-ui) var(--ease-ui);
+      transform var(--dur-press) var(--ease-os),
+      box-shadow var(--dur-ui) var(--ease-os),
+      background-color var(--dur-ui) var(--ease-os),
+      border-color var(--dur-ui) var(--ease-os);
   }
 
   .df-desk:disabled {
@@ -105,11 +107,13 @@
   }
 
   .df-desk:not(:disabled):hover {
-    border-color: var(--ink-primary);
+    transform: translateY(-1px);
+    box-shadow: var(--shadow-raised-sm);
   }
 
   .df-desk:not(:disabled):active {
-    transform: scale(0.93);
+    transform: translateY(0);
+    box-shadow: var(--shadow-inset-sm);
   }
 
   .df-desk-stamp {
@@ -125,31 +129,35 @@
     font-size: 0.65rem;
     font-weight: 600;
     letter-spacing: 0.06em;
-    opacity: 0.85;
+    opacity: 0.88;
   }
 
   .df-desk.status-present {
-    background-color: var(--status-ok);
-    border-color: var(--status-ok);
-    color: var(--ink-on-accent);
+    background-color: var(--status-ok-wash);
+    border-color: color-mix(in srgb, var(--status-ok) 32%, transparent);
+    color: var(--status-ok);
+    box-shadow: var(--shadow-inset-sm);
   }
 
   .df-desk.status-absent {
-    background-color: var(--status-danger);
-    border-color: var(--status-danger);
-    color: #FCF9F2;
+    background-color: var(--status-danger-wash);
+    border-color: color-mix(in srgb, var(--status-danger) 36%, transparent);
+    color: var(--status-danger);
+    box-shadow: var(--shadow-inset-sm);
   }
 
   .df-desk.status-late {
-    background-color: var(--status-warn);
-    border-color: var(--status-warn);
-    color: #FCF9F2;
+    background-color: var(--status-warn-wash);
+    border-color: color-mix(in srgb, var(--status-warn) 36%, transparent);
+    color: var(--status-warn);
+    box-shadow: var(--shadow-inset-sm);
   }
 
   .df-desk.status-unmarked {
-    background-color: var(--bg-paper);
-    border: 1.5px dashed var(--rule-strong);
+    background-color: var(--bg-surface);
+    border: 1px solid var(--border-subtle);
     color: var(--ink-muted);
+    box-shadow: var(--shadow-raised-xs);
   }
 
   .df-seating-legend {
@@ -158,7 +166,7 @@
     align-items: center;
     gap: 1rem;
     padding-top: 0.625rem;
-    border-top: 1px solid var(--rule-subtle);
+    border-top: 1px solid var(--border-subtle);
     font-family: var(--font-mono);
     font-size: 0.72rem;
     color: var(--ink-secondary);
@@ -171,9 +179,9 @@
   }
 
   .df-leg-sq {
-    width: 0.5rem;
-    height: 0.5rem;
-    border-radius: 0px;
+    width: 0.5625rem;
+    height: 0.5625rem;
+    border-radius: var(--radius-tag);
     display: inline-block;
   }
 
@@ -181,7 +189,8 @@
   .df-leg-sq.is-absent { background-color: var(--status-danger); }
   .df-leg-sq.is-late { background-color: var(--status-warn); }
   .df-leg-sq.is-unmarked {
-    background-color: var(--bg-paper);
-    border: 1px dashed var(--rule-strong);
+    background-color: var(--bg-subtle);
+    box-shadow: var(--shadow-inset-sm);
+    border: 1px solid var(--border-subtle);
   }
 </style>

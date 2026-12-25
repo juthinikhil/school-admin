@@ -1,13 +1,7 @@
 <script lang="ts">
   import { Play, Radio, X } from '@lucide/svelte';
-  import {
-    IS_STATIC_DEMO,
-    apiFetch,
-    appHref,
-    getToken,
-    showToast,
-    type UserProfile
-  } from '#lib/school.svelte';
+  import { apiFetch, getToken, showToast, type UserProfile } from '#lib/school.svelte';
+  import { sseState, subscribeSchoolEvents } from '#lib/events.svelte';
 
   interface AutomationRule {
     ruleKey: string;
@@ -21,7 +15,7 @@
   let { user }: { user?: UserProfile } = $props();
 
   let open = $state(false);
-  let sseStatus = $state<'demo' | 'live' | 'ready'>(IS_STATIC_DEMO ? 'demo' : 'ready');
+  let sseStatus = $derived(sseState.status);
   let wrapEl = $state<HTMLDivElement | null>(null);
   let pillEl = $state<HTMLButtonElement | null>(null);
   let rules = $state<AutomationRule[]>([]);
@@ -51,35 +45,9 @@
 
   $effect(() => {
     if (typeof window === 'undefined') return;
-    if (IS_STATIC_DEMO) {
-      sseStatus = 'demo';
-      return;
-    }
     const tok = getToken();
-    if (!tok) {
-      sseStatus = 'ready';
-      return;
-    }
-
-    let es: EventSource | null = null;
-    try {
-      es = new EventSource(appHref('/api/notify/events/stream?token=' + encodeURIComponent(tok)));
-      es.addEventListener('connected', () => {
-        sseStatus = 'live';
-      });
-      es.onopen = () => {
-        sseStatus = 'live';
-      };
-      es.onerror = () => {
-        sseStatus = 'ready';
-      };
-    } catch {
-      sseStatus = 'ready';
-    }
-
-    return () => {
-      es?.close();
-    };
+    if (!tok) return;
+    return subscribeSchoolEvents(tok, {});
   });
 
   async function loadRules() {
@@ -235,9 +203,9 @@
     align-items: center;
     gap: 0.375rem;
     height: 1.75rem;
-    padding: 0 0.5625rem;
-    border-radius: var(--radius-control);
-    border: 1px solid var(--border-strong);
+    padding: 0 0.6875rem;
+    border-radius: var(--radius-tag);
+    border: 1px solid var(--border-subtle);
     background-color: var(--bg-surface);
     color: var(--ink-secondary);
     font-family: var(--font-mono);
@@ -246,16 +214,30 @@
     letter-spacing: 0.06em;
     white-space: nowrap;
     cursor: pointer;
+    box-shadow: var(--shadow-raised-xs);
     transition:
       border-color var(--dur-ui) var(--ease-os),
       background-color var(--dur-ui) var(--ease-os),
-      color var(--dur-ui) var(--ease-os);
+      color var(--dur-ui) var(--ease-os),
+      box-shadow var(--dur-ui) var(--ease-os),
+      transform var(--dur-press) var(--ease-os);
   }
 
   .tele-pill:hover {
-    border-color: var(--ink-muted);
+    transform: translateY(-1px);
+    border-color: var(--border-subtle);
+    background-color: var(--bg-elevated);
+    color: var(--ink-primary);
+    box-shadow: var(--shadow-raised-sm);
+  }
+
+  .tele-pill:active,
+  .tele-pill[aria-expanded="true"] {
+    transform: translateY(0);
     background-color: var(--bg-subtle);
     color: var(--ink-primary);
+    box-shadow: var(--shadow-inset-sm);
+    transition-duration: var(--dur-press);
   }
 
   .tele-dot {
@@ -287,7 +269,7 @@
     z-index: 65;
     width: min(22.5rem, calc(100vw - 1.5rem));
     background-color: var(--bg-elevated);
-    border: 1px solid var(--border-strong);
+    border: 1px solid var(--border-subtle);
     border-radius: var(--radius-overlay);
     box-shadow: var(--shadow-popover);
     overflow: hidden;
@@ -318,10 +300,15 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 0.625rem 0.875rem;
+    gap: 0.5rem;
+    margin: 0.75rem 0.875rem 0.25rem;
+    padding: 0.5rem 0.625rem;
+    border-radius: var(--radius-control);
+    border: 1px solid transparent;
+    background-color: var(--bg-subtle);
+    box-shadow: var(--shadow-inset-sm);
     font-size: var(--text-sm);
     color: var(--ink-secondary);
-    border-bottom: 1px solid var(--border-subtle);
   }
 
   .tele-section-kicker {
@@ -334,7 +321,16 @@
   }
 
   .tele-rules {
+    display: flex;
+    flex-direction: column;
+    gap: 0.375rem;
     max-height: 16.25rem;
+    margin: 0.25rem 0.875rem 0.875rem;
+    padding: 0.375rem;
+    border-radius: var(--radius-panel);
+    border: 1px solid transparent;
+    background-color: var(--bg-subtle);
+    box-shadow: var(--shadow-inset-sm);
     overflow-y: auto;
   }
 
@@ -343,12 +339,19 @@
     align-items: center;
     justify-content: space-between;
     gap: 0.625rem;
-    padding: 0.625rem 0.875rem;
-    border-bottom: 1px solid var(--border-subtle);
+    padding: 0.5625rem 0.625rem;
+    border-radius: var(--radius-control);
+    border: 1px solid var(--border-subtle);
+    background-color: var(--bg-surface);
+    box-shadow: var(--shadow-raised-xs);
+    transition:
+      box-shadow var(--dur-ui) var(--ease-os),
+      transform var(--dur-press) var(--ease-os);
   }
 
-  .tele-rule-row:last-child {
-    border-bottom: 0;
+  .tele-rule-row:hover {
+    transform: translateY(-1px);
+    box-shadow: var(--shadow-raised-sm);
   }
 
   .tele-rule-info {
@@ -376,7 +379,12 @@
   }
 
   .tele-empty {
+    margin: 0.25rem 0.875rem 0.875rem;
     padding: 1rem 0.875rem;
+    border-radius: var(--radius-panel);
+    border: 1px solid transparent;
+    background-color: var(--bg-subtle);
+    box-shadow: var(--shadow-inset-sm);
     text-align: center;
     font-family: var(--font-mono);
     font-size: 0.75rem;

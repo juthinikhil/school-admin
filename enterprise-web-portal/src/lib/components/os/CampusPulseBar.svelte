@@ -1,7 +1,7 @@
 <script lang="ts">
   import { AlertTriangle, BookOpenCheck, ClipboardCheck, RefreshCw } from '@lucide/svelte';
   import Drawer from '#lib/components/Drawer.svelte';
-  import { apiFetch, type UserProfile } from '#lib/school.svelte';
+  import { apiFetch, tr, type UserProfile } from '#lib/school.svelte';
 
   interface UninformedItem {
     id?: string | number;
@@ -131,7 +131,7 @@
         <span class="pulse-count tabular">{loaded ? uninformed.length : '—'}</span>
         <span class="pulse-meta">
           <AlertTriangle size={13} aria-hidden="true" />
-          <span class="pulse-label">Uninformed Absences</span>
+          <span class="pulse-label">{tr('Uninformed Absences', 'తెలియని గైర్హాజర్లు')}</span>
         </span>
       </button>
 
@@ -143,7 +143,7 @@
         <span class="pulse-count tabular">{loaded ? slaBreachCount : '—'}</span>
         <span class="pulse-meta">
           <BookOpenCheck size={13} aria-hidden="true" />
-          <span class="pulse-label">Homework SLA</span>
+          <span class="pulse-label">{tr('Homework SLA', 'హోమ్‌వర్క్ SLA')}</span>
         </span>
       </button>
 
@@ -155,7 +155,7 @@
         <span class="pulse-count tabular">{loaded ? registryDisplay : '—'}</span>
         <span class="pulse-meta">
           <ClipboardCheck size={13} aria-hidden="true" />
-          <span class="pulse-label">Roll-Call Registry</span>
+          <span class="pulse-label">{tr('Roll-Call Registry', 'హాజరు నమోదు')}</span>
         </span>
       </button>
     </div>
@@ -294,48 +294,53 @@
     font-family: var(--font-sans);
     text-align: left;
     cursor: pointer;
+    box-shadow: var(--shadow-raised-xs);
     transition:
       border-color var(--dur-ui) var(--ease-os),
       background-color var(--dur-ui) var(--ease-os),
+      box-shadow var(--dur-ui) var(--ease-os),
       transform var(--dur-press) var(--ease-os);
   }
 
   .pulse-tile:hover {
     transform: translateY(-1px);
+    box-shadow: var(--shadow-raised-sm);
   }
 
   .pulse-tile:active {
     transform: translateY(0);
+    box-shadow: var(--shadow-inset-sm);
+    transition-duration: var(--dur-press);
   }
 
   .pulse-tile.is-danger {
-    color: var(--status-danger);
+    color: color-mix(in srgb, var(--status-danger) 78%, var(--ink-primary));
     background-color: var(--status-danger-wash);
-    border-color: color-mix(in srgb, var(--status-danger) 28%, transparent);
+    border-color: color-mix(in srgb, var(--status-danger) 20%, transparent);
   }
 
   .pulse-tile.is-danger:hover {
-    border-color: color-mix(in srgb, var(--status-danger) 48%, transparent);
+    border-color: color-mix(in srgb, var(--status-danger) 36%, transparent);
   }
 
   .pulse-tile.is-warn {
-    color: var(--status-warn);
+    color: color-mix(in srgb, var(--status-warn) 78%, var(--ink-primary));
     background-color: var(--status-warn-wash);
-    border-color: color-mix(in srgb, var(--status-warn) 28%, transparent);
+    border-color: color-mix(in srgb, var(--status-warn) 20%, transparent);
   }
 
   .pulse-tile.is-warn:hover {
-    border-color: color-mix(in srgb, var(--status-warn) 48%, transparent);
+    border-color: color-mix(in srgb, var(--status-warn) 36%, transparent);
   }
 
   .pulse-tile.is-ok {
-    color: var(--status-ok);
+    color: color-mix(in srgb, var(--status-ok) 78%, var(--ink-primary));
     background-color: var(--status-ok-wash);
-    border-color: color-mix(in srgb, var(--status-ok) 28%, transparent);
+    border-color: color-mix(in srgb, var(--status-ok) 20%, transparent);
   }
 
   .pulse-tile.is-ok:hover {
-    border-color: color-mix(in srgb, var(--status-ok) 48%, transparent);
+    border-color: color-mix(in srgb, var(--status-ok) 36%, transparent);
   }
 
   .pulse-count {
@@ -371,6 +376,10 @@
   }
 
   .pulse-date {
+    padding: 0.1875rem 0.5rem;
+    border-radius: var(--radius-tag);
+    background-color: var(--bg-subtle);
+    box-shadow: var(--shadow-inset-sm);
     font-family: var(--font-mono);
     font-size: 0.68rem;
     color: var(--ink-muted);
@@ -382,7 +391,32 @@
     height: 2.125rem;
     flex-shrink: 0;
     border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-control);
     background-color: var(--bg-surface);
+    box-shadow: var(--shadow-raised-xs);
+    transition:
+      background-color var(--dur-ui) var(--ease-os),
+      border-color var(--dur-ui) var(--ease-os),
+      box-shadow var(--dur-ui) var(--ease-os),
+      transform var(--dur-press) var(--ease-os);
+  }
+
+  .pulse-refresh:hover:not(:disabled) {
+    transform: translateY(-1px);
+    background-color: var(--bg-elevated);
+    box-shadow: var(--shadow-raised-sm);
+  }
+
+  .pulse-refresh:active:not(:disabled) {
+    transform: translateY(0);
+    box-shadow: var(--shadow-inset-sm);
+    transition-duration: var(--dur-press);
+  }
+
+  .pulse-refresh:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+    box-shadow: var(--shadow-inset-sm);
   }
 
   .pulse-refresh :global(.spin) {
@@ -398,6 +432,12 @@
   .drill-list {
     display: flex;
     flex-direction: column;
+    gap: 0.375rem;
+    padding: 0.375rem;
+    border-radius: var(--radius-panel);
+    border: 1px solid transparent;
+    background-color: var(--bg-subtle);
+    box-shadow: var(--shadow-inset-sm);
   }
 
   .drill-row {
@@ -405,12 +445,19 @@
     align-items: center;
     justify-content: space-between;
     gap: 0.75rem;
-    padding: 0.6875rem 0.25rem;
-    border-bottom: 1px solid var(--border-subtle);
+    padding: 0.625rem 0.75rem;
+    border-radius: var(--radius-control);
+    border: 1px solid var(--border-subtle);
+    background-color: var(--bg-surface);
+    box-shadow: var(--shadow-raised-xs);
+    transition:
+      box-shadow var(--dur-ui) var(--ease-os),
+      transform var(--dur-press) var(--ease-os);
   }
 
-  .drill-row:last-child {
-    border-bottom: 0;
+  .drill-row:hover {
+    transform: translateY(-1px);
+    box-shadow: var(--shadow-raised-sm);
   }
 
   .drill-main {
@@ -446,7 +493,11 @@
 
   .drill-empty {
     margin: 0;
-    padding: 1.25rem 0.5rem;
+    padding: 1.25rem 0.75rem;
+    border-radius: var(--radius-panel);
+    border: 1px solid transparent;
+    background-color: var(--bg-subtle);
+    box-shadow: var(--shadow-inset-sm);
     text-align: center;
     font-family: var(--font-mono);
     font-size: 0.8rem;

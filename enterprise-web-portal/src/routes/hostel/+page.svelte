@@ -132,7 +132,7 @@
 </script>
 
 <SchoolShell
-  title={tr('Hostel, Mess & Canteen', 'హాస్టల్, మెస్ & క్యాంటీన్')}
+  title={tr('Hostel & Mess', 'హాస్టల్ & మెస్')}
   eyebrow="Residential Wing · Kakatiya & Rudrama Blocks · Telangana Mess"
   onUser={loadAll}
 >
