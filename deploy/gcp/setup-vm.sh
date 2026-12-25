@@ -145,6 +145,7 @@ if [[ ! -f .env ]]; then
   set_env_var "DOMAIN" "$DOMAIN"
   set_env_var "ACME_EMAIL" "$ACME_EMAIL"
   set_env_var "CORS_ORIGIN" "https://${DOMAIN}"
+  set_env_var "SMTP_FROM" "\"Jananvarta School OS <noreply@${DOMAIN}>\""
   set_env_var "ENABLE_DEMO_MODE" "false"
   set_env_var "POSTGRES_PASSWORD" "$(openssl rand -hex 24)"
   set_env_var "JWT_SECRET" "$(openssl rand -hex 32)"
@@ -164,7 +165,11 @@ fi
 
 # 5. Preflight & launch
 chmod +x deploy/gcp/preflight.sh
-./deploy/gcp/preflight.sh
+if [[ "${DOCKER_CMD[0]}" == "sudo" ]]; then
+  sudo ./deploy/gcp/preflight.sh
+else
+  ./deploy/gcp/preflight.sh
+fi
 
 if [[ "$SKIP_BUILD" == true ]]; then
   echo "[5/5] --skip-build specified; skipping docker compose up."
