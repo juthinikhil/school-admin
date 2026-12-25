@@ -1,106 +1,136 @@
-# School OS Enterprise — Institutional School ERP, Admissions, HR & AI Platform
+# Jananvarta School OS Enterprise (`v4.0.0`)
 
-> **Interactive Browser Demo (GitHub Pages):** **[https://juthinikhil.github.io/school-admin/](https://juthinikhil.github.io/school-admin/)** *(Password for demo accounts: `password123`)*
+> **Interactive Browser Demo (GitHub Pages):** **[https://juthinikhil.github.io/school-admin/](https://juthinikhil.github.io/school-admin/)** *(Seeded demo accounts use `password123`)*  
+> **Release Notes:** **[CHANGELOG.md](CHANGELOG.md)** · **Architecture:** **[ARCHITECTURE.md](ARCHITECTURE.md)** · **GCP Deploy Kit:** **[deploy/gcp/README.md](deploy/gcp/README.md)**
 
-A complete, Dockerized **15-container enterprise microservices platform** built for **Class 1–10 school operations (India, INR `₹`)**, powered by a **SvelteKit 3 + Svelte 5 + Tailwind CSS v4 + TypeScript 6** `enterprise-web-portal` (`http://localhost:3300`), an **Nginx Edge Gateway** (`http://localhost:8088`), **9 domain & gateway microservices (Node 22 + Express 5)**, **PostgreSQL 16 (9 isolated logical databases)**, **Redis 8 Pub/Sub + tenant-scoped attendance caching**, **Server-Sent Events (SSE)** + SMTP/WhatsApp/SMS multi-channel alerts, an interactive **Workflow Orchestration Studio** (`:8282`), and a privacy-preserving local **Ollama AI Copilot Gateway** (`:5102`).
+A complete, Dockerized **16-container enterprise school operating system** for **Class 1–10 day-scholar & residential schools (India, INR `₹`, EN / తెలుగు)** — featuring a tactile **Mist / Dusk neumorphic & skeuomorphic UI**, **SvelteKit 3 + Svelte 5 + Tailwind CSS v4 + TypeScript 6** web/mobile PWA portal (`26` routes), **Nginx Edge Gateway** (`:8088`), **10 Node.js 22 + Express 5 microservices**, **PostgreSQL 16 (10 isolated logical databases)**, **Redis 8 caching & Pub/Sub SSE**, **Payment Gateway Portal**, **WhatsApp & Enquiry Console**, **Admin Cloud & Infrastructure Dashboard**, **Role Access Control Matrix**, and a **Zero-PII local AI Copilot**.
 
-> **Public Live URL (Tailscale Funnel):** `https://juthi.tailf4e26d.ts.net/` *(proxies to `http://127.0.0.1:3300`)*
-
-> For deep technical architecture, all 9 logical database schemas, API routing, and *why* each technology was chosen, see **[ARCHITECTURE.md](ARCHITECTURE.md)**.
+![Jananvarta School OS Flagship Homepage](docs/images/home-hero.png)
 
 ---
 
-## Stakeholder Roles & Permissions
+## Screenshots
 
-Visiting `http://localhost:3300/` opens the **Login & Role Selector Gateway** directly. Each role routes to its dedicated workspace with UI & API enforcement:
+### Admin Cloud & Infrastructure Console (Light Mist & Dark Dusk)
+| Light Mist (`/admin?tab=system`) | Dark Dusk (`/admin?tab=system`) |
+| :---: | :---: |
+| ![Admin Cloud Console Light](docs/images/admin-cloud-light.png) | ![Admin Cloud Console Dark](docs/images/admin-cloud-dark.png) |
 
-| Role | Seeded Username | Default Landing Page | Key Capabilities |
+### Role Overview, Access Matrix & Live Integrations
+| Admin Overview (`/overview`) | Role Access Matrix (`/admin?tab=access`) |
+| :---: | :---: |
+| ![Admin Overview](docs/images/admin-overview.png) | ![Role Access Control Matrix](docs/images/admin-access.png) |
+
+| WhatsApp & Enquiry Console (`/admin?tab=enquiry`) | Payment Gateway Portal (`/finance?tab=payments`) |
+| :---: | :---: |
+| ![WhatsApp & Enquiry Console](docs/images/admin-whatsapp.png) | ![Payment Gateway Portal](docs/images/finance-payments.png) |
+
+### Homepage Enquiry, Clean Login, Student View & Mobile (`390×844`)
+| Homepage Enquiry (`/#enquiry`) | Split-Panel Login (`/login`) |
+| :---: | :---: |
+| ![Homepage Enquiry](docs/images/home-enquiry.png) | ![Login Portal](docs/images/login.png) |
+
+| Student Today (`/overview`) | Mobile Login (`390×844`) | Mobile WhatsApp Console (`390×844`) |
+| :---: | :---: | :---: |
+| ![Student Today](docs/images/student-overview.png) | ![Mobile Login](docs/images/mobile-login.png) | ![Mobile Admin WhatsApp](docs/images/mobile-admin-whatsapp.png) |
+
+---
+
+## Stakeholder Roles & Dynamic RBAC (7 Roles)
+
+Each role gets a focused top navigation bar, mobile dock, and home dashboard — and **Admin** can customize page access per role live via **`/admin?tab=access`** (`Role Access Control Matrix`, persisted in `siteSettings.roleAccess` and enforced in navigation and direct URLs).
+
+| Role | Seeded Username | Primary Navigation | Key Capabilities |
 | :--- | :--- | :--- | :--- |
-| **Principal** | `enterprise.principal` | `/principal-ops` | Registry compliance, Uninformed Absence alerts, Homework SLA, Substitute Teacher roster, Approve/Lock Report Cards, Logins & role impersonation, Admissions enrollment, Payroll/Expense approvals, Staff audit ledger, Parent escalations. |
-| **Teacher** | `ramesh.sharma` | `/overview` | 1-click Class Roll-Call, Bulk Marks Entry (`FA-1`/`SA-1`/`SA-2`/`Pre-Board`), Subjects, Homework & Online MCQ Quizzes, Daily Classroom Recaps, Syllabus Portion Tracker, Personal Payslips (`/payroll`), PTM slots, Timetable/Exams. |
-| **Parent** | `rajesh.kumar` | `/parent-portal` | Multi-child **read-only** attendance & timetable, Daily Classroom Recaps, Student 360° Report Card + Weighted CBSE Transcript + ID Card + SA-1 Admit Card, Book PTM slots, View Bus & Holidays, Pay/Print `₹` Tuition receipts, Raise Principal tickets. |
-| **Student** | `aarav.kumar` | `/student-profile` | Self-scoped Report Card, Weighted CBSE Transcript & Digital ID Card, Read-only Weekly Timetable & Exams, Attendance register & Leave submission, Homework & Online MCQ Quizzes, Socratic Study AI (`qwen3.5:4b`). |
-| **Accountant** | `meena.accounts` | `/finance` | Manage `₹` Tuition receipts & **Bulk Class Fee Generator** (with Sibling Discount & Late Fee), record payment modes (`UPI`, `Cash`, `NEFT`, `Cheque`) & UTR refs, configure Class-wise Fee Structures, generate monthly **Staff Payroll (`/payroll`)**, approve/pay School Expenses. |
-| **School Staff** | `suresh.clerk` | `/communication` | Manage **Admissions CRM (`/admissions`)** enquiries, assessments & 1-click Enrollment, publish notices, manage **Campus Desk (`/schoolinfo`)**: Library register, Bonafide / Admission / TC certificates, Holidays & Bus route status, Personal Payslips (`/payroll`). |
+| **Admin** | `enterprise.admin` | `Today · Admin Console · Admissions · Finance · Settings` | Super-owner across all branches and workspaces: live **Cloud & Server Health** (`/admin?tab=system`), **19×6 Role Access Matrix**, **WhatsApp & Enquiry Console**, branch provisioning, CSV bulk user import, audit log, passwords/logins shortcut, and Payment Gateway setup. |
+| **Principal** | `enterprise.principal` | `Today · Principal Desk · Students · Finance · Messages` | Registry compliance, Uninformed Absences, Homework SLA, Substitutes, Lock Report Cards, Logins & Accounts (`/logins`), Admissions, Payroll/Expense approvals, Parent escalations. |
+| **Teacher** | `ramesh.sharma` | `Today · Attendance · Academics · Class Desk · Messages` | 1-click Class Roll-Call, Bulk Marks Entry (`FA-1`/`SA-1`/`SA-2`/`Pre-Board`), Subjects, Homework, Quizzes, Daily Classroom Recaps, Syllabus Tracker, Personal Payslips (`/payroll`). |
+| **Accountant** | `meena.accounts` | `Today · Finance · Payroll · Reports · Messages` | INR (`₹`) Fee Ledger, Bulk Fee Generator, **Payment Gateway Portal** (Direct UPI QR / Razorpay / PhonePe / Cashfree / Stripe + HMAC webhooks), Fee Bands, Credit Notes, Staff Payroll, School Expenses, Tally CSV. |
+| **Staff** | `suresh.clerk` | `Today · Admissions · Students · Campus Services · Hostel & Mess` | Admissions CRM & 1-click Enrollment, Student directory, Library, Certificates (`Bonafide` / `TC`), Holidays & Bus Routes, Hostel Rooms/Beds/Outpasses/Mess Menu/Canteen, Personal Payslips. |
+| **Parent** | `rajesh.kumar` | `Today · My Child · Class Desk · Fees · Messages` | Multi-child attendance & timetable, Daily Recaps, Student 360° Report Card + Weighted CBSE Transcript + ID Card + Hall Ticket, PTM Booking, Bus & Holidays, Online Fee Checkout, Principal tickets. |
+| **Student** | `aarav.kumar` | `Today · My Profile · Academics · Timetable · AI Desk` | Homework checklist, Marks & Transcript, Digital QR ID Card, Timetable & Exams, Leave requests, Practice Quizzes, Canteen Wallet, Zero-PII Study AI. |
 
-*(Password for all seeded accounts: `password123`)*
+*(Password for seeded dev/demo accounts: `password123` — always set `ENABLE_DEMO_MODE=false` and rotate default passwords in production.)*
 
 ---
 
-## Core Modules & Pages (`http://localhost:3300`, 22 Routes)
+## Core Workspaces (`26` SvelteKit 3 Routes)
 
-1. **Login & Role Selector (`/`, `/login`)**: 6-role tile picker backed by PostgreSQL (`GET /api/auth/users`), quick-pick registered role accounts, and self-registration.
-2. **Overview (`/overview`)**: Daily KPI summary, Campus Pulse charts (`DonutChart` + `BarChart`), My Classes Today (for Teachers), Homework/Exams, Notices, and Support Alerts.
-3. **Principal Ops (`/principal-ops`)**: Daily attendance registry compliance, Morning Uninformed Absences with 1-click Parent Alert, Homework grading SLA, Substitute Teacher roster, Approve/Lock Report Cards, Teacher Leave reviews, Parent escalation replies, and combined Audit log.
-4. **Academics, Quizzes & Syllabus (`/academics`)**: Class 1–10 Subjects, Homework, Daily Classroom Recaps, Submissions grading, Paginated Marks (`FA-1`/`SA-1`/`SA-2`/`Pre-Board`), **Bulk Class Marks Sheet**, interactive **Online MCQ Quizzes**, chapter-level **Syllabus Portion Tracker**, and **Co-Scholastic** grades.
-5. **Attendance & Leaves (`/attendance`, `/attendance-class`)**: 1-Click Class Roll-Call with `Mark All Present` (Teachers/Principal), Redis-cached class register, QR Gate Check-In, Student/Parent leave request workflow, and read-only child scoping for Parents/Students.
-6. **Student 360° Dossier, Transcript & Cards (`/student-profile`, `/students`, `/parents`)**: Paginated directory (`620+` Class 1–10 students), Admission `#`, Blood Group, Medical Notes, Report Card lock, **Weighted CBSE Cumulative Transcript (`FA-1 20% + SA-1 30% + SA-2 50%` & CGPA)**, Co-Scholastic, **SA-1 Admit Card / Hall Ticket**, Conduct/Merits, Printable **QR Digital Student ID Card**, and bulk Student Promotion (`POST /users/promote`).
-7. **Admissions CRM (`/admissions`)**: Enquiry intake funnel (`Enquiry → Document Check → Assessment → Offered → Enrolled / Waitlisted`), Entrance Test scoring, scholarship `%`, and **1-Click Admit & Enroll** (cross-service orchestration creating `identity-access-service` Student login + `finance-billing-service` Term 1 invoice + `alerts-notification-service` SSE alert).
-8. **Fees & Accounts (`/finance`)**: Paginated INR (`₹`) Fee Ledger, **Bulk Class Fee Generator** (with Sibling Discount % & Late Fee), UPI QR / NEFT / Cash payment recording with UTR `#`, **Class Fee Structure (₹)** table, and printable receipts.
-9. **HR, Payroll & Campus Expenses (`/payroll`)**: Role pay bands (`Basic + HRA + DA − PF`), **Monthly Payroll Run Generator**, NEFT disbursement (`UTR` tracking), role self-scoped employee payslips, and **School Expenses** approval ledger (`Pending → Approved → Paid`).
-10. **Timetable & Exams (`/timetable`)**: 5-day class timetable with active substitute highlights, day filter pills (`All | Mon–Fri`), Exam schedule countdowns, and automatic read-only locking.
-11. **Parent Transparency Desk (`/parent-portal`)**: Daily Classroom Recaps, **PTM Slot Booking**, Subject Teacher directory, Bus & Holidays, and Principal Escalations.
-12. **Campus Desk & Health (`/schoolinfo`)**: Holiday Calendar, Bus Routes + live status toggles, **Library Book Issue/Return Register**, **Bonafide / Admission / TC Certificates Desk**, and live Systems Health Matrix across all 9 services.
-13. **Notices, Reports, AI & Admin (`/communication`, `/reports`, `/ai`, `/logins`, `/settings`, `/teachers`)**: Target-filtered notices, direct inbox, analytics & CSV exports, Zero-PII Ollama AI assistant, Principal RBAC/JWT impersonation console, multi-channel Email/WhatsApp/SMS configuration, and Real-Time **Live SSE Alert Bell** in the top navigation bar.
+- **Public Flagship Homepage (`/`) & Live Sandbox (`/demo`)**: Bilingual EN/తె landing page with live campus snapshot, 14-module shelf, feature scope cards, announcement ribbon, and live **`#enquiry`** callback form connected directly to `admissions-crm-service` and WhatsApp.
+- **Clean Auth Portal (`/login`)**: OTP / Password / Register segmented card with tactile checkbox, password visibility toggle, language switcher, and Light Mist / Dark Dusk toggle.
+- **Role-Tailored Overview (`/overview`)**: Dedicated daily homes for all 7 roles, including the compact **Server & Service Health** dashboard for `Admin`.
+- **Admin Console (`/admin`)**: Tabs for **Branches**, **System & Server** (live CPU/RAM/disk/DB latency + all 10 microservices + auto-refresh `30s`), **Role Access** (19×6 matrix), **Enquiries & WhatsApp** (`wa_link` / Meta Cloud API / custom webhook + live inbox), **Setup Progress**, **People & Roles** (with shortcut to `/logins`), and **Audit**.
+- **Finance & Payment Portal (`/finance`)**: Fee Ledger, **Payment Portal** (checkout order creation, UPI QR standee, verification, server-side secret masking, webhook endpoint `/api/billing/webhooks/payment`), Fee Bands, and Credit Notes.
+- **Hostel, Mess & Canteen (`/hostel`)**: Roll-Call, Telangana Weekly Mess Menu (editable), OTP Outing/Home-Pass, Canteen Menu CRUD & Wallet (`₹`), Rooms & Bed Allocations/Vacate.
+- **Campus Services (`/schoolinfo`)**: Holidays, Bus Routes CRUD & Delay SMS, Library, Bonafide/TC Certificates, Document Vault, and Service Status.
+- **Academics & Assessment (`/academics`, `/timetable`, `/student-profile`, `/students`, `/parents`, `/teachers`)**: Subjects, Homework, Daily Recaps, Submissions, Marks, Quizzes, Syllabus, Co-Scholastic, CBSE Transcript, SA-1 Admit Card, Printable QR ID Card.
+- **Operations & Comms (`/attendance`, `/attendance-class`, `/admissions`, `/payroll`, `/principal-ops`, `/parent-portal`, `/telangana`, `/communication`, `/reports`, `/ai`, `/logins`, `/settings`)**: Complete end-to-end school operations with browser history `?tab=` sync across all 15 tabbed routes.
 
 ---
 
 ## Quick Start (Docker Compose)
 
 ### Prerequisites
-- Docker & Docker Compose v2
-- Host Ollama running on port `11434` with `qwen3.5:4b` pulled (optional for AI responses; all school modules work independently)
+- Docker Engine & Docker Compose v2
+- Optional: Host **Ollama** on `:11434` (or `llama-server`) for local private AI responses
 
-### 1. Configure Environment
+### 1. Configure Environment & Launch
 ```bash
 cp .env.example .env
-```
-Default variables in `.env.example`:
-- `POSTGRES_USER=user`
-- `POSTGRES_PASSWORD=change-me-in-production`
-- `JWT_SECRET=change-me-to-a-long-random-secret`
-- `AI_MODEL=qwen3.5:4b`
-- `ENABLE_DEMO_MODE=true` *(set `false` in live production to disable demo account switching/impersonation)*
-
-### 2. Build & Start All 15 Containers
-```bash
+# Set strong URL-safe secrets (use hex for POSTGRES_PASSWORD):
+#   JWT_SECRET=$(openssl rand -hex 32)
+#   POSTGRES_PASSWORD=$(openssl rand -hex 24)
 docker compose up -d --build
 ```
 
-### 3. Seed Enterprise Dataset (~620+ Students / ~3,400+ Records) & Backups
+### 2. Seed Enterprise Dataset & Backups
 ```bash
-./database/reseed-enterprise.sh   # Ensures all 9 DBs exist, loads seed.sql + seed-bulk.sql & flushes Redis
+./database/reseed-enterprise.sh   # Loads seed.sql + seed-bulk.sql across all 10 DBs & flushes Redis
 ./database/backup-postgres.sh     # Saves gzipped pg_dumpall snapshot to database/backups/
-./database/restore-postgres.sh    # Restores latest (or specified) .sql.gz snapshot & flushes Redis
+./database/restore-postgres.sh    # Restores snapshot & flushes Redis
 ```
 
-### 4. Complete Port, Service & Directory Map
+### 3. Deployment Options
+- **Self-Hosted (Zero Cloud Cost)**: Run this stack on any Linux PC/server with **Tailscale Funnel** (`tailscale funnel 8088`) or **Cloudflare Tunnel (`cloudflared`)** + nightly `pg_dumpall` cron + **Uptime Kuma** health check.
+- **Google Cloud (GCE) Production Kit**: See **[deploy/gcp/README.md](deploy/gcp/README.md)** for the one-shot [deploy/gcp/setup-vm.sh](deploy/gcp/setup-vm.sh) script, Caddy 2 auto-HTTPS (`<STATIC_IP>.nip.io` or custom domain), sealed internal ports, and URL-safe secret preflight checks.
 
-| Port (Host → Container) | Directory / Compose Service | Purpose & Database |
+---
+
+## Complete Port & Service Map (16 Running Containers)
+
+| Port (Host → Container) | Compose Service | Purpose & Database |
 | :--- | :--- | :--- |
-| **`3300` → `3000`** | `enterprise-web-portal` (**SvelteKit 3 + Svelte 5 + Vite 8**) | Main 22-Route Web & Mobile PWA Portal (Tailwind v4 / TS 6) + `/api/*` Reverse Proxy |
-| **`8088` → `80`** | `edge-gateway` (Nginx 1.31) | Rate-limited public reverse proxy (`/api/*`, `/docs/`, `/studio/`, SSE streams, security headers) |
-| **`8282` → `80`** | `workflow-orchestration-studio` (Nginx 1.31) | Enterprise Microservice Workflow Designer, Live JSON Runner & Topology Map |
-| **`8181` → `8080`** | `api-docs-gateway` (`swagger-ui`) | Interactive OpenAPI 3.0 Docs (`/docs/swagger.json`) |
-| *`127.0.0.1:4100` → `4000`* | `identity-access-service` (Express 5 + bcryptjs 3) | Authentication, 6-role RBAC, token revocation, multi-child links (`identity_db`) |
-| *`127.0.0.1:4101` → `4001`* | `academics-curriculum-service` (Express 5) | Subjects, Homework, Quizzes, Marks, CBSE Transcript, Syllabus (`academic_db`) |
-| *`127.0.0.1:4102` → `4002`* | `attendance-campus-service` (Express 5 + Redis 6) | Roll-Call, QR Check-in, PTM, Holidays, Bus (`attendance_db`) |
-| *`127.0.0.1:4103` → `4003`* | `finance-billing-service` (Express 5) | INR (`₹`) Fee Ledger, Bulk Fee Gen, UPI/UTR Receipts, Tally CSV, HMAC Webhooks (`billing_db`) |
-| *`127.0.0.1:4104` → `4004`* | `communications-portal-service` (Express 5) | Notices, Messages, Escalations, Library, Certificates, Document Vault (`comms_db`) |
-| *`127.0.0.1:4105` → `4005`* | `hr-payroll-service` (Express 5) | Staff Salary Structures, Monthly Payroll (₹), Expense Ledger (`hr_db`) |
-| *`127.0.0.1:4106` → `4006`* | `admissions-crm-service` (Express 5) | Enquiry Pipeline, Assessments, Idempotent Enrollment Saga (`admissions_db`) |
-| *`127.0.0.1:4107` → `4007`* | `alerts-notification-service` (Express 5 + Nodemailer 10 + Redis 6) | Real-time Tenant-Scoped Redis Pub/Sub + SSE Alert Stream + Email/WhatsApp/SMS (`notify_db`) |
-| *`127.0.0.1:5102` → `5002`* | `ai-copilot-gateway` (Express 5) | Zero-PII AI Gateway (`ai_db` → Host Ollama `11434`) |
-| *Internal `5432`* | `postgres-database` (`postgres:16-alpine`) | Shared PostgreSQL 16 server hosting all 9 logical databases (`postgres_data` volume) |
-| *Internal `6379`* | `redis-event-cache` (`redis:alpine`) | Redis 8 tenant-scoped attendance cache-aside store & Pub/Sub event bus for SSE notifications |
-| *Profile `named-tunnel`* | `cloudflare-edge-tunnel` (`cloudflared`) | Optional persistent Cloudflare Tunnel connector (requires custom domain) |
+| **`3300` → `3000`** | `enterprise-web-portal` (**SvelteKit 3 + Svelte 5 + Vite 8**) | 26-Route Web & Mobile PWA Portal (Mist/Dusk Neumorphism) + `/api/*` Proxy |
+| **`8088` → `80`** | `edge-gateway` (`nginx:alpine`) | Rate-limited public reverse proxy (`/api/*`, `/docs/`, `/studio/`, SSE streams) |
+| **`8282` → `80`** | `workflow-orchestration-studio` | Interactive workflow designer, service topology & live JSON runner |
+| **`8181` → `8080`** | `api-docs-gateway` (`swagger-ui`) | Interactive OpenAPI 3.0 documentation (`/docs/swagger.json`) |
+| *`127.0.0.1:4100` → `4000`* | `identity-access-service` | Auth, 7-role RBAC, multi-tenant branches, audit & `/system-metrics` (`identity_db`) |
+| *`127.0.0.1:4101` → `4001`* | `academics-curriculum-service` | Subjects, Homework, Quizzes, Marks, Transcript, Syllabus (`academic_db`) |
+| *`127.0.0.1:4102` → `4002`* | `attendance-campus-service` | Roll-Call, QR Check-in, PTM, Holidays, Bus CRUD (`attendance_db`) |
+| *`127.0.0.1:4103` → `4003`* | `finance-billing-service` | INR Fee Ledger, Bulk Gen, **Payment Gateway Portal & Webhooks** (`billing_db`) |
+| *`127.0.0.1:4104` → `4004`* | `communications-portal-service` | Notices, Messages, Escalations, Library, Certificates, Vault (`comms_db`) |
+| *`127.0.0.1:4105` → `4005`* | `hr-payroll-service` | Pay Bands CRUD, Monthly Payroll (`₹`), School Expenses (`hr_db`) |
+| *`127.0.0.1:4106` → `4006`* | `admissions-crm-service` | Enquiries, **Homepage `#enquiry` & WhatsApp Console**, Assessments, Saga (`admissions_db`) |
+| *`127.0.0.1:4107` → `4007`* | `alerts-notification-service` | Redis Pub/Sub + Live SSE Alert Stream + Email/WhatsApp/SMS (`notify_db`) |
+| *`127.0.0.1:4108` → `4008`* | `hostel-mess-service` | Rooms/Beds CRUD, Roll-Call, OTP Outpass, Mess Menu, Canteen Wallet (`hostel_db`) |
+| *`127.0.0.1:5102` → `5002`* | `ai-copilot-gateway` | Zero-PII AI Gateway (`ai_db` → Host Ollama / `llama-server`) |
+| *Internal `5432`* | `postgres-database` (`postgres:16-alpine`) | Shared PostgreSQL 16 instance hosting all 10 logical databases |
+| *Internal `6379`* | `redis-event-cache` (`redis:alpine`) | Redis tenant-scoped attendance cache & Pub/Sub SSE event bus |
+| *Profile `named-tunnel`* | `cloudflare-edge-tunnel` | Optional persistent Cloudflare Tunnel connector |
 
 ---
 
 ## Automated Verification Suite
 
-Run the end-to-end verification script (`165+` HTTP, auth/401, RBAC, row-isolation, tenant isolation, CRUD, Redis cache, PostgreSQL seed, cross-service admissions/payroll/SSE flows, multi-channel alert dispatch, SvelteKit `/api/*` proxy, Edge Gateway, PWA, Workflow Studio, Swagger, and AI PII-sanitization checks):
-
 ```bash
 ./verify-enterprise-stack.sh
 ```
+
+---
+
+## Enquiries & Contact
+
+- **Phone / Call:** `+91 70368 88559`
+- **WhatsApp:** `https://wa.me/917036888559`
+- **Email:** `juthi.rao.97@gmail.com`
+- **Hours:** Mon–Sat · 9:00 AM – 7:00 PM IST
