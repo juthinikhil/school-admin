@@ -1,0 +1,117 @@
+# Production override for Google Cloud (GCE VM) with automatic HTTPS via Caddy.
+# Usage:
+#   cp deploy/gcp/.env.gcp.example .env   # then fill DOMAIN, ACME_EMAIL, strong secrets
+#   ./deploy/gcp/preflight.sh
+#   docker compose -f docker-compose.yml -f deploy/gcp/docker-compose.gcp.yml up -d --build
+
+services:
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      - DOMAIN=${DOMAIN:?DOMAIN must be set in .env}
+      - ACME_EMAIL=${ACME_EMAIL:?ACME_EMAIL must be set in .env}
+    volumes:
+      - ./deploy/gcp/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      edge-gateway:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:2019/config/ || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  edge-gateway:
+    ports: !override []
+
+  enterprise-web-portal:
+    ports: !override []
+    environment:
+      - NODE_ENV=production
+      - ORIGIN=https://${DOMAIN}
+
+  api-docs-gateway:
+    ports: !override []
+
+  workflow-orchestration-studio:
+    ports: !override []
+
+  identity-access-service:
+    ports: !override []
+    environment:
+      - PORT=4000
+      - DATABASE_URL=postgresql://${POSTGRES_USER:?POSTGRES_USER must be set}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}@postgres-database:5432/identity_db
+      - JWT_SECRET=${JWT_SECRET:?JWT_SECRET must be set in .env}
+      - ENABLE_DEMO_MODE=${ENABLE_DEMO_MODE:-false}
+      - CORS_ORIGIN=https://${DOMAIN}
+
+  academics-curriculum-service:
+    ports: !override []
+    environment:
+      - CORS_ORIGIN=https://${DOMAIN}
+
+  attendance-campus-service:
+    ports: !override []
+    environment:
+      - CORS_ORIGIN=https://${DOMAIN}
+
+  finance-billing-service:
+    ports: !override []
+    environment:
+      - CORS_ORIGIN=https://${DOMAIN}
+      - PAYMENT_WEBHOOK_SECRET=${PAYMENT_WEBHOOK_SECRET:-}
+
+  communications-portal-service:
+    ports: !override []
+    environment:
+      - CORS_ORIGIN=https://${DOMAIN}
+
+  ai-copilot-gateway:
+    ports: !override []
+    networks: !override
+      - default
+    environment:
+      - OLLAMA_HOST=${OLLAMA_HOST:-host.docker.internal}
+      - OLLAMA_PORT=${OLLAMA_PORT:-11434}
+      - CORS_ORIGIN=https://${DOMAIN}
+
+  hr-payroll-service:
+    ports: !override []
+    environment:
+      - CORS_ORIGIN=https://${DOMAIN}
+
+  admissions-crm-service:
+    ports: !override []
+    environment:
+      - CORS_ORIGIN=https://${DOMAIN}
+
+  alerts-notification-service:
+    ports: !override []
+    environment:
+      - CORS_ORIGIN=https://${DOMAIN}
+
+  hostel-mess-service:
+    ports: !override []
+    environment:
+      - CORS_ORIGIN=https://${DOMAIN}
+
+  postgres-database:
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER must be set}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}
+      POSTGRES_DB: identity_db
+
+volumes:
+  caddy_data:
+  caddy_config:
+
+networks:
+  ai-network:
+    external: false

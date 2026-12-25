@@ -1,0 +1,38 @@
+{
+  "id": "./",
+  "name": "Jananvarta \u2014 School Operating System",
+  "short_name": "Jananvarta",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#F3F5F4",
+  "theme_color": "#F3F5F4",
+  "description": "Self-hosted Class 1\u201310 school operations: attendance, admissions CRM, HR payroll, INR fee accounting with UPI, hostel & transport, parent portal, and a local AI desk.",
+  "icons": [
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "./school-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

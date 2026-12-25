@@ -26,12 +26,12 @@ jobs:
         with:
           node-version: 22
 
-      - name: Install frontend dependencies
-        working-directory: frontend
+      - name: Install enterprise-web-portal dependencies
+        working-directory: enterprise-web-portal
         run: npm install --no-audit --no-fund
 
       - name: Typecheck & build static demo
-        working-directory: frontend
+        working-directory: enterprise-web-portal
         env:
           STATIC_DEMO: "true"
           VITE_STATIC_DEMO: "true"
@@ -45,7 +45,7 @@ jobs:
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
-          path: frontend/build
+          path: enterprise-web-portal/build
 
   deploy:
     environment:

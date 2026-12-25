@@ -1,22 +1,26 @@
+const fs = require('fs');
 const express = require('express');
 const jwt = require('jsonwebtoken');
 const { Pool } = require('pg');
+const { applyCors, applyObservability, createRateLimiter, createAuthHelpers, resolveTenantId } = require(
+  fs.existsSync('./shared/express-base.js') ? './shared/express-base.js' : '../shared/express-base.js'
+);
 
 const app = express();
 const PORT = process.env.PORT || 4005;
-const JWT_SECRET = process.env.JWT_SECRET || 'school-admin-secret-key';
-const DATABASE_URL = process.env.DATABASE_URL || 'postgresql://user:password@postgres:5432/hr_db';
+const JWT_SECRET = process.env.JWT_SECRET;
+if (!JWT_SECRET || JWT_SECRET === 'school-os-enterprise-dev-jwt-secret') {
+  throw new Error('JWT_SECRET must be set to a strong secret - refusing to start with missing/dev-default secret');
+}
+const DATABASE_URL = process.env.DATABASE_URL || 'postgresql://user:password@postgres-database:5432/hr_db';
 const VALID_EXP_STATUS = ['Pending', 'Approved', 'Paid', 'Rejected'];
 
 const pool = new Pool({ connectionString: DATABASE_URL });
+const { requireRole } = createAuthHelpers(jwt, JWT_SECRET);
 
-app.use((req, res, next) => {
-  res.header('Access-Control-Allow-Origin', '*');
-  res.header('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
-  res.header('Access-Control-Allow-Headers', 'Content-Type, Authorization');
-  if (req.method === 'OPTIONS') return res.sendStatus(204);
-  next();
-});
+applyCors(app);
+applyObservability(app, 'hr-payroll-service');
+app.use(createRateLimiter({ windowMs: 60_000, max: Number(process.env.RATE_LIMIT_MAX || 400) }));
 
 app.use(express.json());
 
@@ -71,6 +75,7 @@ async function initDb(retries = 10) {
         );
         CREATE INDEX IF NOT EXISTS idx_payroll_user ON payroll_slips(staff_username);
         CREATE INDEX IF NOT EXISTS idx_payroll_month ON payroll_slips(month_label);
+        ALTER TABLE payroll_slips ADD COLUMN IF NOT EXISTS tenant_id TEXT NOT NULL DEFAULT 'TS-WARANGAL-01';
       `);
       console.log('HR & Payroll DB schema ready');
       return;
@@ -81,33 +86,6 @@ async function initDb(retries = 10) {
     }
   }
   throw new Error('Failed to connect to hr_db');
-}
-
-function authenticateOptional(req) {
-  const authHeader = req.headers['authorization'];
-  if (!authHeader) return null;
-  const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : authHeader.trim();
-  try {
-    return jwt.verify(token, JWT_SECRET);
-  } catch {
-    return null;
-  }
-}
-
-function requireRole(allowedRoles) {
-  return (req, res, next) => {
-    const authHeader = req.headers['authorization'];
-    if (!authHeader) return res.status(401).json({ error: 'Authorization token required' });
-    const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : authHeader.trim();
-    jwt.verify(token, JWT_SECRET, (err, decoded) => {
-      if (err) return res.status(403).json({ error: 'Invalid or expired token' });
-      if (!allowedRoles.includes(decoded.role)) {
-        return res.status(403).json({ error: `Access denied. Required role: ${allowedRoles.join(' or ')}` });
-      }
-      req.user = decoded;
-      next();
-    });
-  };
 }
 
 async function logAudit(actor, role, action, details) {
@@ -128,7 +106,7 @@ app.get('/health', async (req, res) => {
   }
 });
 
-app.get('/salary-structures', async (req, res) => {
+app.get('/salary-structures', requireRole(['Principal', 'Accountant', 'Teacher', 'Staff']), async (req, res) => {
   try {
     const result = await pool.query(
       `SELECT id, role, base_salary::float AS "baseSalary", hra::float AS hra, da::float AS da,
@@ -148,7 +126,13 @@ app.post('/salary-structures', requireRole(['Principal', 'Accountant']), async (
       return res.status(400).json({ error: 'role and baseSalary are required' });
     }
     const base = Number(baseSalary);
-    const net = base + Number(hra) + Number(da) - Number(pfDeduction);
+    const hraNum = Number(hra) || 0;
+    const daNum = Number(da) || 0;
+    const pfNum = Number(pfDeduction) || 0;
+    if (!Number.isFinite(base) || base <= 0 || hraNum < 0 || daNum < 0 || pfNum < 0) {
+      return res.status(400).json({ error: 'baseSalary must be positive and allowances/deductions must be non-negative' });
+    }
+    const net = Math.max(0, base + hraNum + daNum - pfNum);
     const result = await pool.query(
       `INSERT INTO salary_structures (role, base_salary, hra, da, pf_deduction, net_salary)
        VALUES ($1, $2, $3, $4, $5, $6)
@@ -157,7 +141,7 @@ app.post('/salary-structures', requireRole(['Principal', 'Accountant']), async (
            pf_deduction = EXCLUDED.pf_deduction, net_salary = EXCLUDED.net_salary
        RETURNING id, role, base_salary::float AS "baseSalary", hra::float AS hra, da::float AS da,
                  pf_deduction::float AS "pfDeduction", net_salary::float AS "netSalary"`,
-      [role.trim(), base, Number(hra), Number(da), Number(pfDeduction), net]
+      [role.trim(), base, hraNum, daNum, pfNum, net]
     );
     await logAudit(req.user.username, req.user.role, 'UPSERT_SALARY_STRUCTURE', `Updated ${role} net INR ${net}`);
     res.status(201).json(result.rows[0]);
@@ -166,12 +150,24 @@ app.post('/salary-structures', requireRole(['Principal', 'Accountant']), async (
   }
 });
 
-app.get('/payroll', async (req, res) => {
+app.delete('/salary-structures/:id', requireRole(['Principal', 'Accountant']), async (req, res) => {
   try {
-    const decoded = authenticateOptional(req);
+    const r = await pool.query('DELETE FROM salary_structures WHERE id = $1 RETURNING id, role', [req.params.id]);
+    if (r.rows.length === 0) return res.status(404).json({ error: 'Pay band not found' });
+    await logAudit(req.user.username, req.user.role, 'DELETE_SALARY_STRUCTURE', `Deleted ${r.rows[0].role}`);
+    res.json({ deleted: true, id: req.params.id });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to delete pay band', details: err.message });
+  }
+});
+
+app.get('/payroll', requireRole(['Principal', 'Accountant', 'Teacher', 'Staff']), async (req, res) => {
+  try {
+    const tenantId = resolveTenantId(req);
+    const decoded = req.user;
     const { month, staffUsername, status } = req.query;
-    const clauses = [];
-    const params = [];
+    const clauses = [`COALESCE(tenant_id, 'TS-WARANGAL-01') = $1`];
+    const params = [tenantId];
 
     if (decoded && !['Principal', 'Accountant'].includes(decoded.role)) {
       if (staffUsername && staffUsername !== decoded.username) {
@@ -242,12 +238,13 @@ app.post('/payroll/generate', requireRole(['Principal', 'Accountant']), async (r
       const allowances = st.hra + st.da;
       const net = st.base + allowances - st.pf;
       const id = `PAY-${month.slice(0, 7).replace(/[^0-9A-Za-z]/g, '')}-${s.username.slice(0, 6).toUpperCase()}-${Math.floor(100 + Math.random() * 900)}`;
+      const tenantId = resolveTenantId(req);
       const ins = await pool.query(
-        `INSERT INTO payroll_slips (id, staff_username, staff_name, staff_role, month_label, base_salary, allowances, deductions, net_pay, status)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'Pending')
+        `INSERT INTO payroll_slips (id, staff_username, staff_name, staff_role, month_label, base_salary, allowances, deductions, net_pay, status, tenant_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'Pending', $10)
          RETURNING id, staff_username AS "staffUsername", staff_name AS "staffName", staff_role AS "staffRole",
                    month_label AS "monthLabel", net_pay::float AS "netPay", status`,
-        [id, s.username, s.fullName || s.username, s.role || 'Staff', month, st.base, allowances, st.pf, net]
+        [id, s.username, s.fullName || s.username, s.role || 'Staff', month, st.base, allowances, st.pf, net, tenantId]
       );
       created.push(ins.rows[0]);
     }
@@ -278,6 +275,19 @@ app.patch('/payroll/:id', requireRole(['Principal', 'Accountant']), async (req, 
     res.json(result.rows[0]);
   } catch (err) {
     res.status(500).json({ error: 'Failed to update payslip', details: err.message });
+  }
+});
+
+app.delete('/payroll/:id', requireRole(['Principal']), async (req, res) => {
+  try {
+    const check = await pool.query('SELECT status FROM payroll_slips WHERE id = $1', [req.params.id]);
+    if (check.rows.length === 0) return res.status(404).json({ error: 'Payslip not found' });
+    if (check.rows[0].status === 'Paid') return res.status(409).json({ error: 'Cannot delete a settled payslip' });
+    await pool.query('DELETE FROM payroll_slips WHERE id = $1', [req.params.id]);
+    await logAudit(req.user.username, req.user.role, 'DELETE_PAYROLL', `Deleted slip ${req.params.id}`);
+    res.json({ deleted: true, id: req.params.id });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to delete payslip', details: err.message });
   }
 });
 
@@ -368,7 +378,7 @@ app.get('/summary', async (req, res) => {
   }
 });
 
-app.get('/audit', requireRole(['Principal']), async (req, res) => {
+app.get('/audit', requireRole(['Principal', 'Accountant']), async (req, res) => {
   try {
     const result = await pool.query(
       'SELECT id, actor, role, action, details, created_at AS "createdAt" FROM hr_audit_logs ORDER BY id DESC LIMIT 50'
