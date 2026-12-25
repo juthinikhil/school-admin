@@ -491,6 +491,15 @@
                   <a
                     class="profile-menu-link"
                     role="menuitem"
+                    href={appHref('/admin?tab=system')}
+                    onclick={() => (profileOpen = false)}
+                  >
+                    <ShieldCheck size={15} />
+                    <span>{tr('System & Server Health', 'సిస్టమ్ & సర్వర్ స్థితి')}</span>
+                  </a>
+                  <a
+                    class="profile-menu-link"
+                    role="menuitem"
                     href={appHref('/admin?tab=enquiry')}
                     onclick={() => (profileOpen = false)}
                   >

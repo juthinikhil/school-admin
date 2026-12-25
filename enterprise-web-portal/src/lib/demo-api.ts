@@ -746,6 +746,25 @@ export async function demoApiFetch<T = any>(path: string, options: RequestInit =
 
   if (p === '/api/auth/change-password' && method === 'POST') return { ok: true } as T;
   if (p === '/api/auth/audit') return { logs: st.authAudit.slice(0, 50) } as T;
+  if (p === '/api/auth/system-metrics') {
+    const byRole: Record<string, number> = {};
+    for (const u of st.users) byRole[u.role] = (byRole[u.role] || 0) + 1;
+    return {
+      timestamp: new Date().toISOString(),
+      demoMode: true,
+      nodeVersion: 'v22 (demo)',
+      platform: 'linux x64',
+      hostname: 'sandbox-demo',
+      osUptimeSec: 86400 * 3 + 5400,
+      processUptimeSec: 18420,
+      db: { connected: true, latencyMs: 4 },
+      cpu: { count: 4, load1: 0.42, load5: 0.38, load15: 0.31, pct: 11 },
+      memory: { totalBytes: 8 * 1024 ** 3, usedBytes: 3.1 * 1024 ** 3, freeBytes: 4.9 * 1024 ** 3, pct: 39 },
+      disk: { totalBytes: 50 * 1024 ** 3, usedBytes: 14.2 * 1024 ** 3, freeBytes: 35.8 * 1024 ** 3, pct: 28 },
+      tenants: { total: ((st as any).tenants?.length || 2), active: ((st as any).tenants?.length || 2) },
+      users: { total: st.users.length, byRole }
+    } as T;
+  }
   if (p === '/api/auth/contacts') {
     const sid = qp.get('studentId');
     const role = qp.get('role');

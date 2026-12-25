@@ -1,6 +1,7 @@
 <script lang="ts">
   import { readTabParam, selectTab } from '#lib/tabs.svelte';
   import {
+    Activity,
     Building2,
     CheckCircle2,
     Clock,
@@ -16,6 +17,7 @@
     Users
   } from '@lucide/svelte';
   import SchoolShell from '#lib/components/SchoolShell.svelte';
+  import AdminCloudPanel from '#lib/components/home/AdminCloudPanel.svelte';
   import EmptyState from '#lib/components/EmptyState.svelte';
   import ErrorState from '#lib/components/ErrorState.svelte';
   import {
@@ -33,7 +35,7 @@
     type UserProfile
   } from '#lib/school.svelte';
 
-  type AdminTab = 'branches' | 'access' | 'enquiry' | 'setup' | 'people' | 'audit';
+  type AdminTab = 'branches' | 'system' | 'access' | 'enquiry' | 'setup' | 'people' | 'audit';
 
   interface BranchRecord extends TenantConfig {
     branchCode?: string | null;
@@ -180,7 +182,7 @@
   let auditFilter = $state('');
 
   $effect(() => {
-    const t = readTabParam<AdminTab>(['branches', 'access', 'enquiry', 'setup', 'people', 'audit'], 'branches');
+    const t = readTabParam<AdminTab>(['branches', 'system', 'access', 'enquiry', 'setup', 'people', 'audit'], 'branches');
     if (t) tab = t;
   });
 
@@ -627,6 +629,16 @@
         >
           <Building2 size={14} style="vertical-align: -2px; margin-right: 5px;" />
           Branches ({branches.length})
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'system'}
+          class={`tab-btn ${tab === 'system' ? 'active' : ''}`}
+          onclick={() => selectTab('system', 'branches')}
+        >
+          <Activity size={14} style="vertical-align: -2px; margin-right: 5px;" />
+          System &amp; Server
         </button>
         <button
           type="button"
@@ -1328,6 +1340,9 @@
                   {/if}
                 </section>
               </div>
+
+            {:else if tab === 'system'}
+              <AdminCloudPanel {user} />
 
             {:else if tab === 'audit'}
               <section class="card">

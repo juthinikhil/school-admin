@@ -1,4 +1,5 @@
 const fs = require('fs');
+const os = require('os');
 const crypto = require('crypto');
 const express = require('express');
 const jwt = require('jsonwebtoken');
@@ -818,6 +819,71 @@ app.get('/audit', requirePrincipal, async (req, res) => {
     res.json({ logs: result.rows });
   } catch (err) {
     res.status(500).json({ error: 'Failed to fetch auth audit logs', details: err.message });
+  }
+});
+
+app.get('/system-metrics', requireAdmin, async (req, res) => {
+  try {
+    const t0 = Date.now();
+    await pool.query('SELECT 1');
+    const dbLatencyMs = Date.now() - t0;
+
+    const [tenantRes, userRes] = await Promise.all([
+      pool.query('SELECT COUNT(*)::int AS total, COUNT(*) FILTER (WHERE COALESCE(active, TRUE) = TRUE)::int AS active FROM tenants'),
+      pool.query('SELECT role, COUNT(*)::int AS count FROM users GROUP BY role')
+    ]);
+
+    const roleCounts = {};
+    let usersCount = 0;
+    for (const row of userRes.rows) {
+      roleCounts[row.role] = Number(row.count || 0);
+      usersCount += Number(row.count || 0);
+    }
+
+    const cpus = os.cpus() || [];
+    const cpuCount = Math.max(1, cpus.length);
+    const [load1, load5, load15] = os.loadavg();
+    const loadPct = Math.min(100, Math.round((load1 / cpuCount) * 100));
+
+    const memTotalBytes = os.totalmem();
+    const memFreeBytes = os.freemem();
+    const memUsedBytes = Math.max(0, memTotalBytes - memFreeBytes);
+    const memPct = memTotalBytes ? Math.round((memUsedBytes / memTotalBytes) * 100) : 0;
+
+    let disk = null;
+    try {
+      if (typeof fs.statfsSync === 'function') {
+        const s = fs.statfsSync('/');
+        const block = Number(s.bsize || 0);
+        const total = Number(s.blocks || 0) * block;
+        const free = Number(s.bavail ?? s.bfree ?? 0) * block;
+        const used = Math.max(0, total - free);
+        disk = {
+          totalBytes: total,
+          usedBytes: used,
+          freeBytes: free,
+          pct: total ? Math.round((used / total) * 100) : 0
+        };
+      }
+    } catch {}
+
+    res.json({
+      timestamp: new Date().toISOString(),
+      demoMode: ENABLE_DEMO_MODE,
+      nodeVersion: process.version,
+      platform: `${os.platform()} ${os.arch()}`,
+      hostname: os.hostname(),
+      osUptimeSec: Math.round(os.uptime()),
+      processUptimeSec: Math.round(process.uptime()),
+      db: { connected: true, latencyMs: dbLatencyMs },
+      cpu: { count: cpuCount, load1: Number(load1.toFixed(2)), load5: Number(load5.toFixed(2)), load15: Number(load15.toFixed(2)), pct: loadPct },
+      memory: { totalBytes: memTotalBytes, usedBytes: memUsedBytes, freeBytes: memFreeBytes, pct: memPct },
+      disk,
+      tenants: tenantRes.rows[0] || { total: 0, active: 0 },
+      users: { total: usersCount, byRole: roleCounts }
+    });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to collect system metrics', details: err.message });
   }
 });
 

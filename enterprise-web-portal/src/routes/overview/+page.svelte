@@ -1,5 +1,6 @@
 <script lang="ts">
   import SchoolShell from '#lib/components/SchoolShell.svelte';
+  import AdminCloudPanel from '#lib/components/home/AdminCloudPanel.svelte';
   import CampusPulseBar from '#lib/components/os/CampusPulseBar.svelte';
   import CampusOpsQueue from '#lib/components/os/CampusOpsQueue.svelte';
   import PrincipalToday from '#lib/components/home/PrincipalToday.svelte';
@@ -16,7 +17,14 @@
   eyebrow={tr('Action queue & daily register tailored to your role.', 'మీ పాత్రకు తగిన రోజువారీ పనులు మరియు వివరాలు.')}
 >
   {#snippet children(user)}
-    {#if user.role === 'Principal' || user.role === 'Admin'}
+    {#if user.role === 'Admin'}
+      <div class="os-overview-stack">
+        <AdminCloudPanel {user} compact={true} />
+        <CampusPulseBar {user} />
+        <CampusOpsQueue {user} />
+        <div><PrincipalToday {user} /></div>
+      </div>
+    {:else if user.role === 'Principal'}
       <div class="os-overview-stack">
         <CampusPulseBar {user} />
         <CampusOpsQueue {user} />
