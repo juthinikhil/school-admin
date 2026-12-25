@@ -158,7 +158,7 @@
       udiseCode: '36090100101',
       city: 'Hanamkonda',
       state: 'Telangana',
-      phone: '+91-870-2450100',
+      phone: '+91 70368 88559',
       feePrefix: 'RCPT',
       academicYear: '2026-27'
     };

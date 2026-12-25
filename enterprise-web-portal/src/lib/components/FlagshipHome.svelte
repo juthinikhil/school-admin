@@ -214,18 +214,34 @@
     })
   );
 
-  const ENQUIRY_PHONE_RAW = '+917036888559';
-  const ENQUIRY_PHONE_DISPLAY = '+91 70368 88559';
-  const ENQUIRY_WHATSAPP_BASE = 'https://wa.me/917036888559';
-  const ENQUIRY_EMAIL = 'juthi.rao.97@gmail.com';
+  const DEFAULT_ENQUIRY_PHONE_RAW = '+917036888559';
+  const DEFAULT_ENQUIRY_PHONE_DISPLAY = '+91 70368 88559';
+  const DEFAULT_ENQUIRY_EMAIL = 'juthi.rao.97@gmail.com';
+  const DEFAULT_SUPPORT_HOURS = 'Mon–Sat · 9:00 AM – 7:00 PM IST';
+
+  let enquiryCfg = $state({
+    displayPhone: DEFAULT_ENQUIRY_PHONE_DISPLAY,
+    whatsappNumber: DEFAULT_ENQUIRY_PHONE_RAW,
+    whatsappLink: 'https://wa.me/917036888559',
+    contactEmail: DEFAULT_ENQUIRY_EMAIL,
+    supportHours: DEFAULT_SUPPORT_HOURS
+  });
+
+  const ENQUIRY_PHONE_RAW = $derived(enquiryCfg.whatsappNumber || DEFAULT_ENQUIRY_PHONE_RAW);
+  const ENQUIRY_PHONE_DISPLAY = $derived(enquiryCfg.displayPhone || DEFAULT_ENQUIRY_PHONE_DISPLAY);
+  const ENQUIRY_WHATSAPP_BASE = $derived(
+    enquiryCfg.whatsappLink || `https://wa.me/${String(ENQUIRY_PHONE_RAW).replace(/[^0-9]/g, '')}`
+  );
+  const ENQUIRY_EMAIL = $derived(enquiryCfg.contactEmail || DEFAULT_ENQUIRY_EMAIL);
 
   let enquiryForm = $state({ name: '', phone: '', school: '', message: '' });
   let enquiryBusy = $state(false);
   let enquirySent = $state(false);
+  let enquiryRef = $state('');
 
   const enquiryWhatsappHref = $derived(
     `${ENQUIRY_WHATSAPP_BASE}?text=${encodeURIComponent(
-      `Namaste! I'd like a demo/enquiry for Jananvarta School OS.\nName: ${enquiryForm.name || '—'}\nPhone: ${enquiryForm.phone || '—'}\nSchool: ${enquiryForm.school || '—'}\nNotes: ${enquiryForm.message || 'Please share pricing & deployment details.'}`
+      `Namaste! I'd like a demo/enquiry for Jananvarta School OS.\nRef: ${enquiryRef || 'Web Enquiry'}\nName: ${enquiryForm.name || '—'}\nPhone: ${enquiryForm.phone || '—'}\nSchool: ${enquiryForm.school || '—'}\nNotes: ${enquiryForm.message || 'Please share pricing & deployment details.'}`
     )}`
   );
 
@@ -237,19 +253,26 @@
     }
     enquiryBusy = true;
     try {
-      await apiFetch('/api/admissions/enquiries', {
+      const saved = await apiFetch<{ applicationNo?: string }>('/api/admissions/enquiries', {
         method: 'POST',
         body: JSON.stringify({
-          studentName: enquiryForm.school.trim() || enquiryForm.name.trim(),
-          parentName: enquiryForm.name.trim(),
-          phone: enquiryForm.phone.trim(),
-          targetClass: 'School OS Enquiry',
+          studentName: enquiryForm.school.trim() || `${enquiryForm.name.trim()} Campus`,
+          guardianName: enquiryForm.name.trim(),
+          guardianPhone: enquiryForm.phone.trim(),
+          targetGrade: 'School OS Enquiry',
           source: 'Homepage',
           notes: enquiryForm.message.trim() || 'Requested Jananvarta walkthrough'
         })
-      }).catch(() => {});
+      });
+      enquiryRef = saved?.applicationNo || '';
       enquirySent = true;
-      showToast(tr('Enquiry noted! You can also message us on WhatsApp.', 'వివరాలు నమోదయ్యాయి! వాట్సాప్‌లో కూడా సంప్రదించవచ్చు.'));
+      showToast(
+        enquiryRef
+          ? tr(`Enquiry saved (${enquiryRef})!`, `విచారణ నమోదైంది (${enquiryRef})!`)
+          : tr('Enquiry saved! You can also message us on WhatsApp.', 'వివరాలు నమోదయ్యాయి! వాట్సాప్‌లో కూడా సంప్రదించవచ్చు.')
+      );
+    } catch (err: any) {
+      showToast(err?.message || tr('Could not submit enquiry — try WhatsApp.', 'విచారణ పంపలేకపోయాము — వాట్సాప్‌లో సంప్రదించండి.'), true);
     } finally {
       enquiryBusy = false;
     }
@@ -657,9 +680,22 @@
     theme = getTheme();
     initLang();
     applyTheme(theme);
+    refreshTenantBranding();
+    apiFetch<{ config?: any }>('/api/admissions/enquiry-config')
+      .then((res) => {
+        if (res?.config) {
+          enquiryCfg = {
+            displayPhone: res.config.displayPhone || DEFAULT_ENQUIRY_PHONE_DISPLAY,
+            whatsappNumber: res.config.whatsappNumber || DEFAULT_ENQUIRY_PHONE_RAW,
+            whatsappLink: res.config.whatsappLink || 'https://wa.me/917036888559',
+            contactEmail: res.config.contactEmail || DEFAULT_ENQUIRY_EMAIL,
+            supportHours: res.config.supportHours || DEFAULT_SUPPORT_HOURS
+          };
+        }
+      })
+      .catch(() => {});
     if (getToken()) {
       signedUser = getStoredUser();
-      refreshTenantBranding();
     }
     hydrateLiveData();
   });
@@ -717,6 +753,12 @@
 {/snippet}
 
 <div class="home">
+  {#if tenantState.value.siteSettings?.announcementBanner}
+    <div class="home-announcement" role="status">
+      <span>{tenantState.value.siteSettings.announcementBanner}</span>
+      <a href="#enquiry">{tr('Enquire →', 'విచారణ →')}</a>
+    </div>
+  {/if}
   <header class="masthead" class:scrolled>
     <div class="masthead-inner">
       <a href={appHref('/')} class="mast-brand">
@@ -1371,7 +1413,7 @@
                 <Server size={18} />
                 <div>
                   <small>{tr('Support Hours', 'సమయాలు')}</small>
-                  <strong>Mon–Sat · 9:00 AM – 7:00 PM IST</strong>
+                  <strong>{enquiryCfg.supportHours}</strong>
                 </div>
               </div>
             </div>
@@ -1380,7 +1422,7 @@
           <div class="enquiry-card">
             {#if enquirySent}
               <div class="enquiry-done">
-                <span class="badge good">{tr('Received', 'అందింది')}</span>
+                <span class="badge good">{tr('Received', 'అందింది')}{enquiryRef ? ` · ${enquiryRef}` : ''}</span>
                 <h3>{tr('Thank you — your enquiry is ready.', 'ధన్యవాదాలు — మీ విచారణ సిద్ధంగా ఉంది.')}</h3>
                 <p>
                   {tr(
@@ -1525,6 +1567,30 @@
     background-color: var(--bg-stage);
     color: var(--ink-primary);
     overflow-x: clip;
+  }
+
+  .home-announcement {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 0.5rem 0.875rem;
+    padding: 0.45rem 1rem;
+    background: linear-gradient(90deg, var(--bg-chalk-deep), var(--bg-chalk), var(--bg-chalk-deep));
+    color: var(--ink-on-chalk);
+    font-size: 0.78rem;
+    font-weight: 500;
+    letter-spacing: 0.01em;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+    text-align: center;
+  }
+
+  .home-announcement a {
+    color: var(--ink-on-chalk);
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+    white-space: nowrap;
   }
 
   /* ------------------------------------------------------------------------
@@ -4135,6 +4201,10 @@
 
   .enquiry-title {
     margin-bottom: 0.875rem;
+  }
+
+  .enquiry-info .modules-lede {
+    justify-self: start;
   }
 
   .contact-cards {

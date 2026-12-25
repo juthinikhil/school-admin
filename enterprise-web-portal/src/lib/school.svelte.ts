@@ -64,6 +64,48 @@ export interface SiteSettings {
   enableAiHelper: boolean;
   enableOnlinePay: boolean;
   enableMultilingual: boolean;
+  roleAccess?: Partial<Record<Role, string[]>>;
+}
+
+export const DEFAULT_ROLE_ACCESS: Record<Role, string[]> = {
+  Admin: [
+    'home', 'admin', 'students', 'admissions', 'parents', 'teachers', 'academics', 'attendance',
+    'timetable', 'parent-portal', 'finance', 'payroll', 'reports', 'hostel', 'schoolinfo',
+    'telangana', 'communication', 'principal-ops', 'logins', 'ai', 'settings'
+  ],
+  Principal: [
+    'home', 'principal-ops', 'students', 'admissions', 'parents', 'teachers', 'academics',
+    'attendance', 'timetable', 'parent-portal', 'finance', 'payroll', 'reports', 'hostel',
+    'schoolinfo', 'telangana', 'communication', 'ai', 'logins', 'settings'
+  ],
+  Teacher: [
+    'home', 'attendance', 'academics', 'parent-portal', 'students', 'parents',
+    'timetable', 'communication', 'schoolinfo', 'payroll', 'ai', 'settings'
+  ],
+  Accountant: [
+    'home', 'finance', 'payroll', 'reports', 'telangana', 'teachers', 'communication', 'settings'
+  ],
+  Staff: [
+    'home', 'admissions', 'students', 'schoolinfo', 'hostel', 'attendance',
+    'parents', 'teachers', 'timetable', 'telangana', 'communication', 'payroll', 'settings'
+  ],
+  Parent: [
+    'home', 'profile', 'parent-portal', 'academics', 'attendance', 'timetable',
+    'finance', 'hostel', 'schoolinfo', 'communication', 'settings'
+  ],
+  Student: [
+    'home', 'profile', 'academics', 'timetable', 'attendance', 'finance',
+    'hostel', 'schoolinfo', 'communication', 'ai', 'settings'
+  ]
+};
+
+export function getEffectiveRoleAccess(role: Role, site: SiteSettings = getSiteSettings()): string[] {
+  if (role === 'Admin') return DEFAULT_ROLE_ACCESS.Admin;
+  const custom = site.roleAccess?.[role];
+  if (Array.isArray(custom) && custom.length > 0) {
+    return Array.from(new Set(['home', 'settings', ...custom]));
+  }
+  return DEFAULT_ROLE_ACCESS[role] || ['home', 'settings'];
 }
 
 export const DEFAULT_SITE_SETTINGS: SiteSettings = {

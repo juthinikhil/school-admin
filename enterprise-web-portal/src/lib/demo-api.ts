@@ -1445,7 +1445,54 @@ export async function demoApiFetch<T = any>(path: string, options: RequestInit =
     } as T;
   }
 
-  // --- ADMISSIONS ---
+  // --- ADMISSIONS & WHATSAPP ENQUIRY CONSOLE ---
+  const enqCfg: any = (st as any).enquiryWaConfig || {
+    enabled: true,
+    displayPhone: '+91 70368 88559',
+    whatsappNumber: '+917036888559',
+    whatsappLink: 'https://wa.me/917036888559',
+    contactEmail: 'juthi.rao.97@gmail.com',
+    supportHours: 'Mon–Sat · 9:00 AM – 7:00 PM IST',
+    provider: 'wa_link',
+    phoneNumberId: '',
+    hasAccessToken: false,
+    accessTokenHint: '',
+    webhookUrl: '',
+    hasVerifyToken: false,
+    welcomeTemplate: 'Namaste {{guardianName}}! Thank you for enquiring about Jananvarta School OS for {{studentName}}. We will reach out shortly.',
+    autoNotifyOwner: true,
+    updatedBy: 'system',
+    updatedAt: new Date().toISOString()
+  };
+  (st as any).enquiryWaConfig = enqCfg;
+  if (p === '/api/admissions/enquiry-config') {
+    if (method === 'PUT') {
+      const num = String(body.whatsappNumber ?? enqCfg.whatsappNumber).trim() || '+917036888559';
+      Object.assign(enqCfg, {
+        enabled: body.enabled !== undefined ? Boolean(body.enabled) : enqCfg.enabled,
+        displayPhone: String(body.displayPhone ?? enqCfg.displayPhone).trim() || '+91 70368 88559',
+        whatsappNumber: num,
+        whatsappLink: `https://wa.me/${num.replace(/[^0-9]/g, '')}`,
+        contactEmail: String(body.contactEmail ?? enqCfg.contactEmail).trim() || 'juthi.rao.97@gmail.com',
+        supportHours: String(body.supportHours ?? enqCfg.supportHours).trim(),
+        provider: body.provider || enqCfg.provider,
+        phoneNumberId: String(body.phoneNumberId ?? enqCfg.phoneNumberId).trim(),
+        hasAccessToken: Boolean(body.accessToken || enqCfg.hasAccessToken),
+        accessTokenHint: body.accessToken ? `••••${String(body.accessToken).slice(-4)}` : enqCfg.accessTokenHint,
+        webhookUrl: String(body.webhookUrl ?? enqCfg.webhookUrl).trim(),
+        hasVerifyToken: Boolean(body.webhookVerifyToken || enqCfg.hasVerifyToken),
+        welcomeTemplate: String(body.welcomeTemplate ?? enqCfg.welcomeTemplate),
+        autoNotifyOwner: body.autoNotifyOwner !== undefined ? Boolean(body.autoNotifyOwner) : enqCfg.autoNotifyOwner,
+        updatedBy: actor.username,
+        updatedAt: new Date().toISOString()
+      });
+      saveState(st);
+    }
+    return { config: enqCfg } as T;
+  }
+  if (p === '/api/admissions/enquiry-config/test' && method === 'POST') {
+    return { ok: true, provider: enqCfg.provider, message: `Demo WhatsApp enquiry integration (${enqCfg.provider}) ready for ${enqCfg.displayPhone}.` } as T;
+  }
   if (p === '/api/admissions/enquiries') {
     if (method === 'GET') {
       const stage = qp.get('stage');
@@ -1468,7 +1515,7 @@ export async function demoApiFetch<T = any>(path: string, options: RequestInit =
       } as T;
     }
     if (method === 'POST') {
-      const item = { id: st.nextId++, applicationNo: `ADM-2026-${st.nextId}`, stage: 'Enquiry', ...body };
+      const item = { id: st.nextId++, applicationNo: `ADM-2026-${st.nextId}`, stage: 'Enquiry', source: body.source || 'Homepage', ...body };
       st.enquiries.unshift(item);
       saveState(st);
       return item as T;
@@ -1488,12 +1535,18 @@ export async function demoApiFetch<T = any>(path: string, options: RequestInit =
     }
     return { studentId: sid } as T;
   }
-  if (p.startsWith('/api/admissions/enquiries/') && method === 'PUT') {
+  if (p.startsWith('/api/admissions/enquiries/') && (method === 'PUT' || method === 'PATCH')) {
     const id = Number(p.split('/').pop());
     const idx = st.enquiries.findIndex((e) => e.id === id);
     if (idx >= 0) st.enquiries[idx] = { ...st.enquiries[idx], ...body };
     saveState(st);
     return (st.enquiries[idx] || {}) as T;
+  }
+  if (p.startsWith('/api/admissions/enquiries/') && method === 'DELETE') {
+    const id = Number(p.split('/').pop());
+    st.enquiries = st.enquiries.filter((e) => Number(e.id) !== id);
+    saveState(st);
+    return { deleted: true, id } as T;
   }
   if (p === '/api/admissions/assessments') {
     if (method === 'GET') return { assessments: st.assessments } as T;

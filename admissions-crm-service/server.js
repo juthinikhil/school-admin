@@ -76,6 +76,28 @@ async function initDb(retries = 10) {
         );
         CREATE INDEX IF NOT EXISTS idx_adm_stage ON admission_enquiries(stage);
         ALTER TABLE admission_enquiries ADD COLUMN IF NOT EXISTS tenant_id TEXT NOT NULL DEFAULT 'TS-WARANGAL-01';
+        ALTER TABLE admission_enquiries ADD COLUMN IF NOT EXISTS source TEXT NOT NULL DEFAULT 'Walk-in';
+
+        CREATE TABLE IF NOT EXISTS enquiry_whatsapp_config (
+          tenant_id TEXT PRIMARY KEY,
+          enabled BOOLEAN NOT NULL DEFAULT TRUE,
+          display_phone TEXT NOT NULL DEFAULT '+91 70368 88559',
+          whatsapp_number TEXT NOT NULL DEFAULT '+917036888559',
+          contact_email TEXT NOT NULL DEFAULT 'juthi.rao.97@gmail.com',
+          support_hours TEXT NOT NULL DEFAULT 'Mon–Sat · 9:00 AM – 7:00 PM IST',
+          provider TEXT NOT NULL DEFAULT 'wa_link',
+          phone_number_id TEXT NOT NULL DEFAULT '',
+          access_token TEXT NOT NULL DEFAULT '',
+          webhook_url TEXT NOT NULL DEFAULT '',
+          webhook_verify_token TEXT NOT NULL DEFAULT '',
+          welcome_template TEXT NOT NULL DEFAULT 'Namaste {{guardianName}}! Thank you for enquiring about Jananvarta School OS for {{studentName}}. We will reach out shortly.',
+          auto_notify_owner BOOLEAN NOT NULL DEFAULT TRUE,
+          updated_by TEXT NOT NULL DEFAULT 'system',
+          updated_at TIMESTAMPTZ DEFAULT NOW()
+        );
+        INSERT INTO enquiry_whatsapp_config (tenant_id)
+        VALUES ('TS-WARANGAL-01')
+        ON CONFLICT (tenant_id) DO NOTHING;
       `);
       console.log('Admissions DB schema ready');
       return;
@@ -121,6 +143,205 @@ app.get('/health', async (req, res) => {
   }
 });
 
+async function getEnquiryWaConfig(tenantId) {
+  const r = await pool.query('SELECT * FROM enquiry_whatsapp_config WHERE tenant_id = $1', [tenantId]);
+  if (r.rows.length > 0) return r.rows[0];
+  return {
+    tenant_id: tenantId,
+    enabled: true,
+    display_phone: '+91 70368 88559',
+    whatsapp_number: '+917036888559',
+    contact_email: 'juthi.rao.97@gmail.com',
+    support_hours: 'Mon–Sat · 9:00 AM – 7:00 PM IST',
+    provider: 'wa_link',
+    phone_number_id: '',
+    access_token: '',
+    webhook_url: '',
+    webhook_verify_token: '',
+    welcome_template: 'Namaste {{guardianName}}! Thank you for enquiring about Jananvarta School OS for {{studentName}}. We will reach out shortly.',
+    auto_notify_owner: true,
+    updated_by: 'system',
+    updated_at: null
+  };
+}
+
+function sanitizeEnquiryWaConfig(row, includeAdmin = false) {
+  const digits = String(row.whatsapp_number || '+917036888559').replace(/[^0-9]/g, '');
+  const base = {
+    enabled: Boolean(row.enabled),
+    displayPhone: row.display_phone || '+91 70368 88559',
+    whatsappNumber: row.whatsapp_number || '+917036888559',
+    whatsappLink: `https://wa.me/${digits}`,
+    contactEmail: row.contact_email || 'juthi.rao.97@gmail.com',
+    supportHours: row.support_hours || 'Mon–Sat · 9:00 AM – 7:00 PM IST',
+    provider: row.provider || 'wa_link',
+    welcomeTemplate: row.welcome_template || ''
+  };
+  if (!includeAdmin) return base;
+  return {
+    ...base,
+    tenantId: row.tenant_id,
+    phoneNumberId: row.phone_number_id || '',
+    hasAccessToken: Boolean(row.access_token),
+    accessTokenHint: row.access_token ? `••••${String(row.access_token).slice(-4)}` : '',
+    webhookUrl: row.webhook_url || '',
+    hasVerifyToken: Boolean(row.webhook_verify_token),
+    autoNotifyOwner: Boolean(row.auto_notify_owner),
+    updatedBy: row.updated_by || 'system',
+    updatedAt: row.updated_at || null
+  };
+}
+
+async function dispatchOwnerWhatsapp(cfg, enquiry) {
+  if (!cfg.enabled || !cfg.auto_notify_owner) return { sent: false, reason: 'disabled' };
+  const text = `New Jananvarta Enquiry [${enquiry.applicationNo}]\nName: ${enquiry.guardianName}\nPhone: ${enquiry.guardianPhone}\nSchool/Student: ${enquiry.studentName}\nClass/Scope: ${enquiry.targetGrade}\nSource: ${enquiry.source}\nNotes: ${enquiry.notes || '—'}`;
+  const toDigits = String(cfg.whatsapp_number || '').replace(/[^0-9]/g, '');
+  try {
+    if (cfg.provider === 'meta_cloud' && cfg.phone_number_id && cfg.access_token && toDigits) {
+      const r = await fetch(`https://graph.facebook.com/v20.0/${encodeURIComponent(cfg.phone_number_id)}/messages`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${cfg.access_token}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          messaging_product: 'whatsapp',
+          to: toDigits,
+          type: 'text',
+          text: { body: text }
+        })
+      });
+      return { sent: r.ok, provider: 'meta_cloud', status: r.status };
+    }
+    if (cfg.provider === 'webhook' && cfg.webhook_url) {
+      const r = await fetch(cfg.webhook_url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ event: 'new_enquiry', enquiry, text })
+      });
+      return { sent: r.ok, provider: 'webhook', status: r.status };
+    }
+    return { sent: false, provider: 'wa_link', reason: 'deep_link_mode' };
+  } catch (err) {
+    return { sent: false, error: err.message };
+  }
+}
+
+app.get('/enquiry-config', async (req, res) => {
+  try {
+    const tenantId = resolveTenantId(req);
+    const cfg = await getEnquiryWaConfig(tenantId);
+    const actor = getOptionalUser(req);
+    const isAdmin = actor && ['Admin', 'Principal', 'Staff'].includes(actor.role);
+    res.json({ config: sanitizeEnquiryWaConfig(cfg, Boolean(isAdmin)) });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to load enquiry config', details: err.message });
+  }
+});
+
+app.put('/enquiry-config', requireRole(['Admin', 'Principal']), async (req, res) => {
+  try {
+    const tenantId = resolveTenantId(req);
+    const prev = await getEnquiryWaConfig(tenantId);
+    const {
+      enabled = prev.enabled,
+      displayPhone = prev.display_phone,
+      whatsappNumber = prev.whatsapp_number,
+      contactEmail = prev.contact_email,
+      supportHours = prev.support_hours,
+      provider = prev.provider,
+      phoneNumberId = prev.phone_number_id,
+      accessToken,
+      webhookUrl = prev.webhook_url,
+      webhookVerifyToken,
+      welcomeTemplate = prev.welcome_template,
+      autoNotifyOwner = prev.auto_notify_owner
+    } = req.body || {};
+    const validProvider = ['wa_link', 'meta_cloud', 'webhook'].includes(provider) ? provider : 'wa_link';
+    const nextToken = typeof accessToken === 'string' && accessToken.trim() ? accessToken.trim() : (prev.access_token || '');
+    const nextVerify = typeof webhookVerifyToken === 'string' && webhookVerifyToken.trim() ? webhookVerifyToken.trim() : (prev.webhook_verify_token || '');
+    const r = await pool.query(
+      `INSERT INTO enquiry_whatsapp_config
+         (tenant_id, enabled, display_phone, whatsapp_number, contact_email, support_hours, provider,
+          phone_number_id, access_token, webhook_url, webhook_verify_token, welcome_template, auto_notify_owner, updated_by, updated_at)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,NOW())
+       ON CONFLICT (tenant_id) DO UPDATE SET
+         enabled = EXCLUDED.enabled,
+         display_phone = EXCLUDED.display_phone,
+         whatsapp_number = EXCLUDED.whatsapp_number,
+         contact_email = EXCLUDED.contact_email,
+         support_hours = EXCLUDED.support_hours,
+         provider = EXCLUDED.provider,
+         phone_number_id = EXCLUDED.phone_number_id,
+         access_token = EXCLUDED.access_token,
+         webhook_url = EXCLUDED.webhook_url,
+         webhook_verify_token = EXCLUDED.webhook_verify_token,
+         welcome_template = EXCLUDED.welcome_template,
+         auto_notify_owner = EXCLUDED.auto_notify_owner,
+         updated_by = EXCLUDED.updated_by,
+         updated_at = NOW()
+       RETURNING *`,
+      [
+        tenantId,
+        Boolean(enabled),
+        String(displayPhone || '').trim() || '+91 70368 88559',
+        String(whatsappNumber || '').trim() || '+917036888559',
+        String(contactEmail || '').trim() || 'juthi.rao.97@gmail.com',
+        String(supportHours || '').trim() || 'Mon–Sat · 9:00 AM – 7:00 PM IST',
+        validProvider,
+        String(phoneNumberId || '').trim(),
+        nextToken,
+        String(webhookUrl || '').trim(),
+        nextVerify,
+        String(welcomeTemplate || '').trim(),
+        Boolean(autoNotifyOwner),
+        req.user.username
+      ]
+    );
+    await logAudit(req.user.username, 'UPDATE_ENQUIRY_WHATSAPP_CONFIG', `provider=${validProvider}, phone=${whatsappNumber}`);
+    res.json({ config: sanitizeEnquiryWaConfig(r.rows[0], true) });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to save enquiry WhatsApp config', details: err.message });
+  }
+});
+
+app.post('/enquiry-config/test', requireRole(['Admin', 'Principal']), async (req, res) => {
+  try {
+    const tenantId = resolveTenantId(req);
+    const cfg = await getEnquiryWaConfig(tenantId);
+    const sample = {
+      applicationNo: 'TEST-WA',
+      guardianName: 'Test Visitor',
+      guardianPhone: cfg.whatsapp_number,
+      studentName: 'Demo School Check',
+      targetGrade: 'School OS Enquiry',
+      source: 'Admin Console Test',
+      notes: 'WhatsApp enquiry integration check.'
+    };
+    const result = await dispatchOwnerWhatsapp({ ...cfg, enabled: true, auto_notify_owner: true }, sample);
+    if (cfg.provider === 'wa_link') {
+      const digits = String(cfg.whatsapp_number || '').replace(/[^0-9]/g, '');
+      return res.json({
+        ok: digits.length >= 10,
+        provider: 'wa_link',
+        message: digits.length >= 10
+          ? `WhatsApp direct link ready (https://wa.me/${digits}). Switch to Meta Cloud API or Webhook for automatic server push.`
+          : 'Enter a valid WhatsApp number with country code (e.g. +917036888559).'
+      });
+    }
+    return res.json({
+      ok: Boolean(result.sent),
+      provider: cfg.provider,
+      status: result.status,
+      message: result.sent
+        ? `Test WhatsApp enquiry alert dispatched via ${cfg.provider}!`
+        : `Could not dispatch test via ${cfg.provider} (${result.error || `HTTP ${result.status || 'missing credentials'}`}).`
+    });
+  } catch (err) {
+    res.json({ ok: false, message: err.message });
+  }
+});
+
 app.get('/enquiries', requireRole(['Principal', 'Staff', 'Teacher', 'Accountant']), async (req, res) => {
   try {
     const tenantId = resolveTenantId(req);
@@ -143,7 +364,7 @@ app.get('/enquiries', requireRole(['Principal', 'Staff', 'Teacher', 'Accountant'
     const result = await pool.query(
       `SELECT id, application_no AS "applicationNo", student_name AS "studentName", target_grade AS "targetGrade",
               guardian_name AS "guardianName", guardian_phone AS "guardianPhone", guardian_email AS "guardianEmail",
-              previous_school AS "previousSchool", stage, concession_pct::float AS "concessionPct",
+              previous_school AS "previousSchool", COALESCE(source, 'Walk-in') AS source, stage, concession_pct::float AS "concessionPct",
               assigned_student_id AS "assignedStudentId", notes, created_at AS "createdAt", updated_at AS "updatedAt"
        FROM admission_enquiries ${where} ORDER BY id DESC`,
       params
@@ -178,25 +399,31 @@ app.post('/enquiries', async (req, res) => {
       guardianEmail = '',
       previousSchool = '',
       concessionPct = 0,
+      source = '',
       notes = ''
     } = req.body || {};
     if (!studentName || !targetGrade || !guardianName || !guardianPhone) {
       return res.status(400).json({ error: 'studentName, targetGrade, guardianName, and guardianPhone are required' });
     }
-    const safeConcession = actor && ['Principal', 'Staff', 'Accountant'].includes(actor.role)
+    const cleanSource = ['Homepage', 'Walk-in', 'Phone', 'WhatsApp', 'Referral'].includes(source)
+      ? source
+      : (actor ? 'Walk-in' : 'Homepage');
+    const safeConcession = actor && ['Admin', 'Principal', 'Staff', 'Accountant'].includes(actor.role)
       ? Math.max(0, Math.min(100, Number(concessionPct) || 0))
       : 0;
     const tenantId = resolveTenantId(req);
     const appNo = `ADM-${new Date().getFullYear()}-${Date.now().toString().slice(-5)}`;
     const result = await pool.query(
-      `INSERT INTO admission_enquiries (application_no, student_name, target_grade, guardian_name, guardian_phone, guardian_email, previous_school, stage, concession_pct, notes, tenant_id)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, 'Enquiry', $8, $9, $10)
+      `INSERT INTO admission_enquiries (application_no, student_name, target_grade, guardian_name, guardian_phone, guardian_email, previous_school, source, stage, concession_pct, notes, tenant_id)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'Enquiry', $9, $10, $11)
        RETURNING id, application_no AS "applicationNo", student_name AS "studentName", target_grade AS "targetGrade",
-                 guardian_name AS "guardianName", guardian_phone AS "guardianPhone", stage, concession_pct::float AS "concessionPct", created_at AS "createdAt"`,
-      [appNo, studentName.trim(), targetGrade.trim(), guardianName.trim(), guardianPhone.trim(), guardianEmail.trim(), previousSchool.trim(), safeConcession, notes.trim(), tenantId]
+                 guardian_name AS "guardianName", guardian_phone AS "guardianPhone", source, stage, concession_pct::float AS "concessionPct", notes, created_at AS "createdAt"`,
+      [appNo, studentName.trim(), targetGrade.trim(), guardianName.trim(), guardianPhone.trim(), guardianEmail.trim(), previousSchool.trim(), cleanSource, safeConcession, notes.trim(), tenantId]
     );
-    await logAudit(actor?.username || guardianName, 'CREATE_ENQUIRY', `${appNo} for ${studentName.trim()} (${targetGrade.trim()})`);
-    res.status(201).json(result.rows[0]);
+    await logAudit(actor?.username || guardianName, 'CREATE_ENQUIRY', `${appNo} [${cleanSource}] for ${studentName.trim()} (${targetGrade.trim()})`);
+    const cfg = await getEnquiryWaConfig(tenantId).catch(() => null);
+    const whatsappDispatch = cfg ? await dispatchOwnerWhatsapp(cfg, result.rows[0]) : { sent: false };
+    res.status(201).json({ ...result.rows[0], whatsappDispatch });
   } catch (err) {
     res.status(500).json({ error: 'Failed to submit enquiry', details: err.message });
   }

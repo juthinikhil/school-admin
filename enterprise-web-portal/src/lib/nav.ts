@@ -1,4 +1,4 @@
-import type { Role, SiteSettings, UserProfile } from './school.svelte';
+import { getEffectiveRoleAccess, type Role, type SiteSettings, type UserProfile } from './school.svelte';
 
 export type NavGroupId = 'core' | 'people' | 'campus' | 'comms' | 'ops' | 'admin';
 
@@ -260,6 +260,8 @@ export const NAV_REGISTRY: NavEntry[] = [
     href: '/admin',
     label: 'Admin Console',
     teLabel: 'అడ్మిన్',
+    mobileLabel: 'Admin',
+    mobileTeLabel: 'అడ్మిన్',
     group: 'admin',
     roles: ['Admin'],
     adminOnly: true,
@@ -277,23 +279,23 @@ export const NAV_REGISTRY: NavEntry[] = [
 ];
 
 export const PRIMARY_NAV_BY_ROLE: Record<Role, string[]> = {
-  Admin: ['home', 'students', 'academics', 'attendance', 'finance'],
-  Principal: ['home', 'students', 'academics', 'attendance', 'finance'],
+  Admin: ['home', 'admin', 'admissions', 'finance', 'settings'],
+  Principal: ['home', 'principal-ops', 'students', 'finance', 'communication'],
   Teacher: ['home', 'attendance', 'academics', 'parent-portal', 'communication'],
   Accountant: ['home', 'finance', 'payroll', 'reports', 'communication'],
-  Staff: ['home', 'admissions', 'students', 'attendance', 'schoolinfo'],
+  Staff: ['home', 'admissions', 'students', 'schoolinfo', 'hostel'],
   Parent: ['home', 'profile', 'parent-portal', 'finance', 'communication'],
-  Student: ['home', 'profile', 'academics', 'timetable', 'communication']
+  Student: ['home', 'profile', 'academics', 'timetable', 'ai']
 };
 
 export const MOBILE_DOCK_BY_ROLE: Record<Role, string[]> = {
-  Admin: ['home', 'students', 'finance', 'communication'],
-  Principal: ['home', 'students', 'finance', 'communication'],
+  Admin: ['home', 'admin', 'finance', 'communication'],
+  Principal: ['home', 'principal-ops', 'students', 'finance'],
   Teacher: ['home', 'attendance', 'academics', 'communication'],
   Accountant: ['home', 'finance', 'payroll', 'reports'],
-  Staff: ['home', 'students', 'attendance', 'schoolinfo'],
+  Staff: ['home', 'admissions', 'students', 'schoolinfo'],
   Parent: ['home', 'profile', 'finance', 'communication'],
-  Student: ['home', 'profile', 'academics', 'communication']
+  Student: ['home', 'profile', 'academics', 'timetable']
 };
 
 export function getNavLabel(entry: NavEntry, role?: Role): string {
@@ -308,12 +310,18 @@ export function isNavEntryVisible(entry: NavEntry, user: UserProfile | null, sit
   if (!user) return false;
   if (entry.adminOnly) return user.role === 'Admin';
   if (user.role === 'Admin') {
-    // Admin uses Students directory instead of personal My Profile card.
+    // Admin is the super-owner: access every workspace except personal My Profile card.
     return entry.id !== 'profile';
   }
-  if (!entry.roles.includes(user.role)) return false;
+  const roleAllowed = getEffectiveRoleAccess(user.role, site);
+  if (!roleAllowed.includes(entry.id)) return false;
+  // Principal still respects module toggle except for Principal-only essentials.
   if (user.role !== 'Principal' && entry.toggleKey && !site[entry.toggleKey]) return false;
   return true;
+}
+
+export function getNavEntryByPath(pathname: string, appHrefFn: (path: string) => string): NavEntry | null {
+  return NAV_REGISTRY.find((entry) => isNavEntryActive(entry, pathname, appHrefFn)) || null;
 }
 
 export function getNavForUser(user: UserProfile | null, site: SiteSettings) {

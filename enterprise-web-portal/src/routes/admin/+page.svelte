@@ -5,6 +5,8 @@
     CheckCircle2,
     Clock,
     FileSpreadsheet,
+    KeyRound,
+    MessageSquare,
     Plus,
     RefreshCw,
     ShieldAlert,
@@ -17,16 +19,21 @@
   import EmptyState from '#lib/components/EmptyState.svelte';
   import ErrorState from '#lib/components/ErrorState.svelte';
   import {
+    DEFAULT_ROLE_ACCESS,
     apiFetch,
+    appHref,
     getActiveTenantId,
+    getSiteSettings,
     refreshTenantBranding,
     setActiveTenantId,
     showToast,
+    whatsappShareUrl,
+    type Role,
     type TenantConfig,
     type UserProfile
   } from '#lib/school.svelte';
 
-  type AdminTab = 'branches' | 'setup' | 'people' | 'audit';
+  type AdminTab = 'branches' | 'access' | 'enquiry' | 'setup' | 'people' | 'audit';
 
   interface BranchRecord extends TenantConfig {
     branchCode?: string | null;
@@ -74,11 +81,68 @@
   }
 
   const ALL_ADMIN_ROLES = ['Admin', 'Principal', 'Teacher', 'Parent', 'Student', 'Accountant', 'Staff'] as const;
+  const MATRIX_ROLES: Role[] = ['Principal', 'Teacher', 'Accountant', 'Staff', 'Parent', 'Student'];
+  const MATRIX_MODULES: { id: string; label: string }[] = [
+    { id: 'principal-ops', label: 'Principal Desk' },
+    { id: 'students', label: 'Students' },
+    { id: 'admissions', label: 'Admissions' },
+    { id: 'parents', label: 'Parents' },
+    { id: 'teachers', label: 'Teachers' },
+    { id: 'academics', label: 'Academics' },
+    { id: 'attendance', label: 'Attendance' },
+    { id: 'timetable', label: 'Timetable' },
+    { id: 'parent-portal', label: 'Class Desk' },
+    { id: 'profile', label: 'My Profile / Child' },
+    { id: 'finance', label: 'Finance / Fees' },
+    { id: 'payroll', label: 'Payroll' },
+    { id: 'reports', label: 'Reports' },
+    { id: 'hostel', label: 'Hostel & Mess' },
+    { id: 'schoolinfo', label: 'Campus Services' },
+    { id: 'telangana', label: 'State Ops' },
+    { id: 'communication', label: 'Messages' },
+    { id: 'ai', label: 'AI Desk' },
+    { id: 'logins', label: 'Logins & RBAC' }
+  ];
 
   let tab = $state<AdminTab>('branches');
   let loading = $state(true);
   let loadError = $state('');
   let activeTid = $state(getActiveTenantId());
+
+  // Role Access Matrix state
+  let roleMatrix = $state<Record<Role, string[]>>({
+    Admin: [...DEFAULT_ROLE_ACCESS.Admin],
+    Principal: [...DEFAULT_ROLE_ACCESS.Principal],
+    Teacher: [...DEFAULT_ROLE_ACCESS.Teacher],
+    Accountant: [...DEFAULT_ROLE_ACCESS.Accountant],
+    Staff: [...DEFAULT_ROLE_ACCESS.Staff],
+    Parent: [...DEFAULT_ROLE_ACCESS.Parent],
+    Student: [...DEFAULT_ROLE_ACCESS.Student]
+  });
+  let savingMatrix = $state(false);
+
+  // WhatsApp & Enquiry Console state
+  let enqCfg = $state({
+    enabled: true,
+    displayPhone: '+91 70368 88559',
+    whatsappNumber: '+917036888559',
+    contactEmail: 'juthi.rao.97@gmail.com',
+    supportHours: 'Mon–Sat · 9:00 AM – 7:00 PM IST',
+    provider: 'wa_link',
+    phoneNumberId: '',
+    accessToken: '',
+    hasAccessToken: false,
+    accessTokenHint: '',
+    webhookUrl: '',
+    webhookVerifyToken: '',
+    hasVerifyToken: false,
+    welcomeTemplate: 'Namaste {{guardianName}}! Thank you for enquiring about Jananvarta School OS for {{studentName}}. We will reach out shortly.',
+    autoNotifyOwner: true
+  });
+  let enqBusy = $state(false);
+  let enqTestResult = $state<{ ok: boolean; message: string } | null>(null);
+  let enquiries = $state<any[]>([]);
+  let enqLoading = $state(false);
 
   // Branches state
   let branches = $state<BranchRecord[]>([]);
@@ -116,7 +180,7 @@
   let auditFilter = $state('');
 
   $effect(() => {
-    const t = readTabParam<AdminTab>(['branches', 'setup', 'people', 'audit']);
+    const t = readTabParam<AdminTab>(['branches', 'access', 'enquiry', 'setup', 'people', 'audit']);
     if (t) tab = t;
   });
 
@@ -201,6 +265,128 @@
     }
   }
 
+  async function loadRoleMatrix() {
+    const cur = await refreshTenantBranding();
+    if (!cur) return;
+    const site = getSiteSettings(cur);
+    const next = { ...roleMatrix };
+    for (const r of MATRIX_ROLES) {
+      const saved = site.roleAccess?.[r];
+      next[r] = Array.isArray(saved) && saved.length > 0 ? [...saved] : [...DEFAULT_ROLE_ACCESS[r]];
+    }
+    roleMatrix = next;
+  }
+
+  function toggleRoleModule(role: Role, moduleId: string) {
+    const cur = roleMatrix[role] || [];
+    const has = cur.includes(moduleId);
+    roleMatrix = {
+      ...roleMatrix,
+      [role]: has ? cur.filter((id) => id !== moduleId) : [...cur, moduleId]
+    };
+  }
+
+  function resetRoleMatrixDefaults() {
+    roleMatrix = {
+      Admin: [...DEFAULT_ROLE_ACCESS.Admin],
+      Principal: [...DEFAULT_ROLE_ACCESS.Principal],
+      Teacher: [...DEFAULT_ROLE_ACCESS.Teacher],
+      Accountant: [...DEFAULT_ROLE_ACCESS.Accountant],
+      Staff: [...DEFAULT_ROLE_ACCESS.Staff],
+      Parent: [...DEFAULT_ROLE_ACCESS.Parent],
+      Student: [...DEFAULT_ROLE_ACCESS.Student]
+    };
+    showToast('Restored recommended defaults — click Save to apply live');
+  }
+
+  async function saveRoleMatrix() {
+    savingMatrix = true;
+    try {
+      await apiFetch('/api/auth/tenants/current', {
+        method: 'PUT',
+        body: JSON.stringify({ siteSettings: { roleAccess: roleMatrix } })
+      });
+      await refreshTenantBranding();
+      showToast('Role access matrix saved live across all menus & routes!');
+    } catch (err: any) {
+      showToast(err?.message || 'Failed to save role access matrix', true);
+    } finally {
+      savingMatrix = false;
+    }
+  }
+
+  async function loadEnquiryConsole() {
+    enqLoading = true;
+    try {
+      const [cfgRes, listRes] = await Promise.all([
+        apiFetch<{ config?: any }>('/api/admissions/enquiry-config').catch(() => ({ config: null })),
+        apiFetch<{ enquiries?: any[] }>('/api/admissions/enquiries').catch(() => ({ enquiries: [] }))
+      ]);
+      if (cfgRes?.config) {
+        enqCfg = {
+          ...enqCfg,
+          ...cfgRes.config,
+          accessToken: '',
+          webhookVerifyToken: ''
+        };
+      }
+      enquiries = listRes?.enquiries || [];
+    } finally {
+      enqLoading = false;
+    }
+  }
+
+  async function saveEnquiryConfig(e: Event) {
+    e.preventDefault();
+    enqBusy = true;
+    enqTestResult = null;
+    try {
+      const res = await apiFetch<{ config: any }>('/api/admissions/enquiry-config', {
+        method: 'PUT',
+        body: JSON.stringify(enqCfg)
+      });
+      if (res?.config) {
+        enqCfg = { ...enqCfg, ...res.config, accessToken: '', webhookVerifyToken: '' };
+      }
+      showToast('WhatsApp & enquiry contact config saved live!');
+    } catch (err: any) {
+      showToast(err?.message || 'Could not save WhatsApp config', true);
+    } finally {
+      enqBusy = false;
+    }
+  }
+
+  async function testEnquiryWhatsapp() {
+    enqBusy = true;
+    try {
+      enqTestResult = await apiFetch('/api/admissions/enquiry-config/test', { method: 'POST' });
+    } catch (err: any) {
+      enqTestResult = { ok: false, message: err?.message || 'WhatsApp test failed' };
+    } finally {
+      enqBusy = false;
+    }
+  }
+
+  async function updateEnquiryStage(id: number, stage: string) {
+    try {
+      await apiFetch(`/api/admissions/enquiries/${id}`, { method: 'PATCH', body: JSON.stringify({ stage }) });
+      showToast(`Enquiry #${id} → ${stage}`);
+      await loadEnquiryConsole();
+    } catch (err: any) {
+      showToast(err?.message || 'Failed to update enquiry', true);
+    }
+  }
+
+  async function deleteEnquiry(id: number) {
+    try {
+      await apiFetch(`/api/admissions/enquiries/${id}`, { method: 'DELETE' });
+      showToast(`Deleted enquiry #${id}`);
+      await loadEnquiryConsole();
+    } catch (err: any) {
+      showToast(err?.message || 'Failed to delete enquiry', true);
+    }
+  }
+
   async function loadAll(u: UserProfile) {
     if (!isAdmin(u)) {
       loading = false;
@@ -210,7 +396,7 @@
     loadError = '';
     activeTid = getActiveTenantId();
     try {
-      await Promise.all([loadBranches(), loadUsers(), loadAudit()]);
+      await Promise.all([loadBranches(), loadUsers(), loadAudit(), loadRoleMatrix(), loadEnquiryConsole()]);
       if (selectedBranchId) {
         await loadSetup(selectedBranchId);
       }
@@ -440,6 +626,26 @@
         >
           <Building2 size={14} style="vertical-align: -2px; margin-right: 5px;" />
           Branches ({branches.length})
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'access'}
+          class={`tab-btn ${tab === 'access' ? 'active' : ''}`}
+          onclick={() => selectTab('access', 'branches')}
+        >
+          <KeyRound size={14} style="vertical-align: -2px; margin-right: 5px;" />
+          Role Access
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'enquiry'}
+          class={`tab-btn ${tab === 'enquiry' ? 'active' : ''}`}
+          onclick={() => selectTab('enquiry', 'branches')}
+        >
+          <MessageSquare size={14} style="vertical-align: -2px; margin-right: 5px;" />
+          Enquiries &amp; WhatsApp ({enquiries.length})
         </button>
         <button
           type="button"
@@ -797,6 +1003,9 @@
                     <small style="color: var(--muted);">Directory for active tenant <code class="mono">{activeTid}</code>. Change roles inline.</small>
                   </div>
                   <div class="chip-row">
+                    <a class="btn btn-soft btn-sm" href={appHref('/logins')}>
+                      <KeyRound size={13} /> Passwords &amp; Logins
+                    </a>
                     <button type="button" class="btn btn-soft btn-sm" disabled={peopleLoading} onclick={loadUsers}>
                       <RefreshCw size={13} /> Refresh
                     </button>
@@ -951,6 +1160,173 @@
                   </div>
                 {/if}
               </section>
+
+            {:else if tab === 'access'}
+              <section class="card">
+                <div class="card-header">
+                  <div>
+                    <h3 style="margin: 0;">Role Access Control Matrix</h3>
+                    <small style="color: var(--muted);">
+                      Control exactly which pages each role sees in navigation, mobile dock, and direct URL access. <strong>Admin</strong> always retains full super-access to edit every page.
+                    </small>
+                  </div>
+                  <div class="chip-row">
+                    <a class="btn btn-sm" href={appHref('/settings?tab=setup')}>Website &amp; Module Toggles ↗</a>
+                    <button type="button" class="btn btn-soft btn-sm" onclick={resetRoleMatrixDefaults}>Reset Defaults</button>
+                    <button type="button" class="btn btn-primary btn-sm" disabled={savingMatrix} onclick={saveRoleMatrix}>
+                      {savingMatrix ? 'Saving…' : 'Save Access Matrix Live'}
+                    </button>
+                  </div>
+                </div>
+                <div class="table-wrap">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Workspace / Page</th>
+                        {#each MATRIX_ROLES as r}
+                          <th style="text-align: center;">{r}</th>
+                        {/each}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {#each MATRIX_MODULES as mod (mod.id)}
+                        <tr>
+                          <td><strong>{mod.label}</strong><br /><small class="mono" style="color: var(--muted);">{mod.id}</small></td>
+                          {#each MATRIX_ROLES as r}
+                            <td style="text-align: center;">
+                              <input
+                                type="checkbox"
+                                checked={(roleMatrix[r] || []).includes(mod.id)}
+                                onchange={() => toggleRoleModule(r, mod.id)}
+                                aria-label={`${r} access to ${mod.label}`}
+                              />
+                            </td>
+                          {/each}
+                        </tr>
+                      {/each}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+
+            {:else if tab === 'enquiry'}
+              <div class="two-col" style="align-items: start;">
+                <section class="card">
+                  <div class="card-header">
+                    <div>
+                      <h3 style="margin: 0;">WhatsApp &amp; Homepage Enquiry Console</h3>
+                      <small style="color: var(--muted);">Live updates to the public homepage contact cards, WhatsApp link, and auto-forwarding.</small>
+                    </div>
+                    <a class="btn btn-soft btn-sm" href={appHref('/#enquiry')} target="_blank" rel="noopener">Preview #enquiry ↗</a>
+                  </div>
+                  <form class="list" style="gap: 0.75rem;" onsubmit={saveEnquiryConfig}>
+                    <label class="list-item" style="cursor: pointer;">
+                      <span><strong>Enable Homepage Enquiry &amp; WhatsApp Routing</strong><small>Show Call/WhatsApp/Email &amp; accept visitor callbacks</small></span>
+                      <input type="checkbox" bind:checked={enqCfg.enabled} />
+                    </label>
+                    <label class="list-item" style="cursor: pointer;">
+                      <span><strong>Auto-Notify Owner on New Enquiry</strong><small>Trigger WhatsApp Cloud API or webhook immediately</small></span>
+                      <input type="checkbox" bind:checked={enqCfg.autoNotifyOwner} />
+                    </label>
+                    <div class="form-row">
+                      <label class="field">Display Phone<input required bind:value={enqCfg.displayPhone} placeholder="+91 70368 88559" /></label>
+                      <label class="field">WhatsApp Number (E.164)<input required bind:value={enqCfg.whatsappNumber} placeholder="+917036888559" /></label>
+                    </div>
+                    <div class="form-row">
+                      <label class="field">Enquiry Email<input type="email" required bind:value={enqCfg.contactEmail} /></label>
+                      <label class="field">Support Hours<input bind:value={enqCfg.supportHours} /></label>
+                    </div>
+                    <label class="field">
+                      WhatsApp Integration Mode
+                      <select bind:value={enqCfg.provider}>
+                        <option value="wa_link">Direct WhatsApp Link (wa.me — instant, zero API fees)</option>
+                        <option value="meta_cloud">Meta WhatsApp Business Cloud API</option>
+                        <option value="webhook">Custom Webhook (n8n / Zapier / Gupshup / Wati)</option>
+                      </select>
+                    </label>
+                    {#if enqCfg.provider === 'meta_cloud'}
+                      <div class="form-row">
+                        <label class="field">Phone Number ID<input bind:value={enqCfg.phoneNumberId} placeholder="123456789012345" /></label>
+                        <label class="field">
+                          Access Token {enqCfg.hasAccessToken ? `(saved ${enqCfg.accessTokenHint})` : ''}
+                          <input type="password" bind:value={enqCfg.accessToken} placeholder="Leave blank to keep existing" />
+                        </label>
+                      </div>
+                      <label class="field">
+                        Webhook Verify Token {enqCfg.hasVerifyToken ? '(saved)' : ''}
+                        <input type="password" bind:value={enqCfg.webhookVerifyToken} placeholder="Custom verify secret" />
+                      </label>
+                    {:else if enqCfg.provider === 'webhook'}
+                      <label class="field">Webhook POST URL<input bind:value={enqCfg.webhookUrl} placeholder="https://hooks.example.com/whatsapp-enquiry" /></label>
+                    {/if}
+                    <label class="field">
+                      Welcome Reply Template
+                      <textarea rows="3" bind:value={enqCfg.welcomeTemplate}></textarea>
+                    </label>
+                    {#if enqTestResult}
+                      <div class="role-info-banner" style={enqTestResult.ok ? '' : 'border-color: var(--status-danger);'}>
+                        <strong>{enqTestResult.ok ? 'WhatsApp Ready' : 'Check Config'}</strong>
+                        <small>{enqTestResult.message}</small>
+                      </div>
+                    {/if}
+                    <div class="chip-row">
+                      <button type="submit" class="btn btn-primary" disabled={enqBusy}>{enqBusy ? 'Saving…' : 'Save WhatsApp Config'}</button>
+                      <button type="button" class="btn btn-soft" disabled={enqBusy} onclick={testEnquiryWhatsapp}>Test WhatsApp</button>
+                    </div>
+                  </form>
+                </section>
+
+                <section class="card">
+                  <div class="card-header">
+                    <div>
+                      <h3 style="margin: 0;">Live Enquiry Inbox ({enquiries.length})</h3>
+                      <small style="color: var(--muted);">Submissions from the homepage #enquiry form &amp; walk-ins.</small>
+                    </div>
+                    <button type="button" class="btn btn-soft btn-sm" disabled={enqLoading} onclick={loadEnquiryConsole}>
+                      <RefreshCw size={13} /> Refresh
+                    </button>
+                  </div>
+                  {#if enquiries.length}
+                    <div class="list">
+                      {#each enquiries as enq (enq.id)}
+                        {@const replyMsg = (enqCfg.welcomeTemplate || 'Namaste {{guardianName}}!')
+                          .replaceAll('{{guardianName}}', enq.guardianName || '')
+                          .replaceAll('{{studentName}}', enq.studentName || '')}
+                        <div class="list-item" style="align-items: flex-start;">
+                          <div>
+                            <strong>{enq.guardianName} · {enq.studentName}</strong>
+                            <small><code>{enq.applicationNo}</code> · {enq.source || 'Homepage'} · {enq.guardianPhone}</small>
+                            {#if enq.notes}<small>{enq.notes}</small>{/if}
+                          </div>
+                          <div class="chip-row">
+                            <select
+                              value={enq.stage}
+                              aria-label="Enquiry stage"
+                              style="height: 2rem; font-size: 0.78rem; padding: 0 0.5rem;"
+                              onchange={(e) => updateEnquiryStage(enq.id, (e.target as HTMLSelectElement).value)}
+                            >
+                              {#each ['Enquiry', 'Document Check', 'Assessment', 'Offered', 'Enrolled', 'Waitlisted', 'Declined'] as st}
+                                <option value={st}>{st}</option>
+                              {/each}
+                            </select>
+                            <a
+                              class="btn btn-soft btn-sm"
+                              href={whatsappShareUrl(replyMsg, enq.guardianPhone)}
+                              target="_blank"
+                              rel="noopener"
+                            >WhatsApp ↗</a>
+                            <button type="button" class="btn btn-danger btn-sm" onclick={() => deleteEnquiry(enq.id)}>
+                              <Trash2 size={13} />
+                            </button>
+                          </div>
+                        </div>
+                      {/each}
+                    </div>
+                  {:else}
+                    <EmptyState title="No enquiries yet" hint="Homepage callback submissions will appear here immediately." />
+                  {/if}
+                </section>
+              </div>
 
             {:else if tab === 'audit'}
               <section class="card">

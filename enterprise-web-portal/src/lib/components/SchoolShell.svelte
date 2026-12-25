@@ -42,10 +42,12 @@
   import QrCheckinDrawer from './os/QrCheckinDrawer.svelte';
   import {
     NAV_GROUPS,
+    getNavEntryByPath,
     getNavForUser,
     getNavLabel,
     getNavTeLabel,
     isNavEntryActive,
+    isNavEntryVisible,
     type NavEntry
   } from '#lib/nav';
   import {
@@ -161,10 +163,18 @@
   }
 
   function enforceRoleAndNotify(profile: UserProfile): boolean {
-    if (allowedRoles && profile.role !== 'Admin' && !allowedRoles.includes(profile.role)) {
-      showToast(`Access restricted for ${profile.role}`, true);
-      goto(appHref(getLandingPage(profile)), { replaceState: true });
-      return false;
+    if (profile.role !== 'Admin') {
+      if (allowedRoles && !allowedRoles.includes(profile.role)) {
+        showToast(`Access restricted for ${profile.role}`, true);
+        goto(appHref(getLandingPage(profile)), { replaceState: true });
+        return false;
+      }
+      const routeEntry = getNavEntryByPath(pathname, appHref);
+      if (routeEntry && routeEntry.id !== 'home' && routeEntry.id !== 'settings' && !isNavEntryVisible(routeEntry, profile, site)) {
+        showToast(`${routeEntry.label} is not enabled for ${profile.role}`, true);
+        goto(appHref('/overview'), { replaceState: true });
+        return false;
+      }
     }
     user = profile;
     onUser?.(profile);
@@ -465,16 +475,29 @@
                 <a
                   class="profile-menu-link"
                   role="menuitem"
-                  href={appHref(user.role === 'Principal' || user.role === 'Admin' ? '/settings' : '/overview')}
+                  href={appHref(user.role === 'Admin' ? '/admin?tab=access' : user.role === 'Principal' ? '/settings' : '/overview')}
                   onclick={() => (profileOpen = false)}
                 >
                   <Settings size={15} />
                   <span>
-                    {user.role === 'Principal' || user.role === 'Admin'
+                    {user.role === 'Admin'
+                      ? tr('Admin Control & Access', 'అడ్మిన్ నియంత్రణ')
+                      : user.role === 'Principal'
                       ? tr('School settings', 'పాఠశాల సెట్టింగులు')
                       : tr('My workspace', 'నా పని ప్రదేశం')}
                   </span>
                 </a>
+                {#if user.role === 'Admin'}
+                  <a
+                    class="profile-menu-link"
+                    role="menuitem"
+                    href={appHref('/admin?tab=enquiry')}
+                    onclick={() => (profileOpen = false)}
+                  >
+                    <MessageSquare size={15} />
+                    <span>{tr('WhatsApp & Enquiries', 'వాట్సాప్ & విచారణలు')}</span>
+                  </a>
+                {/if}
                 <button type="button" class="profile-menu-btn danger" role="menuitem" onclick={handleLogout}>
                   <LogOut size={15} />
                   <span>{tr('Sign out', 'లాగ్ అవుట్')}</span>
