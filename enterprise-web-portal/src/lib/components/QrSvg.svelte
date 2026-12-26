@@ -1,7 +1,7 @@
 <script lang="ts">
   import QRCode from "qrcode";
 
-  let { value = "", size = 96 }: { value?: string; size?: number } = $props();
+  let { value = "", size = 96, margin = 1 }: { value?: string; size?: number; margin?: number } = $props();
 
   let svgMarkup = $state("");
 
@@ -16,7 +16,7 @@
     QRCode.toString(payload, {
       type: "svg",
       width: size,
-      margin: 1,
+      margin,
       color: {
         dark: "#181A18",
         light: "#FCF9F2"

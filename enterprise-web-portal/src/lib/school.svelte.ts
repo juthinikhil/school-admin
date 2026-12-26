@@ -33,6 +33,94 @@ export interface UserProfile {
   tenantId?: string;
 }
 
+export interface HomepageSettings {
+  announcementText: string;
+  announcementCtaLabel: string;
+  announcementCtaHref: string;
+  brandName: string;
+  brandTagline: string;
+  logoUrl: string;
+  heroKicker: string;
+  heroKickerNo: string;
+  heroHeadlineLine1: string;
+  heroHeadlineLine2: string;
+  heroHeadlineEm: string;
+  heroSubcopy: string;
+  heroPrimaryCtaLabel: string;
+  heroPrimaryCtaHref: string;
+  heroSecondaryCtaLabel: string;
+  heroSecondaryCtaHref: string;
+  showAnnouncement: boolean;
+  showTicker: boolean;
+  showSandbox: boolean;
+  showChapters: boolean;
+  showModules: boolean;
+  showScope: boolean;
+  showLiveStats: boolean;
+  showEnquiry: boolean;
+  showClosing: boolean;
+  closingKicker: string;
+  closingTitle: string;
+  closingTitleEm: string;
+  closingNote: string;
+  footerCopyright: string;
+  footerStatusText: string;
+  customAccentHex: string;
+  defaultTheme: 'light' | 'dark' | 'system';
+}
+
+export const DEFAULT_HOMEPAGE_SETTINGS: HomepageSettings = {
+  announcementText: 'Admissions Open 2026–27 (Classes 1–10) · Telangana SSC & CBSE · Boarding Available',
+  announcementCtaLabel: 'Enquire →',
+  announcementCtaHref: '#enquiry',
+  brandName: 'Jananvarta',
+  brandTagline: 'Campus operations',
+  logoUrl: '',
+  heroKicker: 'The campus operating system',
+  heroKickerNo: 'No. 01',
+  heroHeadlineLine1: 'Run the whole',
+  heroHeadlineLine2: 'school from one',
+  heroHeadlineEm: 'calm place.',
+  heroSubcopy:
+    'Attendance, fees, classrooms, notices and transport in one steady view — clear enough for every teacher, parent and student.',
+  heroPrimaryCtaLabel: 'Open dashboard',
+  heroPrimaryCtaHref: '/login',
+  heroSecondaryCtaLabel: 'Read the features',
+  heroSecondaryCtaHref: '#chapters',
+  showAnnouncement: true,
+  showTicker: true,
+  showSandbox: true,
+  showChapters: true,
+  showModules: true,
+  showScope: true,
+  showLiveStats: true,
+  showEnquiry: true,
+  showClosing: true,
+  closingKicker: 'Start the day',
+  closingTitle: 'Bring the whole campus',
+  closingTitleEm: 'into focus.',
+  closingNote:
+    'Principal, teacher, parent, student, accountant, clerk or admin — every role gets a clear view of its own.',
+  footerCopyright: 'Jananvarta · Campus operations',
+  footerStatusText: 'All services operational',
+  customAccentHex: '',
+  defaultTheme: 'light'
+};
+
+export function sanitizeHref(href?: string, fallback = '/'): string {
+  const cleaned = String(href ?? '').trim();
+  if (!cleaned) return fallback;
+  if (/[\u0000-\u001f\u007f]/.test(cleaned)) return fallback;
+  if (cleaned.startsWith('/') && !cleaned.startsWith('//')) return cleaned;
+  if (cleaned.startsWith('#')) return cleaned;
+  if (/^(?:https?:\/\/|mailto:|tel:)/i.test(cleaned)) return cleaned;
+  return fallback;
+}
+
+export function isValidHexColor(hex?: string): boolean {
+  return /^#[0-9a-fA-F]{6}$/.test(String(hex || '').trim());
+}
+
 export interface SiteSettings {
   tagline: string;
   heroHeadline: string;
@@ -65,6 +153,7 @@ export interface SiteSettings {
   enableOnlinePay: boolean;
   enableMultilingual: boolean;
   roleAccess?: Partial<Record<Role, string[]>>;
+  homepage?: Partial<HomepageSettings>;
 }
 
 export const DEFAULT_ROLE_ACCESS: Record<Role, string[]> = {
@@ -138,7 +227,8 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
   enableParentOtp: true,
   enableAiHelper: true,
   enableOnlinePay: true,
-  enableMultilingual: true
+  enableMultilingual: true,
+  homepage: { ...DEFAULT_HOMEPAGE_SETTINGS }
 };
 
 export interface TenantConfig {
@@ -157,7 +247,14 @@ export interface TenantConfig {
 }
 
 export function getSiteSettings(t: TenantConfig = tenantState.value): SiteSettings {
-  return { ...DEFAULT_SITE_SETTINGS, ...(t.siteSettings || {}) };
+  return {
+    ...DEFAULT_SITE_SETTINGS,
+    ...(t.siteSettings || {}),
+    homepage: {
+      ...DEFAULT_HOMEPAGE_SETTINGS,
+      ...(t.siteSettings?.homepage || {})
+    }
+  };
 }
 
 const DEFAULT_TENANT: TenantConfig = {
@@ -172,11 +269,14 @@ const DEFAULT_TENANT: TenantConfig = {
   academicYear: '2026-27',
   accentColor: '#1e3a8a',
   setupCompleted: true,
-  siteSettings: { ...DEFAULT_SITE_SETTINGS }
+  siteSettings: { ...DEFAULT_SITE_SETTINGS, homepage: { ...DEFAULT_HOMEPAGE_SETTINGS } }
 };
 
 export const tenantState = $state<{ value: TenantConfig }>({
-  value: { ...DEFAULT_TENANT, siteSettings: { ...DEFAULT_SITE_SETTINGS } }
+  value: {
+    ...DEFAULT_TENANT,
+    siteSettings: { ...DEFAULT_SITE_SETTINGS, homepage: { ...DEFAULT_HOMEPAGE_SETTINGS } }
+  }
 });
 
 export const ALL_ROLES: Role[] = ['Admin', 'Principal', 'Teacher', 'Parent', 'Student', 'Accountant', 'Staff'];
@@ -221,7 +321,7 @@ export const INTENT_ACTIONS: IntentAction[] = [
 
 const STORAGE_TOKEN = 'school_os_enterprise_jwt_token';
 const STORAGE_USER = 'school_os_enterprise_user_profile';
-const STORAGE_THEME = 'jananvarta_theme';
+export const STORAGE_THEME = 'jananvarta_theme';
 const STORAGE_ACCENT = 'jananvarta_accent';
 const STORAGE_TENANT = 'school_os_enterprise_tenant_id';
 
@@ -327,7 +427,10 @@ export function clearSession() {
   localStorage.removeItem(STORAGE_TOKEN);
   localStorage.removeItem(STORAGE_USER);
   localStorage.removeItem(STORAGE_TENANT);
-  tenantState.value = { ...DEFAULT_TENANT, siteSettings: { ...DEFAULT_SITE_SETTINGS } };
+  tenantState.value = {
+    ...DEFAULT_TENANT,
+    siteSettings: { ...DEFAULT_SITE_SETTINGS, homepage: { ...DEFAULT_HOMEPAGE_SETTINGS } }
+  };
   clearApiCache();
 }
 

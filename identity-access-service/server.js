@@ -187,7 +187,7 @@ async function initDb(retries = 10) {
       // Ensure rich named demo accounts exist across all 6 school roles (idempotent)
       const DEMO_HASH = '$2a$10$UEy9TFxkDiMVgkcU8oAA6usG4KvvmC0VBNE5tr10XYSycLq5o7mSG'; // password123
       const extraRoleUsers = [
-        ['enterprise.admin', 'Sri Aravind Kumar', 'Admin', 'admin@schoolos-enterprise.edu', 'Group Administrator · All Branches', 'ADM-000', 'Management', 'O+', '+91-98400-10000', 'MBA, Education Management', 'All Campuses', 40, 'Mon–Sat 09:00–17:00'],
+        ['enterprise.admin', 'Juthi Venkata Samba Shiva Rao', 'Admin', 'admin@schoolos-enterprise.edu', 'Group Administrator · All Branches', 'ADM-000', 'Management', 'O+', '+91-98400-10000', 'MBA, Education Management', 'All Campuses', 40, 'Mon–Sat 09:00–17:00'],
         ['madhavi.vp', 'Smt. Madhavi Reddy', 'Principal', 'vp@schoolos-enterprise.edu', 'Vice Principal · Academics', 'ADM-002', 'Office', 'A+', '+91-98400-10002', 'M.Sc., M.Ed.', 'All Classes', 40, 'Mon–Sat 09:00–15:30'],
         ['srinivas.director', 'Sri Srinivas Rao', 'Principal', 'director@schoolos-enterprise.edu', 'Correspondent & Chairman', 'ADM-003', 'Management', 'O+', '+91-98400-10003', 'MBA, Educational Trust', 'All Campuses', 30, 'Mon/Wed/Fri 10:00–13:00'],
         ['venkatesh.fees', 'Sri Venkatesh Goud', 'Accountant', 'fees@schoolos-enterprise.edu', 'Fee Counter & Hostel Accounts', 'FIN-002', 'Accounts Office', 'O+', '+91-98400-10021', 'B.Com., GST & UPI Ops', 'Fee Counter 2', 40, 'Mon–Sat 08:45–15:45'],
@@ -207,6 +207,9 @@ async function initDb(retries = 10) {
           [u[0], DEMO_HASH, ...u.slice(1)]
         );
       }
+      await pool.query(
+        `UPDATE users SET full_name = 'Juthi Venkata Samba Shiva Rao' WHERE username = 'enterprise.admin' AND full_name = 'Sri Aravind Kumar'`
+      );
       console.log('Auth DB schema ready');
       return;
     } catch (err) {
@@ -921,11 +924,116 @@ app.get('/tenants', requirePrincipal, async (req, res) => {
   }
 });
 
+const HOMEPAGE_CMS_ALLOWLIST = new Set([
+  'showAnnouncement',
+  'announcementText',
+  'announcementCtaLabel',
+  'announcementCtaHref',
+  'brandName',
+  'brandTagline',
+  'logoUrl',
+  'heroKicker',
+  'heroKickerNo',
+  'heroHeadlineLine1',
+  'heroHeadlineLine2',
+  'heroHeadlineEm',
+  'heroSubcopy',
+  'heroPrimaryCtaLabel',
+  'heroPrimaryCtaHref',
+  'heroSecondaryCtaLabel',
+  'heroSecondaryCtaHref',
+  'showTicker',
+  'showSandbox',
+  'showChapters',
+  'showModules',
+  'showScope',
+  'showLiveStats',
+  'showEnquiry',
+  'showClosing',
+  'closingKicker',
+  'closingTitle',
+  'closingTitleEm',
+  'closingNote',
+  'footerCopyright',
+  'footerStatusText',
+  'customAccentHex',
+  'defaultTheme'
+]);
+const HEX_COLOR_REGEX = /^$|^#[0-9a-fA-F]{6}$/;
+const SAFE_URL_REGEX = /^(\/|#|https?:\/\/|mailto:|tel:)/i;
+const VALID_THEMES = ['light', 'dark', 'system'];
+const MAX_SITE_SETTINGS_BYTES = 32 * 1024;
+const MAX_CMS_STRING_LEN = 500;
+
 app.put('/tenants/current', requirePrincipal, async (req, res) => {
   try {
     const tid = String(req.headers['x-tenant-id'] || req.user.tenantId || 'TS-WARANGAL-01').trim();
     const { schoolName, board, udiseCode, city, state, phone, feePrefix, academicYear, accentColor, setupCompleted, siteSettings } = req.body || {};
-    const siteJson = siteSettings && typeof siteSettings === 'object' && !Array.isArray(siteSettings) ? JSON.stringify(siteSettings) : null;
+    const isSiteObj = Boolean(siteSettings && typeof siteSettings === 'object' && !Array.isArray(siteSettings));
+    const hasHomepage = isSiteObj && Object.prototype.hasOwnProperty.call(siteSettings, 'homepage');
+    let otherSiteSettingsJson = null;
+    let homepageJson = null;
+
+    if (hasHomepage) {
+      if (req.user.role !== 'Admin') {
+        return res.status(403).json({ error: 'Only Admin can edit homepage content' });
+      }
+      if (Buffer.byteLength(JSON.stringify(siteSettings), 'utf8') > MAX_SITE_SETTINGS_BYTES) {
+        return res.status(413).json({ error: 'siteSettings payload exceeds 32KB limit' });
+      }
+      const rawHomepage = siteSettings.homepage;
+      if (!rawHomepage || typeof rawHomepage !== 'object' || Array.isArray(rawHomepage)) {
+        return res.status(400).json({ error: 'siteSettings.homepage must be an object' });
+      }
+      const sanitizedHomepage = {};
+      for (const [key, val] of Object.entries(rawHomepage)) {
+        if (!HOMEPAGE_CMS_ALLOWLIST.has(key)) continue;
+        if (key.startsWith('show')) {
+          if (typeof val === 'boolean') sanitizedHomepage[key] = val;
+          else if (val === 'true' || val === 1) sanitizedHomepage[key] = true;
+          else if (val === 'false' || val === 0) sanitizedHomepage[key] = false;
+          else sanitizedHomepage[key] = Boolean(val);
+        } else if (key === 'customAccentHex') {
+          if (val !== null && val !== undefined && typeof val !== 'string') {
+            return res.status(400).json({ error: 'Invalid customAccentHex: must be a string' });
+          }
+          const hex = String(val ?? '').trim();
+          if (!HEX_COLOR_REGEX.test(hex)) {
+            return res.status(400).json({ error: 'Invalid customAccentHex: must be empty or a 6-digit hex color (e.g. #1b4332)' });
+          }
+          sanitizedHomepage[key] = hex;
+        } else if (key === 'defaultTheme') {
+          if (typeof val !== 'string') {
+            return res.status(400).json({ error: "Invalid defaultTheme: must be 'light', 'dark', or 'system'" });
+          }
+          const theme = val.trim().toLowerCase();
+          if (!VALID_THEMES.includes(theme)) {
+            return res.status(400).json({ error: "Invalid defaultTheme: must be 'light', 'dark', or 'system'" });
+          }
+          sanitizedHomepage[key] = theme;
+        } else if (key.endsWith('Href') || key === 'logoUrl') {
+          if (val !== null && val !== undefined && typeof val !== 'string') {
+            return res.status(400).json({ error: `Invalid ${key}: must be a string URL` });
+          }
+          const url = String(val ?? '').trim();
+          if (url.length > MAX_CMS_STRING_LEN) {
+            return res.status(400).json({ error: `Invalid ${key}: must be <= ${MAX_CMS_STRING_LEN} characters` });
+          }
+          if (url && !SAFE_URL_REGEX.test(url)) {
+            return res.status(400).json({ error: `Invalid ${key}: must start with /, #, http://, https://, mailto:, or tel:` });
+          }
+          sanitizedHomepage[key] = url;
+        } else {
+          sanitizedHomepage[key] = String(val ?? '').slice(0, MAX_CMS_STRING_LEN);
+        }
+      }
+      const { homepage: _ignored, ...restSiteSettings } = siteSettings;
+      otherSiteSettingsJson = Object.keys(restSiteSettings).length ? JSON.stringify(restSiteSettings) : null;
+      homepageJson = JSON.stringify(sanitizedHomepage);
+    } else if (isSiteObj) {
+      otherSiteSettingsJson = JSON.stringify(siteSettings);
+    }
+
     const r = await pool.query(
       `UPDATE tenants
        SET school_name = COALESCE($1, school_name),
@@ -938,19 +1046,34 @@ app.put('/tenants/current', requirePrincipal, async (req, res) => {
            academic_year = COALESCE($8, academic_year),
            accent_color = COALESCE($9, accent_color),
            setup_completed = COALESCE($10, setup_completed),
-           site_settings = COALESCE(site_settings, '{}'::jsonb) || COALESCE($11::jsonb, '{}'::jsonb)
-       WHERE id = $12
+           site_settings = CASE
+             WHEN $12::jsonb IS NULL THEN COALESCE(site_settings, '{}'::jsonb) || COALESCE($11::jsonb, '{}'::jsonb)
+             ELSE jsonb_set(
+               COALESCE(site_settings, '{}'::jsonb) || COALESCE($11::jsonb, '{}'::jsonb),
+               '{homepage}',
+               CASE
+                 WHEN jsonb_typeof(site_settings->'homepage') = 'object' THEN site_settings->'homepage'
+                 ELSE '{}'::jsonb
+               END || $12::jsonb,
+               true
+             )
+           END
+       WHERE id = $13
        RETURNING ${TENANT_SELECT}`,
       [
         schoolName || null, board || null, udiseCode || null, city || null,
         state || null, phone || null, feePrefix || null, academicYear || null,
         accentColor || null, typeof setupCompleted === 'boolean' ? setupCompleted : null,
-        siteJson,
+        otherSiteSettingsJson,
+        homepageJson,
         tid
       ]
     );
     if (r.rows.length === 0) return res.status(404).json({ error: 'Tenant school not found' });
     await pool.query('INSERT INTO auth_audit_logs (username, role, action) VALUES ($1, $2, $3)', [req.user.username, req.user.role, `UPDATE_TENANT_${tid}`]);
+    if (hasHomepage) {
+      await pool.query('INSERT INTO auth_audit_logs (username, role, action) VALUES ($1, $2, $3)', [req.user.username, req.user.role, 'UPDATE_HOMEPAGE_CMS']);
+    }
     res.json({ tenant: r.rows[0] });
   } catch (err) {
     res.status(500).json({ error: 'Failed to update school configuration', details: err.message });

@@ -83,6 +83,7 @@ interface DemoState {
 
 function buildInitialState(): DemoState {
   const coreUsers: (UserProfile & { password?: string })[] = [
+    { id: 0, username: 'enterprise.admin', fullName: 'Juthi Venkata Samba Shiva Rao', role: 'Admin', email: 'admin@jananvarta.edu', grade: 'Group Administrator · All Branches', admissionNo: 'ADM-000', section: 'Management', bloodGroup: 'O+', guardianPhone: '+91-70368-88559', qualification: 'Owner & Administrator', homeroomClass: 'All Campuses', weeklyHours: 40, officeHours: 'Mon–Sat 09:00–19:00', campusId: 'CAMPUS-MAIN' },
     { id: 1, username: 'enterprise.principal', fullName: 'Dr. Ananya Rao', role: 'Principal', email: 'principal@jananvarta.edu', grade: 'Administration', admissionNo: 'ADM-001', section: 'Office', bloodGroup: 'O+', guardianPhone: '+91-98400-10001', qualification: 'M.A., B.Ed., Ph.D.', homeroomClass: 'All Classes', weeklyHours: 40, officeHours: 'Mon–Sat 09:30–12:00', campusId: 'CAMPUS-MAIN' },
     { id: 101, username: 'madhavi.vp', fullName: 'Smt. Madhavi Reddy', role: 'Principal', email: 'vp@jananvarta.edu', grade: 'Vice Principal · Academics', admissionNo: 'ADM-002', section: 'Office', bloodGroup: 'A+', guardianPhone: '+91-98400-10002', qualification: 'M.Sc., M.Ed.', homeroomClass: 'All Classes', weeklyHours: 40, officeHours: 'Mon–Sat 09:00–15:30', campusId: 'CAMPUS-MAIN' },
     { id: 102, username: 'srinivas.director', fullName: 'Sri Srinivas Rao', role: 'Principal', email: 'director@jananvarta.edu', grade: 'Correspondent & Chairman', admissionNo: 'ADM-003', section: 'Management', bloodGroup: 'O+', guardianPhone: '+91-98400-10003', qualification: 'MBA, Educational Trust', homeroomClass: 'All Campuses', weeklyHours: 30, officeHours: 'Mon/Wed/Fri 10:00–13:00', campusId: 'CAMPUS-MAIN' },
@@ -579,7 +580,7 @@ export async function demoApiFetch<T = any>(path: string, options: RequestInit =
       throw new Error('Username may only contain letters, numbers, dot (.), underscore (_), or hyphen (-).');
     }
     const found = st.users.find((u) => u.username === uname);
-    if (!found) throw new Error('Unknown demo username. Try enterprise.principal, ramesh.sharma, rajesh.kumar, aarav.kumar, meena.accounts, suresh.clerk.');
+    if (!found) throw new Error('Unknown demo username. Try enterprise.admin, enterprise.principal, ramesh.sharma, rajesh.kumar, aarav.kumar, meena.accounts, suresh.clerk.');
     if (body.password !== 'password123' && (!found.password || body.password !== found.password)) {
       throw new Error('Invalid password (demo password is password123)');
     }
@@ -591,7 +592,7 @@ export async function demoApiFetch<T = any>(path: string, options: RequestInit =
   if (p === '/api/auth/me') return { profile: actor } as T;
   if (p === '/api/auth/logout' && method === 'POST') return { ok: true, demo: true } as T;
   if (p === '/api/auth/demo-accounts') {
-    const roles = ['Principal', 'Teacher', 'Parent', 'Student', 'Accountant', 'Staff'];
+    const roles = ['Admin', 'Principal', 'Teacher', 'Parent', 'Student', 'Accountant', 'Staff'];
     const sample = roles.flatMap((r) => st.users.filter((u) => u.role === r).slice(0, 2));
     return { demoMode: true, users: sample } as T;
   }
@@ -606,7 +607,19 @@ export async function demoApiFetch<T = any>(path: string, options: RequestInit =
     const cur = tenants.find((t: any) => t.id === activeTid) || tenants[0];
     if (p === '/api/auth/tenants/current' && method === 'GET') return { tenant: cur } as T;
     if (p === '/api/auth/tenants/current' && method === 'PUT') {
-      Object.assign(cur, body);
+      const nextSite = body.siteSettings
+        ? {
+            ...(cur.siteSettings || {}),
+            ...body.siteSettings,
+            homepage: body.siteSettings.homepage
+              ? { ...(cur.siteSettings?.homepage || {}), ...body.siteSettings.homepage }
+              : cur.siteSettings?.homepage,
+            roleAccess: body.siteSettings.roleAccess
+              ? { ...(cur.siteSettings?.roleAccess || {}), ...body.siteSettings.roleAccess }
+              : cur.siteSettings?.roleAccess
+          }
+        : cur.siteSettings;
+      Object.assign(cur, { ...body, ...(nextSite ? { siteSettings: nextSite } : {}) });
       saveState(st);
       return { tenant: cur } as T;
     }
@@ -1481,6 +1494,7 @@ export async function demoApiFetch<T = any>(path: string, options: RequestInit =
     welcomeTemplate: 'Namaste {{guardianName}}! Thank you for enquiring about Jananvarta School OS for {{studentName}}. We will reach out shortly.',
     autoNotifyOwner: true,
     autoNotifyEmail: true,
+    autoNotifyVisitorEmail: true,
     updatedBy: 'system',
     updatedAt: new Date().toISOString()
   };
@@ -1504,6 +1518,7 @@ export async function demoApiFetch<T = any>(path: string, options: RequestInit =
         welcomeTemplate: String(body.welcomeTemplate ?? enqCfg.welcomeTemplate),
         autoNotifyOwner: body.autoNotifyOwner !== undefined ? Boolean(body.autoNotifyOwner) : enqCfg.autoNotifyOwner,
         autoNotifyEmail: body.autoNotifyEmail !== undefined ? Boolean(body.autoNotifyEmail) : enqCfg.autoNotifyEmail,
+        autoNotifyVisitorEmail: body.autoNotifyVisitorEmail !== undefined ? Boolean(body.autoNotifyVisitorEmail) : enqCfg.autoNotifyVisitorEmail,
         updatedBy: actor.username,
         updatedAt: new Date().toISOString()
       });
@@ -1615,14 +1630,46 @@ export async function demoApiFetch<T = any>(path: string, options: RequestInit =
     saveState(st);
     return { ...n, deliveries: [] } as T;
   }
+  if (p === '/api/whatsapp/status') {
+    const wa = (st as any).demoWaQr || { tenantId: 'TS-WARANGAL-01', state: 'disconnected', qr: null, qrExpiresAt: null, pairedPhone: null, pairedName: null, lastError: null, lastConnectedAt: null };
+    return wa as T;
+  }
+  if (p === '/api/whatsapp/start' && method === 'POST') {
+    const wa = { tenantId: 'TS-WARANGAL-01', state: 'qr_ready', qr: `DEMO-WA-QR-${Date.now()}`, qrExpiresAt: Date.now() + 55000, pairedPhone: null, pairedName: null, lastError: null, lastConnectedAt: null };
+    (st as any).demoWaQr = wa;
+    saveState(st);
+    return wa as T;
+  }
+  if (p === '/api/whatsapp/logout' && method === 'POST') {
+    const wa = { tenantId: 'TS-WARANGAL-01', state: 'logged_out', qr: null, qrExpiresAt: null, pairedPhone: null, pairedName: null, lastError: null, lastConnectedAt: null };
+    (st as any).demoWaQr = wa;
+    saveState(st);
+    return wa as T;
+  }
+  if (p === '/api/notify/channels/send-email' && method === 'POST') {
+    return { delivery: { id: st.nextId++, channel: 'email', recipient: body.to, status: 'sandbox', providerRef: `DEMO-${Date.now()}` } } as T;
+  }
   if (p === '/api/notify/channels/config') {
     const demoChannels = (st as any).channels || {
-      email: { channel: 'email', enabled: false, provider: 'smtp', config: { host: '', port: '587', from: 'noreply@jananvarta.edu' } },
-      whatsapp: { channel: 'whatsapp', enabled: false, provider: 'meta-cloud', config: { phoneNumberId: '', templateName: '' } },
-      sms: { channel: 'sms', enabled: false, provider: 'msg91', config: { senderId: 'SCHLOS' } }
+      email: { channel: 'email', enabled: true, provider: 'smtp', configured: false, hasPass: false, config: { host: 'smtp.gmail.com', port: 587, secure: false, user: '', from: 'juthi.rao.97@gmail.com' } },
+      whatsapp: { channel: 'whatsapp', enabled: true, provider: 'meta-cloud-api', configured: false, config: { phoneNumberId: '', templateName: '' } },
+      sms: { channel: 'sms', enabled: true, provider: 'msg91', configured: false, config: { senderId: 'SCHLOS' } }
     };
     if (method === 'PUT' && body.channel) {
-      demoChannels[body.channel] = { channel: body.channel, enabled: Boolean(body.enabled), provider: body.provider || 'sandbox', config: body.config || {} };
+      const prev = demoChannels[body.channel] || { channel: body.channel, config: {} };
+      const rawCfg = body.config || {};
+      const nextPass = String(rawCfg.pass || '').trim() ? 'saved' : prev.config?._hasPass ? 'saved' : '';
+      const safeCfg = { ...prev.config, ...rawCfg };
+      delete safeCfg.pass;
+      const configured = body.channel === 'email' ? Boolean(safeCfg.host && safeCfg.user && nextPass) : Boolean(safeCfg.phoneNumberId);
+      demoChannels[body.channel] = {
+        channel: body.channel,
+        enabled: Boolean(body.enabled),
+        provider: body.provider || prev.provider || 'smtp',
+        configured,
+        hasPass: Boolean(nextPass),
+        config: { ...safeCfg, _hasPass: Boolean(nextPass) }
+      };
       (st as any).channels = demoChannels;
       saveState(st);
       return { channel: demoChannels[body.channel] } as T;

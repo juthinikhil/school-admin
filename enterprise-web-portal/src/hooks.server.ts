@@ -12,7 +12,8 @@ const PROXY_MAP: [string, string][] = [
   ['/api/hr', env.HR_URL || 'http://hr-payroll-service:4005'],
   ['/api/admissions', env.ADMISSIONS_URL || 'http://admissions-crm-service:4006'],
   ['/api/notify', env.NOTIFY_URL || 'http://alerts-notification-service:4007'],
-  ['/api/hostel', env.HOSTEL_URL || 'http://hostel-mess-service:4008']
+  ['/api/hostel', env.HOSTEL_URL || 'http://hostel-mess-service:4008'],
+  ['/api/whatsapp', env.WHATSAPP_BRIDGE_URL || 'http://whatsapp-bridge-service:4009']
 ];
 
 const FORWARD_HEADERS = [

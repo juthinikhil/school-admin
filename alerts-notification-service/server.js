@@ -19,6 +19,7 @@ const DATABASE_URL = process.env.DATABASE_URL || 'postgresql://user:password@pos
 const REDIS_URL = process.env.REDIS_URL || 'redis://redis-event-cache:6379';
 const AUTH_URL = process.env.AUTH_URL || 'http://identity-access-service:4000';
 const CHANNEL = 'school_events';
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 const pool = new Pool({ connectionString: DATABASE_URL });
 const pubClient = createClient({ url: REDIS_URL });
@@ -341,19 +342,33 @@ async function getTemplate(tenantId, eventKey, channel, lang = 'en') {
   return res.rows[0] || null;
 }
 
-async function resolveRecipients({ targetRole, targetUsername, studentId, recipientEmail, recipientPhone }) {
+async function resolveRecipients({
+  targetRole,
+  targetUsername,
+  studentId,
+  recipientEmail,
+  recipientPhone,
+  channels = ['email', 'whatsapp', 'sms']
+}) {
+  const chSet = new Set((Array.isArray(channels) ? channels : []).map((c) => String(c).toLowerCase()));
+  const needEmail = chSet.has('email');
+  const needPhone = chSet.has('whatsapp') || chSet.has('sms');
+
   const emails = new Map();
   const phones = new Map();
 
-  if (recipientEmail && String(recipientEmail).includes('@')) {
+  if (needEmail && recipientEmail && String(recipientEmail).includes('@')) {
     emails.set(String(recipientEmail).trim(), 'Guardian');
   }
-  if (recipientPhone) {
+  if (needPhone && recipientPhone) {
     const norm = normalizePhone(recipientPhone);
     if (norm) phones.set(norm, 'Guardian');
   }
 
-  if (emails.size === 0 || phones.size === 0) {
+  const lookupEmail = needEmail && emails.size === 0;
+  const lookupPhone = needPhone && phones.size === 0;
+
+  if (lookupEmail || lookupPhone) {
     const qs = new URLSearchParams();
     if (studentId) qs.set('studentId', String(studentId).trim());
     if (targetUsername) qs.set('username', String(targetUsername).trim());
@@ -374,12 +389,14 @@ async function resolveRecipients({ targetRole, targetUsername, studentId, recipi
         if (resp.ok) {
           const data = await resp.json();
           for (const c of data.contacts || []) {
-            if (c.email && String(c.email).includes('@')) {
+            if (lookupEmail && c.email && String(c.email).includes('@')) {
               emails.set(String(c.email).trim(), c.fullName || c.username);
             }
-            const norm = normalizePhone(c.guardianPhone);
-            if (norm) {
-              phones.set(norm, c.fullName || c.username);
+            if (lookupPhone) {
+              const norm = normalizePhone(c.guardianPhone);
+              if (norm) {
+                phones.set(norm, c.fullName || c.username);
+              }
             }
           }
         } else {
@@ -455,9 +472,9 @@ async function dispatchEmail(cfgRow, recipient, title, message, notificationId, 
   const opts = options && typeof options === 'object' ? options : {};
   const eventKey = opts.eventKey || '';
   const lang = opts.lang || 'en';
-  const subject = opts.subject || `[School OS Enterprise] ${title}`;
+  const subject = String(opts.subject || `[School OS Enterprise] ${title}`).replace(/[\r\n]+/g, ' ').trim();
   const textBody = opts.text || `${title}\n\n${message}\n\n— School OS Enterprise`;
-  const preview = `${opts.subject || title}: ${message}`;
+  const preview = `${subject || title}: ${message}`;
   if (!cfgRow?.enabled) {
     return recordDelivery({
       deliveryId,
@@ -494,11 +511,9 @@ async function dispatchEmail(cfgRow, recipient, title, message, notificationId, 
       from: cfg.from || cfg.user,
       to: recipient.address,
       subject,
-      text: textBody
+      text: textBody,
+      html: opts.html || buildEmailHtml({ title: title || subject, bodyText: message || opts.text || '' })
     };
-    if (opts.html) {
-      mailPayload.html = opts.html;
-    }
     const info = await transporter.sendMail(mailPayload);
     return recordDelivery({
       deliveryId,
@@ -847,7 +862,7 @@ async function dispatchMultiChannel({
 
   const [cfgMap, recips, consentMap] = await Promise.all([
     getChannelConfigMap(),
-    resolveRecipients({ targetRole, targetUsername, studentId, recipientEmail, recipientPhone }),
+    resolveRecipients({ targetRole, targetUsername, studentId, recipientEmail, recipientPhone, channels: cleanChannels }),
     cleanEventKey && studentId ? getConsentMap(effectiveTenant, studentId) : Promise.resolve({})
   ]);
 
@@ -1266,6 +1281,14 @@ let _mailTransporter = null;
 function getMailTransporter(cfg) {
   const key = JSON.stringify([cfg.host, Number(cfg.port || 587), Boolean(cfg.secure), cfg.user, cfg.pass]);
   if (_mailTransporter && _mailCacheKey === key) return _mailTransporter;
+  if (_mailTransporter) {
+    const oldTransporter = _mailTransporter;
+    if (typeof oldTransporter.close === 'function') {
+      try {
+        oldTransporter.close();
+      } catch {}
+    }
+  }
   _mailCacheKey = key;
   _mailTransporter = nodemailer.createTransport({
     pool: true,
@@ -1696,10 +1719,30 @@ app.put('/channels/config', requireRole(['Principal']), async (req, res) => {
     const existingRes = await pool.query('SELECT enabled, provider, config_json AS config FROM channel_settings WHERE channel = $1', [channel]);
     const prev = existingRes.rows[0] || { enabled: true, provider: channel === 'email' ? 'smtp' : channel === 'whatsapp' ? 'meta-cloud-api' : 'msg91', config: {} };
     const nextConfig = { ...(prev.config || {}), ...(config || {}) };
-    // Preserve stored secrets if client sends empty string
+    // Preserve stored secrets if client sends empty/blank value
     for (const secretKey of ['pass', 'accessToken', 'apiKey']) {
-      if (config && config[secretKey] === '' && prev.config?.[secretKey]) {
+      const incoming = config && config[secretKey];
+      const isBlank = secretKey === 'pass' ? !String(incoming || '').trim() : incoming === '';
+      if ((!config || isBlank) && prev.config?.[secretKey]) {
         nextConfig[secretKey] = prev.config[secretKey];
+      }
+    }
+    if (channel === 'email') {
+      nextConfig.host = String(nextConfig.host || '').trim();
+      nextConfig.user = String(nextConfig.user || '').trim();
+      nextConfig.from = String(nextConfig.from || '').trim();
+      if (nextConfig.host.toLowerCase().includes('gmail.com') && nextConfig.pass) {
+        nextConfig.pass = String(nextConfig.pass).replace(/\s+/g, '');
+      }
+      const port = Number(nextConfig.port || 587);
+      nextConfig.port = Number.isFinite(port) && port > 0 ? port : 587;
+      if (nextConfig.port === 465 && config?.secure !== false) {
+        nextConfig.secure = true;
+      } else {
+        nextConfig.secure = Boolean(nextConfig.secure);
+      }
+      if (!nextConfig.from && nextConfig.user && EMAIL_REGEX.test(nextConfig.user)) {
+        nextConfig.from = nextConfig.user;
       }
     }
     const nextEnabled = enabled !== undefined ? Boolean(enabled) : prev.enabled;
@@ -1729,18 +1772,60 @@ app.post('/channels/test', requireRole(['Principal', 'Staff']), async (req, res)
     if (!recipient || !String(recipient).trim()) {
       return res.status(400).json({ error: 'recipient email or phone is required' });
     }
+    const cleanRecipient = String(recipient).trim();
+    if (channel === 'email' && !EMAIL_REGEX.test(cleanRecipient)) {
+      return res.status(400).json({ error: 'Please provide a valid recipient email address' });
+    }
     const cfgMap = await getChannelConfigMap();
     let delivery;
     if (channel === 'email') {
-      delivery = await dispatchEmail(cfgMap.email, { address: String(recipient).trim(), name: 'Test Recipient' }, title, message, null);
+      delivery = await dispatchEmail(cfgMap.email, { address: cleanRecipient, name: 'Test Recipient' }, title, message, null);
     } else if (channel === 'whatsapp') {
-      delivery = await dispatchWhatsApp(cfgMap.whatsapp, { number: normalizePhone(recipient), name: 'Test Recipient' }, title, message, null);
+      delivery = await dispatchWhatsApp(cfgMap.whatsapp, { number: normalizePhone(cleanRecipient), name: 'Test Recipient' }, title, message, null);
     } else {
-      delivery = await dispatchSms(cfgMap.sms, { number: normalizePhone(recipient), name: 'Test Recipient' }, title, message, null);
+      delivery = await dispatchSms(cfgMap.sms, { number: normalizePhone(cleanRecipient), name: 'Test Recipient' }, title, message, null);
     }
     res.status(201).json({ delivery });
   } catch (err) {
     res.status(500).json({ error: 'Test dispatch failed', details: err.message });
+  }
+});
+
+app.post('/channels/send-email', requireRole(['Principal', 'Staff']), async (req, res) => {
+  try {
+    const { to, toName = '', subject = '', title = '', message = '', eventKey = '' } = req.body || {};
+    const cleanTo = String(to || '').trim();
+    if (!EMAIL_REGEX.test(cleanTo)) {
+      return res.status(400).json({ error: 'Please provide a valid recipient email address' });
+    }
+    const cleanMessage = String(message ?? '').trim();
+    if (!cleanMessage) {
+      return res.status(400).json({ error: 'message is required' });
+    }
+    const cleanSubject = String(subject || title || 'School OS Enterprise').replace(/[\r\n]+/g, ' ').trim() || 'School OS Enterprise';
+    const cleanTitle = String(title || cleanSubject).replace(/[\r\n]+/g, ' ').trim() || 'School OS Enterprise';
+    const cleanToName = String(toName || '').trim().slice(0, 120);
+    const cleanEventKey = String(eventKey || '').trim().slice(0, 80);
+
+    const cfgMap = await getChannelConfigMap();
+    const html = buildEmailHtml({ title: cleanTitle, bodyText: cleanMessage });
+    const delivery = await dispatchEmail(
+      cfgMap.email,
+      { address: cleanTo, name: cleanToName },
+      cleanTitle,
+      cleanMessage,
+      null,
+      null,
+      {
+        subject: cleanSubject,
+        text: `${cleanTitle}\n\n${cleanMessage}\n\n— School OS Enterprise`,
+        html,
+        eventKey: cleanEventKey
+      }
+    );
+    res.status(201).json({ delivery });
+  } catch (err) {
+    res.status(500).json({ error: 'Email dispatch failed', details: err.message });
   }
 });
 

@@ -110,11 +110,12 @@ function applyObservability(app, serviceName) {
           return res.status(401).json({ error: 'Session has been logged out or revoked. Please sign in again.' });
         }
         const userTenant = String(decoded.tenantId || 'TS-WARANGAL-01').trim() || 'TS-WARANGAL-01';
-        if (requestedTenant && requestedTenant !== userTenant && decoded.role !== 'Principal') {
+        const isGlobalAdmin = decoded.role === 'Principal' || decoded.role === 'Admin';
+        if (requestedTenant && requestedTenant !== userTenant && !isGlobalAdmin) {
           return res.status(403).json({ error: 'Access denied: cross-tenant request blocked' });
         }
         req.verifiedUser = decoded;
-        req.tenantId = (decoded.role === 'Principal' && requestedTenant) ? requestedTenant : userTenant;
+        req.tenantId = (isGlobalAdmin && requestedTenant) ? requestedTenant : userTenant;
         return next();
       } catch {
         // Invalid/expired token is left to route-level requireRole/authenticateToken so public routes keep working

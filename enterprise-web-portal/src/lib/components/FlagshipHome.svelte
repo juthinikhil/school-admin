@@ -40,29 +40,123 @@
     summarizeSeed
   } from '#lib/data/telangana-seed';
   import {
+    DEFAULT_HOMEPAGE_SETTINGS,
     IS_STATIC_DEMO,
+    STORAGE_THEME,
     apiFetch,
     appHref,
     applyTheme,
+    getSiteSettings,
     getStoredUser,
     getTheme,
     getLandingPage,
     getToken,
     initLang,
     inr,
+    isValidHexColor,
     langState,
     refreshTenantBranding,
+    sanitizeHref,
     setLang,
     setSession,
     showToast,
     tenantState,
     tr,
+    type HomepageSettings,
     type UserProfile
   } from '#lib/school.svelte';
 
   const seed = summarizeSeed();
 
+  const site = $derived(getSiteSettings(tenantState.value));
+  const hp = $derived<HomepageSettings>({
+    ...DEFAULT_HOMEPAGE_SETTINGS,
+    ...(site.homepage || {})
+  });
+
   let theme = $state<'light' | 'dark'>('light');
+  let logoFailed = $state(false);
+
+  $effect(() => {
+    hp.logoUrl;
+    logoFailed = false;
+  });
+
+  function hexToRgb(hex: string): { r: number; g: number; b: number } {
+    const clean = hex.trim().slice(1);
+    return {
+      r: parseInt(clean.slice(0, 2), 16),
+      g: parseInt(clean.slice(2, 4), 16),
+      b: parseInt(clean.slice(4, 6), 16)
+    };
+  }
+
+  function relativeLuminance(r: number, g: number, b: number): number {
+    const lin = (c: number) => {
+      const s = c / 255;
+      return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+    };
+    return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+  }
+
+  const homeAccentStyle = $derived.by(() => {
+    const raw = hp.customAccentHex;
+    if (!isValidHexColor(raw)) return '';
+    const clean = raw.trim();
+    const { r, g, b } = hexToRgb(clean);
+    const lum = relativeLuminance(r, g, b);
+    const contrastWhite = (1.0 + 0.05) / (lum + 0.05);
+    const contrastDark = (lum + 0.05) / (0.0091 + 0.05);
+    const inkOnAccent = contrastDark > contrastWhite ? '#101820' : '#F7FAFC';
+    const isDark = theme === 'dark';
+    const shift = lum > 0.35 ? -0.14 : isDark ? 0.16 : -0.16;
+    const adj = (c: number) =>
+      Math.max(0, Math.min(255, Math.round(shift >= 0 ? c + (255 - c) * shift : c * (1 + shift))));
+    const hover = `#${[adj(r), adj(g), adj(b)].map((v) => v.toString(16).padStart(2, '0')).join('')}`;
+    const wash = `rgba(${r}, ${g}, ${b}, ${isDark ? 0.2 : 0.12})`;
+    return `--accent-signal: ${clean}; --accent-signal-hover: ${hover}; --accent-wash: ${wash}; --ink-on-accent: ${inkOnAccent};`;
+  });
+
+  function safeLinkHref(raw: string | undefined, fallback: string): string {
+    const clean = sanitizeHref(raw, fallback);
+    if (clean.startsWith('#') || /^(?:https?:\/\/|mailto:|tel:)/i.test(clean)) return clean;
+    return appHref(clean);
+  }
+
+  function isExternalHref(href: string): boolean {
+    return /^https?:\/\//i.test(href);
+  }
+
+  const safeLogoSrc = $derived.by(() => {
+    const clean = sanitizeHref(hp.logoUrl, '');
+    if (!clean || clean.startsWith('#') || /^(?:mailto:|tel:)/i.test(clean)) {
+      return appHref('/school-icon.svg');
+    }
+    return clean.startsWith('/') ? appHref(clean) : clean;
+  });
+
+  const announcementHref = $derived(safeLinkHref(hp.announcementCtaHref, '#enquiry'));
+  const heroPrimaryHref = $derived(safeLinkHref(hp.heroPrimaryCtaHref, '/login'));
+  const heroSecondaryHref = $derived(safeLinkHref(hp.heroSecondaryCtaHref, '#chapters'));
+  const footerCopyrightDisplay = $derived(
+    hp.footerCopyright.trim().startsWith('©')
+      ? hp.footerCopyright
+      : `© ${new Date().getFullYear()} ${hp.footerCopyright}`
+  );
+
+  function resolveDefaultTheme(mode?: string): 'light' | 'dark' {
+    if (mode === 'dark') return 'dark';
+    if (mode === 'system' && typeof window !== 'undefined') {
+      return window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    }
+    return 'light';
+  }
+
+  function applyBodyThemeOnly(next: 'light' | 'dark') {
+    if (typeof document !== 'undefined') {
+      document.body.classList.toggle('theme-dark', next === 'dark');
+    }
+  }
   let signedUser = $state<UserProfile | null>(null);
   let progress = $state(0);
   let scrolled = $state(false);
@@ -234,14 +328,14 @@
   );
   const ENQUIRY_EMAIL = $derived(enquiryCfg.contactEmail || DEFAULT_ENQUIRY_EMAIL);
 
-  let enquiryForm = $state({ name: '', phone: '', school: '', message: '' });
+  let enquiryForm = $state({ name: '', phone: '', email: '', school: '', message: '', website: '' });
   let enquiryBusy = $state(false);
   let enquirySent = $state(false);
   let enquiryRef = $state('');
 
   const enquiryWhatsappHref = $derived(
     `${ENQUIRY_WHATSAPP_BASE}?text=${encodeURIComponent(
-      `Namaste! I'd like a demo/enquiry for Jananvarta School OS.\nRef: ${enquiryRef || 'Web Enquiry'}\nName: ${enquiryForm.name || '—'}\nPhone: ${enquiryForm.phone || '—'}\nSchool: ${enquiryForm.school || '—'}\nNotes: ${enquiryForm.message || 'Please share pricing & deployment details.'}`
+      `Namaste! I'd like a demo/enquiry for ${hp.brandName || 'Jananvarta'} School OS.\nRef: ${enquiryRef || 'Web Enquiry'}\nName: ${enquiryForm.name || '—'}\nPhone: ${enquiryForm.phone || '—'}${enquiryForm.email.trim() ? `\nEmail: ${enquiryForm.email.trim()}` : ''}\nSchool: ${enquiryForm.school || '—'}\nNotes: ${enquiryForm.message || 'Please share pricing & deployment details.'}`
     )}`
   );
 
@@ -259,9 +353,11 @@
           studentName: enquiryForm.school.trim() || `${enquiryForm.name.trim()} Campus`,
           guardianName: enquiryForm.name.trim(),
           guardianPhone: enquiryForm.phone.trim(),
+          guardianEmail: enquiryForm.email.trim() || undefined,
+          website: enquiryForm.website,
           targetGrade: 'School OS Enquiry',
           source: 'Homepage',
-          notes: enquiryForm.message.trim() || 'Requested Jananvarta walkthrough'
+          notes: enquiryForm.message.trim() || `Requested ${hp.brandName || 'Jananvarta'} walkthrough`
         })
       });
       enquiryRef = saved?.applicationNo || '';
@@ -677,10 +773,21 @@
   $effect(() => {
     if (initialized) return;
     initialized = true;
-    theme = getTheme();
+    const hasSavedTheme = typeof window !== 'undefined' && Boolean(localStorage.getItem(STORAGE_THEME));
+    if (hasSavedTheme) {
+      theme = getTheme();
+    } else {
+      theme = resolveDefaultTheme(hp.defaultTheme);
+    }
+    applyBodyThemeOnly(theme);
     initLang();
-    applyTheme(theme);
-    refreshTenantBranding();
+    refreshTenantBranding().then((tenant) => {
+      if (tenant && typeof window !== 'undefined' && !localStorage.getItem(STORAGE_THEME)) {
+        const nextHp = getSiteSettings(tenant).homepage || DEFAULT_HOMEPAGE_SETTINGS;
+        theme = resolveDefaultTheme(nextHp.defaultTheme);
+        applyBodyThemeOnly(theme);
+      }
+    });
     apiFetch<{ config?: any }>('/api/admissions/enquiry-config')
       .then((res) => {
         if (res?.config) {
@@ -731,7 +838,7 @@
 </script>
 
 <svelte:head>
-  <title>{tenantState.value.schoolName || SCHOOL_INFO.name} · Jananvarta</title>
+  <title>{tenantState.value.schoolName || SCHOOL_INFO.name} · {hp.brandName}</title>
 </svelte:head>
 
 {#snippet moduleIcon(label: string)}
@@ -752,29 +859,40 @@
   {/if}
 {/snippet}
 
-<div class="home">
-  {#if tenantState.value.siteSettings?.announcementBanner}
+<div class="home" style={homeAccentStyle}>
+  {#if hp.showAnnouncement && hp.announcementText.trim()}
     <div class="home-announcement" role="status">
-      <span>{tenantState.value.siteSettings.announcementBanner}</span>
-      <a href="#enquiry">{tr('Enquire →', 'విచారణ →')}</a>
+      <span>{hp.announcementText}</span>
+      {#if hp.announcementCtaLabel.trim()}
+        <a
+          href={announcementHref}
+          target={isExternalHref(announcementHref) ? '_blank' : undefined}
+          rel={isExternalHref(announcementHref) ? 'noopener noreferrer' : undefined}
+        >{hp.announcementCtaLabel}</a>
+      {/if}
     </div>
   {/if}
   <header class="masthead" class:scrolled>
     <div class="masthead-inner">
       <a href={appHref('/')} class="mast-brand">
-        <img src={appHref('/school-icon.svg')} alt="" class="mast-logo" />
+        <img
+          src={logoFailed ? appHref('/school-icon.svg') : safeLogoSrc}
+          alt=""
+          class="mast-logo"
+          onerror={() => (logoFailed = true)}
+        />
         <span class="mast-brand-copy">
-          <strong>Jananvarta</strong>
-          <small>Campus operations</small>
+          <strong>{hp.brandName}</strong>
+          <small>{hp.brandTagline}</small>
         </span>
       </a>
 
       <nav class="mast-nav" aria-label="Home sections">
-        <a href="#chapters">{tr('Features', 'ఫీచర్లు')}</a>
-        <a href="#modules">{tr('Modules', 'విభాగాలు')}</a>
-        <a href="#inside">{tr('Scope', 'వివరాలు')}</a>
-        <a href="#live">{tr('Live', 'లైవ్')}</a>
-        <a href="#enquiry">{tr('Enquiry', 'విచారణ')}</a>
+        {#if hp.showChapters}<a href="#chapters">{tr('Features', 'ఫీచర్లు')}</a>{/if}
+        {#if hp.showModules}<a href="#modules">{tr('Modules', 'విభాగాలు')}</a>{/if}
+        {#if hp.showScope}<a href="#inside">{tr('Scope', 'వివరాలు')}</a>{/if}
+        {#if hp.showLiveStats}<a href="#live">{tr('Live', 'లైవ్')}</a>{/if}
+        {#if hp.showEnquiry}<a href="#enquiry">{tr('Enquiry', 'విచారణ')}</a>{/if}
       </nav>
 
       <div class="mast-actions">
@@ -806,49 +924,65 @@
     <!-- COVER -->
     <section class="hero" aria-labelledby="hero-title">
       <div class="hero-gridlines" aria-hidden="true"></div>
-      <div class="hero-inner">
+      <div class="hero-inner" class:hero-inner-solo={!hp.showLiveStats}>
         <div class="hero-copy">
           <div class="hero-kicker reveal" use:reveal>
             <span class="hero-kicker-rule"></span>
-            <span>{tr('The campus operating system', 'క్యాంపస్ ఆపరేటింగ్ సిస్టమ్')}</span>
-            <span class="hero-kicker-no">No. 01</span>
+            <span>{hp.heroKicker}</span>
+            {#if hp.heroKickerNo.trim()}
+              <span class="hero-kicker-no">{hp.heroKickerNo}</span>
+            {/if}
           </div>
 
           <h1 class="hero-title" id="hero-title">
-            <span class="reveal" use:reveal>{tr('Run the whole', 'మొత్తం పాఠశాలను')}</span>
-            <span class="reveal reveal-d1" use:reveal>{tr('school from one', 'ఒకే ప్రశాంతమైన')}</span>
+            <span class="reveal" use:reveal>{hp.heroHeadlineLine1}</span>
+            <span class="reveal reveal-d1" use:reveal>{hp.heroHeadlineLine2}</span>
             <span class="reveal reveal-d2 hero-title-em" use:reveal>
-              <em>{tr('calm place.', 'చోట నడపండి.')}</em>
+              <em>{hp.heroHeadlineEm}</em>
             </span>
           </h1>
 
           <p class="hero-lede reveal reveal-d3" use:reveal>
-            {tr(
-              'Attendance, fees, classrooms, notices and transport in one steady view — clear enough for every teacher, parent and student.',
-              'హాజరు, ఫీజులు, తరగతులు, ప్రకటనలు మరియు రవాణా — ప్రతి ఉపాధ్యాయుడు, తల్లిదండ్రులు, విద్యార్థికి ఒకే స్పష్టమైన వీక్షణ.'
-            )}
+            {hp.heroSubcopy}
           </p>
 
           <div class="hero-actions reveal reveal-d4" use:reveal>
-            <a href={appHref('/overview')} class="cta-solid">
-              {signedUser ? tr('Open workspace', 'వర్క్‌స్పేస్ తెరవండి') : tr('Open dashboard', 'డ్యాష్‌బోర్డ్ తెరవండి')}
-              <ArrowRight size={16} />
-            </a>
-            <a href="#chapters" class="cta-text">
-              {tr('Read the features', 'ఫీచర్లు చదవండి')}
-              <ArrowDown size={15} />
-            </a>
+            {#if hp.heroPrimaryCtaLabel.trim()}
+              <a
+                href={heroPrimaryHref}
+                target={isExternalHref(heroPrimaryHref) ? '_blank' : undefined}
+                rel={isExternalHref(heroPrimaryHref) ? 'noopener noreferrer' : undefined}
+                class="cta-solid"
+              >
+                {hp.heroPrimaryCtaLabel}
+                <ArrowRight size={16} />
+              </a>
+            {/if}
+            {#if hp.heroSecondaryCtaLabel.trim()}
+              <a
+                href={heroSecondaryHref}
+                target={isExternalHref(heroSecondaryHref) ? '_blank' : undefined}
+                rel={isExternalHref(heroSecondaryHref) ? 'noopener noreferrer' : undefined}
+                class="cta-text"
+              >
+                {hp.heroSecondaryCtaLabel}
+                <ArrowDown size={15} />
+              </a>
+            {/if}
           </div>
 
-          <div class="hero-proof reveal reveal-d5" use:reveal>
-            <span><i class="proof-dot"></i>{IS_STATIC_DEMO ? tr('Demo preview', 'డెమో ప్రివ్యూ') : tr('Live overview', 'లైవ్ అవలోకనం')}</span>
-            <span>{kpis.studentsCount.toLocaleString('en-IN')} {tr('students', 'విద్యార్థులు')}</span>
-            <span>{kpis.busesOnRoute} {tr('buses on route', 'బస్సులు')}</span>
-          </div>
+          {#if hp.showLiveStats}
+            <div class="hero-proof reveal reveal-d5" use:reveal>
+              <span><i class="proof-dot"></i>{IS_STATIC_DEMO ? tr('Demo preview', 'డెమో ప్రివ్యూ') : tr('Live overview', 'లైవ్ అవలోకనం')}</span>
+              <span>{kpis.studentsCount.toLocaleString('en-IN')} {tr('students', 'విద్యార్థులు')}</span>
+              <span>{kpis.busesOnRoute} {tr('buses on route', 'బస్సులు')}</span>
+            </div>
+          {/if}
         </div>
 
         <!-- TODAY'S EDITION -->
-        <aside class="edition reveal reveal-d2" use:reveal aria-label="Today at a glance">
+        {#if hp.showLiveStats}
+          <aside class="edition reveal reveal-d2" use:reveal aria-label="Today at a glance">
           <div class="edition-head">
             <div class="edition-head-copy">
               <span class="edition-kicker">{tr('Today at a glance', 'నేటి అవలోకనం')}</span>
@@ -902,6 +1036,7 @@
             <span class="mono">AY {tenantState.value.academicYear || '2026-27'}</span>
           </div>
         </aside>
+        {/if}
       </div>
 
       <div class="hero-scrollcue" aria-hidden="true">
@@ -912,6 +1047,7 @@
     </section>
 
     <!-- TICKER -->
+    {#if hp.showTicker}
     <div class="ticker" aria-hidden="true">
       <div class="ticker-track">
         {#each [0, 1] as _}
@@ -923,8 +1059,10 @@
         {/each}
       </div>
     </div>
+    {/if}
 
     <!-- TRY A ROLE -->
+    {#if hp.showSandbox}
     <section class="try-band" aria-labelledby="try-title">
       <div class="try-shell">
         <div class="try-head reveal" use:reveal>
@@ -976,8 +1114,10 @@
         </div>
       </div>
     </section>
+    {/if}
 
     <!-- CHAPTERS -->
+    {#if hp.showChapters}
     <section id="chapters" class="chapters" use:trackChapters>
       <div class="chapters-intro">
         <div class="reveal" use:reveal>
@@ -1245,8 +1385,10 @@
         {/each}
       </div>
     </section>
+    {/if}
 
     <!-- MODULES -->
+    {#if hp.showModules}
     <section id="modules" class="modules-section">
       <div class="section-shell">
         <div class="modules-head reveal" use:reveal>
@@ -1286,8 +1428,10 @@
         </div>
       </div>
     </section>
+    {/if}
 
     <!-- EVERYTHING INSIDE -->
+    {#if hp.showScope}
     <section id="inside" class="inside-band">
       <div class="section-shell">
         <div class="inside-head reveal" use:reveal>
@@ -1321,8 +1465,10 @@
         </div>
       </div>
     </section>
+    {/if}
 
     <!-- LIVE LEDGER -->
+    {#if hp.showLiveStats}
     <section id="live" class="live-band">
       <div class="section-shell">
         <div class="live-head reveal" use:reveal>
@@ -1369,8 +1515,10 @@
         </div>
       </div>
     </section>
+    {/if}
 
     <!-- ENQUIRY CONTACT -->
+    {#if hp.showEnquiry}
     <section id="enquiry" class="enquiry-band">
       <div class="section-shell">
         <div class="enquiry-grid reveal" use:reveal>
@@ -1430,6 +1578,14 @@
                     `${ENQUIRY_PHONE_DISPLAY} లేదా ${ENQUIRY_EMAIL} లో నేరుగా సంప్రదించండి లేదా వాట్సాప్‌లో పంపండి.`
                   )}
                 </p>
+                {#if enquiryForm.email.trim()}
+                  <p class="enquiry-confirm-note">
+                    {tr(
+                      `A confirmation email is on its way to ${enquiryForm.email.trim()}.`,
+                      `${enquiryForm.email.trim()} కు నిర్ధారణ ఈమెయిల్ పంపబడుతోంది.`
+                    )}
+                  </p>
+                {/if}
                 <div class="chip-row">
                   <a class="btn btn-primary" href={enquiryWhatsappHref} target="_blank" rel="noopener">
                     {tr('Send on WhatsApp', 'వాట్సాప్‌లో పంపండి')}
@@ -1440,7 +1596,7 @@
                     class="btn btn-soft"
                     onclick={() => {
                       enquirySent = false;
-                      enquiryForm = { name: '', phone: '', school: '', message: '' };
+                      enquiryForm = { name: '', phone: '', email: '', school: '', message: '', website: '' };
                     }}
                   >
                     {tr('New enquiry', 'కొత్త విచారణ')}
@@ -1450,6 +1606,17 @@
             {:else}
               <form class="enquiry-form" onsubmit={submitEnquiry}>
                 <h3>{tr('Request a callback or demo', 'కాల్‌బ్యాక్ లేదా డెమో కోరండి')}</h3>
+                <div class="hp-trap" aria-hidden="true">
+                  <label for="enquiry-website">Website</label>
+                  <input
+                    id="enquiry-website"
+                    name="website"
+                    type="text"
+                    tabindex="-1"
+                    autocomplete="off"
+                    bind:value={enquiryForm.website}
+                  />
+                </div>
                 <label class="field">
                   <span>{tr('Your Name', 'మీ పేరు')}</span>
                   <input required bind:value={enquiryForm.name} placeholder="Sri / Smt. Name" />
@@ -1457,6 +1624,10 @@
                 <label class="field">
                   <span>{tr('Phone / WhatsApp Number', 'ఫోన్ / వాట్సాప్ నంబర్')}</span>
                   <input required type="tel" bind:value={enquiryForm.phone} placeholder="+91 98XXX XXXXX" />
+                </label>
+                <label class="field">
+                  <span>{tr('Email (for confirmation)', 'ఈమెయిల్ (నిర్ధారణ కోసం)')} <small class="opt-tag">{tr('optional', 'ఐచ్ఛికం')}</small></span>
+                  <input type="email" bind:value={enquiryForm.email} placeholder="you@school.edu" autocomplete="email" />
                 </label>
                 <label class="field">
                   <span>{tr('School Name & City', 'పాఠశాల పేరు & నగరం')}</span>
@@ -1481,41 +1652,51 @@
         </div>
       </div>
     </section>
+    {/if}
 
     <!-- CLOSING -->
     <section class="closing">
-      <div class="closing-inner reveal" use:reveal>
-        <span class="section-kicker">{tr('Start the day', 'రోజు ప్రారంభించండి')}</span>
-        <h2 class="closing-title">
-          {tr('Bring the whole campus', 'మొత్తం క్యాంపస్‌ను')}<br />
-          <em>{tr('into focus.', 'ఒకే చోటకి తీసుకురండి.')}</em>
-        </h2>
-        <div class="closing-actions">
-          <a href={appHref('/overview')} class="cta-solid">
-            {tr('Open dashboard', 'డ్యాష్‌బోర్డ్ తెరవండి')}
-            <ArrowRight size={16} />
-          </a>
-          <a href={appHref('/login')} class="cta-text">
-            {tr('Sign in to your role', 'మీ పాత్రతో లాగిన్')}
-            <ChevronRight size={15} />
-          </a>
+      {#if hp.showClosing}
+        <div class="closing-inner reveal" use:reveal>
+          <span class="section-kicker">{hp.closingKicker}</span>
+          <h2 class="closing-title">
+            {hp.closingTitle}<br />
+            <em>{hp.closingTitleEm}</em>
+          </h2>
+          <div class="closing-actions">
+            <a
+              href={heroPrimaryHref}
+              target={isExternalHref(heroPrimaryHref) ? '_blank' : undefined}
+              rel={isExternalHref(heroPrimaryHref) ? 'noopener noreferrer' : undefined}
+              class="cta-solid"
+            >
+              {hp.heroPrimaryCtaLabel || tr('Open dashboard', 'డ్యాష్‌బోర్డ్ తెరవండి')}
+              <ArrowRight size={16} />
+            </a>
+            <a href={appHref('/login')} class="cta-text">
+              {tr('Sign in to your role', 'మీ పాత్రతో లాగిన్')}
+              <ChevronRight size={15} />
+            </a>
+          </div>
+          <p class="closing-note">
+            {hp.closingNote}
+          </p>
         </div>
-        <p class="closing-note">
-          {tr(
-            'Principal, teacher, parent, student, accountant, clerk or admin — every role gets a clear view of its own.',
-            'ప్రిన్సిపాల్, ఉపాధ్యాయుడు, తల్లిదండ్రులు, విద్యార్థి, అకౌంటెంట్, క్లర్క్ లేదా అడ్మిన్ — ప్రతి పాత్రకూ దానికి తగిన స్పష్టమైన వీక్షణ.'
-          )}
-        </p>
-      </div>
+      {/if}
 
       <footer class="home-footer">
         <div class="footer-inner">
           <div class="footer-brand">
-            <img src={appHref('/school-icon.svg')} alt="" class="footer-logo" />
+            <img
+              src={logoFailed ? appHref('/school-icon.svg') : safeLogoSrc}
+              alt=""
+              class="footer-logo"
+              onerror={() => (logoFailed = true)}
+            />
             <div>
               <strong>{tenantState.value.schoolName || SCHOOL_INFO.name}</strong>
               <small>
-                <span>Jananvarta</span> · <span><MapPin size={11} /> {tenantState.value.city || 'Hanamkonda'}</span> · <span>{SCHOOL_INFO.academicYear}</span>
+                <span>{hp.brandName}</span> · <span><MapPin size={11} /> {tenantState.value.city || 'Hanamkonda'}</span> · <span>{tenantState.value.academicYear || SCHOOL_INFO.academicYear}</span>
               </small>
             </div>
           </div>
@@ -1523,8 +1704,8 @@
           <div class="footer-cols">
             <div class="footer-col">
               <span class="footer-title">{tr('Product', 'ఉత్పత్తి')}</span>
-              <a href="#chapters">{tr('Features', 'ఫీచర్లు')}</a>
-              <a href="#modules">{tr('Modules', 'విభాగాలు')}</a>
+              {#if hp.showChapters}<a href="#chapters">{tr('Features', 'ఫీచర్లు')}</a>{/if}
+              {#if hp.showModules}<a href="#modules">{tr('Modules', 'విభాగాలు')}</a>{/if}
               <a href={appHref('/demo')}>{tr('Sandbox', 'డెమో')}</a>
             </div>
             <div class="footer-col">
@@ -1542,23 +1723,25 @@
           </div>
         </div>
         <div class="footer-base">
-          <span>© {new Date().getFullYear()} Jananvarta · Campus operations</span>
-          <span class="footer-status"><i></i>{tr('All services operational', 'అన్ని సేవలు సిద్ధంగా ఉన్నాయి')}</span>
+          <span>{footerCopyrightDisplay}</span>
+          <span class="footer-status"><i></i>{hp.footerStatusText}</span>
         </div>
       </footer>
     </section>
   </main>
 
-  <aside class="scroll-rail" class:visible={railVisible} aria-label="Chapters">
-    {#each chapters as ch, i (ch.id)}
-      <a
-        href={`#chapter-${ch.id}`}
-        class:active={activeChapter === i}
-        aria-label={`Chapter ${ch.no}: ${ch.kicker}`}
-        aria-current={activeChapter === i ? 'true' : undefined}
-      >{ch.no}</a>
-    {/each}
-  </aside>
+  {#if hp.showChapters}
+    <aside class="scroll-rail" class:visible={railVisible} aria-label="Chapters">
+      {#each chapters as ch, i (ch.id)}
+        <a
+          href={`#chapter-${ch.id}`}
+          class:active={activeChapter === i}
+          aria-label={`Chapter ${ch.no}: ${ch.kicker}`}
+          aria-current={activeChapter === i ? 'true' : undefined}
+        >{ch.no}</a>
+      {/each}
+    </aside>
+  {/if}
 </div>
 
 <style>
@@ -4325,5 +4508,39 @@
     .contact-cards {
       grid-template-columns: minmax(0, 1fr);
     }
+  }
+
+  .hero-inner-solo {
+    grid-template-columns: minmax(0, 1fr);
+    max-width: 56rem;
+  }
+
+  .hp-trap {
+    position: absolute;
+    left: -10000px;
+    top: auto;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .opt-tag {
+    font-family: var(--font-mono);
+    font-size: 0.62rem;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--ink-muted);
+    font-weight: 500;
+  }
+
+  .enquiry-confirm-note {
+    padding: 0.5rem 0.75rem;
+    border-radius: var(--radius-control);
+    background-color: var(--status-ok-wash);
+    border: 1px solid var(--status-ok);
+    color: var(--ink-primary);
+    font-size: 0.82rem;
   }
 </style>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { readTabParam, selectTab } from '#lib/tabs.svelte';
   import {
     Activity,
@@ -6,9 +7,12 @@
     CheckCircle2,
     Clock,
     FileSpreadsheet,
+    Globe,
     KeyRound,
+    Mail,
     MessageSquare,
     Plus,
+    QrCode,
     RefreshCw,
     ShieldAlert,
     ShieldCheck,
@@ -18,6 +22,8 @@
   } from '@lucide/svelte';
   import SchoolShell from '#lib/components/SchoolShell.svelte';
   import AdminCloudPanel from '#lib/components/home/AdminCloudPanel.svelte';
+  import HomepageEditorPanel from '#lib/components/admin/HomepageEditorPanel.svelte';
+  import QrSvg from '#lib/components/QrSvg.svelte';
   import EmptyState from '#lib/components/EmptyState.svelte';
   import ErrorState from '#lib/components/ErrorState.svelte';
   import {
@@ -35,7 +41,7 @@
     type UserProfile
   } from '#lib/school.svelte';
 
-  type AdminTab = 'branches' | 'system' | 'access' | 'enquiry' | 'setup' | 'people' | 'audit';
+  type AdminTab = 'branches' | 'homepage' | 'system' | 'access' | 'enquiry' | 'setup' | 'people' | 'audit';
 
   interface BranchRecord extends TenantConfig {
     branchCode?: string | null;
@@ -140,13 +146,50 @@
     hasVerifyToken: false,
     welcomeTemplate: 'Namaste {{guardianName}}! Thank you for enquiring about Jananvarta School OS for {{studentName}}. We will reach out shortly.',
     autoNotifyOwner: true,
-    autoNotifyEmail: true
+    autoNotifyEmail: true,
+    autoNotifyVisitorEmail: true
   });
   let enqBusy = $state(false);
   let enqTestResult = $state<{ ok: boolean; message: string } | null>(null);
   let enquiries = $state<any[]>([]);
   let enqSourceFilter = $state<'All' | 'Homepage' | 'Walk-in'>('All');
   let enqLoading = $state(false);
+
+  // WhatsApp QR pairing state (Baileys bridge)
+  let waQr = $state<{
+    tenantId?: string;
+    state: 'disconnected' | 'connecting' | 'qr_ready' | 'connected' | 'logged_out';
+    qr: string | null;
+    qrExpiresAt: number | null;
+    pairedPhone: string | null;
+    pairedName: string | null;
+    lastError: string | null;
+    lastConnectedAt: string | null;
+  }>({
+    state: 'disconnected',
+    qr: null,
+    qrExpiresAt: null,
+    pairedPhone: null,
+    pairedName: null,
+    lastError: null,
+    lastConnectedAt: null
+  });
+  let waQrBusy = $state(false);
+
+  // Direct Gmail / SMTP setup state
+  let smtpEnabled = $state(true);
+  let smtpHost = $state('smtp.gmail.com');
+  let smtpPort = $state(587);
+  let smtpSecure = $state(false);
+  let smtpUser = $state('');
+  let smtpPass = $state('');
+  let smtpHasPass = $state(false);
+  let smtpConfigured = $state(false);
+  let smtpFrom = $state('juthi.rao.97@gmail.com');
+  let smtpTestTo = $state('juthi.rao.97@gmail.com');
+  let smtpBusy = $state(false);
+  let smtpTestBusy = $state(false);
+  let smtpResult = $state<{ status: string; recipient?: string; providerRef?: string; errorMessage?: string } | null>(null);
 
   const filteredEnquiries = $derived(
     enqSourceFilter === 'All'
@@ -190,8 +233,28 @@
   let auditFilter = $state('');
 
   $effect(() => {
-    const t = readTabParam<AdminTab>(['branches', 'system', 'access', 'enquiry', 'setup', 'people', 'audit'], 'branches');
+    const t = readTabParam<AdminTab>(['branches', 'homepage', 'system', 'access', 'enquiry', 'setup', 'people', 'audit'], 'branches');
     if (t) tab = t;
+  });
+
+  // Fetch Baileys QR status once when entering Enquiries tab in QR mode (never track waQr here!)
+  $effect(() => {
+    if (typeof window === 'undefined') return;
+    if (tab !== 'enquiry' || enqCfg.provider !== 'baileys_qr') return;
+    untrack(() => {
+      loadWaQrStatus();
+    });
+  });
+
+  // Poll Baileys QR status every 3s ONLY while connecting or showing an unscanned QR
+  $effect(() => {
+    if (typeof window === 'undefined') return;
+    if (tab !== 'enquiry' || enqCfg.provider !== 'baileys_qr') return;
+    if (waQr.state !== 'connecting' && waQr.state !== 'qr_ready') return;
+    const id = setInterval(() => {
+      if (!document.hidden) loadWaQrStatus();
+    }, 3000);
+    return () => clearInterval(id);
   });
 
   function isAdmin(u: UserProfile | null): boolean {
@@ -325,12 +388,135 @@
     }
   }
 
+  async function loadWaQrStatus() {
+    try {
+      const res = await apiFetch<typeof waQr>('/api/whatsapp/status');
+      if (res?.state) {
+        waQr = {
+          tenantId: res.tenantId,
+          state: res.state,
+          qr: res.qr ?? null,
+          qrExpiresAt: res.qrExpiresAt ?? null,
+          pairedPhone: res.pairedPhone ?? null,
+          pairedName: res.pairedName ?? null,
+          lastError: res.lastError ?? null,
+          lastConnectedAt: res.lastConnectedAt ?? null
+        };
+      }
+    } catch (err: any) {
+      waQr = {
+        ...untrack(() => waQr),
+        lastError: err?.message || 'WhatsApp bridge unreachable'
+      };
+    }
+  }
+
+  async function startWaQrPairing() {
+    waQrBusy = true;
+    try {
+      const res = await apiFetch<typeof waQr>('/api/whatsapp/start', { method: 'POST' });
+      if (res?.state) waQr = { ...waQr, ...res };
+      showToast('Generating WhatsApp pairing QR…');
+    } catch (err: any) {
+      showToast(err?.message || 'Could not start WhatsApp QR pairing', true);
+    } finally {
+      waQrBusy = false;
+    }
+  }
+
+  async function logoutWaQr() {
+    waQrBusy = true;
+    try {
+      const res = await apiFetch<typeof waQr>('/api/whatsapp/logout', { method: 'POST' });
+      if (res?.state) waQr = { ...waQr, ...res };
+      showToast('WhatsApp device unlinked');
+    } catch (err: any) {
+      showToast(err?.message || 'Could not unlink WhatsApp device', true);
+    } finally {
+      waQrBusy = false;
+    }
+  }
+
+  function applyGmailPreset() {
+    smtpHost = 'smtp.gmail.com';
+    smtpPort = 587;
+    smtpSecure = false;
+    smtpEnabled = true;
+    if (!smtpUser && enqCfg.contactEmail) smtpUser = enqCfg.contactEmail;
+    if (!smtpFrom && enqCfg.contactEmail) smtpFrom = enqCfg.contactEmail;
+    if (!smtpTestTo && enqCfg.contactEmail) smtpTestTo = enqCfg.contactEmail;
+    showToast('Gmail preset filled — paste your 16-char Google App Password and Save');
+  }
+
+  async function saveSmtpSettings(e: Event) {
+    e.preventDefault();
+    smtpBusy = true;
+    smtpResult = null;
+    try {
+      const res = await apiFetch<{ channel?: any }>('/api/notify/channels/config', {
+        method: 'PUT',
+        body: JSON.stringify({
+          channel: 'email',
+          enabled: smtpEnabled,
+          provider: 'smtp',
+          config: {
+            host: smtpHost.trim(),
+            port: Number(smtpPort || 587),
+            secure: Boolean(smtpSecure),
+            user: smtpUser.trim(),
+            pass: smtpPass,
+            from: smtpFrom.trim() || smtpUser.trim()
+          }
+        })
+      });
+      const ch = res?.channel;
+      if (ch) {
+        smtpConfigured = Boolean(ch.configured);
+        smtpHasPass = Boolean(ch.hasPass ?? ch.config?.hasPass);
+        smtpPass = '';
+      }
+      showToast(smtpConfigured ? 'SMTP saved — Email channel is LIVE!' : 'SMTP saved (add Host, Gmail & App Password to go live)');
+    } catch (err: any) {
+      showToast(err?.message || 'Could not save SMTP settings', true);
+    } finally {
+      smtpBusy = false;
+    }
+  }
+
+  async function sendSmtpTest() {
+    if (!smtpTestTo.trim()) {
+      showToast('Enter a recipient email to test', true);
+      return;
+    }
+    smtpTestBusy = true;
+    smtpResult = null;
+    try {
+      const res = await apiFetch<{ delivery?: any }>('/api/notify/channels/test', {
+        method: 'POST',
+        body: JSON.stringify({ channel: 'email', recipient: smtpTestTo.trim() })
+      });
+      const d = res?.delivery || {};
+      smtpResult = {
+        status: d.status || 'failed',
+        recipient: d.recipient || smtpTestTo.trim(),
+        providerRef: d.providerRef,
+        errorMessage: d.errorMessage
+      };
+      if (d.status === 'sent') showToast(`Test email sent to ${smtpResult.recipient}!`);
+    } catch (err: any) {
+      smtpResult = { status: 'failed', recipient: smtpTestTo.trim(), errorMessage: err?.message || 'Test email failed' };
+    } finally {
+      smtpTestBusy = false;
+    }
+  }
+
   async function loadEnquiryConsole() {
     enqLoading = true;
     try {
-      const [cfgRes, listRes] = await Promise.all([
+      const [cfgRes, listRes, chRes] = await Promise.all([
         apiFetch<{ config?: any }>('/api/admissions/enquiry-config').catch(() => ({ config: null })),
-        apiFetch<{ enquiries?: any[] }>('/api/admissions/enquiries').catch(() => ({ enquiries: [] }))
+        apiFetch<{ enquiries?: any[] }>('/api/admissions/enquiries').catch(() => ({ enquiries: [] })),
+        apiFetch<{ channels?: any }>('/api/notify/channels/config').catch(() => ({ channels: null }))
       ]);
       if (cfgRes?.config) {
         enqCfg = {
@@ -339,8 +525,22 @@
           accessToken: '',
           webhookVerifyToken: ''
         };
+        if (!smtpTestTo && cfgRes.config.contactEmail) smtpTestTo = cfgRes.config.contactEmail;
+      }
+      const em = chRes?.channels?.email;
+      if (em) {
+        smtpEnabled = em.enabled !== false;
+        smtpConfigured = Boolean(em.configured);
+        smtpHost = em.config?.host || smtpHost || 'smtp.gmail.com';
+        smtpPort = Number(em.config?.port || 587);
+        smtpSecure = Boolean(em.config?.secure);
+        smtpUser = em.config?.user || smtpUser;
+        smtpFrom = em.config?.from || cfgRes?.config?.contactEmail || smtpFrom;
+        smtpHasPass = Boolean(em.hasPass ?? em.config?.hasPass);
+        smtpPass = '';
       }
       enquiries = listRes?.enquiries || [];
+      if (enqCfg.provider === 'baileys_qr') loadWaQrStatus();
     } finally {
       enqLoading = false;
     }
@@ -637,6 +837,16 @@
         >
           <Building2 size={14} style="vertical-align: -2px; margin-right: 5px;" />
           Branches ({branches.length})
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'homepage'}
+          class={`tab-btn ${tab === 'homepage' ? 'active' : ''}`}
+          onclick={() => selectTab('homepage', 'branches')}
+        >
+          <Globe size={14} style="vertical-align: -2px; margin-right: 5px;" />
+          Webpage Editor
         </button>
         <button
           type="button"
@@ -1253,10 +1463,10 @@
                       <span><strong>Auto-Email Owner on Homepage Enquiry</strong><small>Send instant email alert to Enquiry Email + live Admin bell alert</small></span>
                       <input type="checkbox" bind:checked={enqCfg.autoNotifyEmail} />
                     </label>
-                    <div class="soft-panel" style="display:flex;justify-content:space-between;align-items:center;gap:0.75rem;flex-wrap:wrap;">
-                      <small style="color:var(--ink-muted);">For live email delivery, enter Gmail App Password / SMTP credentials in Alert Channels.</small>
-                      <a class="btn btn-sm" href={appHref('/communication?tab=alerts')}>SMTP &amp; Meta Settings ↗</a>
-                    </div>
+                    <label class="list-item" style="cursor: pointer;">
+                      <span><strong>Auto-Email Confirmation to Visitor</strong><small>Send receipt email when visitor fills the optional Email field</small></span>
+                      <input type="checkbox" bind:checked={enqCfg.autoNotifyVisitorEmail} />
+                    </label>
                     <div class="form-row">
                       <label class="field">Display Phone<input required bind:value={enqCfg.displayPhone} placeholder="+91 70368 88559" /></label>
                       <label class="field">WhatsApp Number (E.164)<input required bind:value={enqCfg.whatsappNumber} placeholder="+917036888559" /></label>
@@ -1268,12 +1478,63 @@
                     <label class="field">
                       WhatsApp Integration Mode
                       <select bind:value={enqCfg.provider}>
-                        <option value="wa_link">Direct WhatsApp Link (wa.me — instant, zero API fees)</option>
-                        <option value="meta_cloud">Meta WhatsApp Business Cloud API</option>
-                        <option value="webhook">Custom Webhook (n8n / Zapier / Gupshup / Wati)</option>
+                        <option value="baileys_qr">Scan-to-Setup WhatsApp (QR Pairing — Self-Hosted)</option>
+                        <option value="wa_link">Direct WhatsApp Link (wa.me — zero API fees, manual click)</option>
+                        <option value="meta_cloud">Meta WhatsApp Business Cloud API (Official)</option>
+                        <option value="webhook">Custom HTTPS Webhook (n8n / Zapier / Gupshup / Wati)</option>
                       </select>
                     </label>
-                    {#if enqCfg.provider === 'meta_cloud'}
+                    {#if enqCfg.provider === 'baileys_qr'}
+                      <div class="soft-panel" style="display:flex;flex-direction:column;gap:0.75rem;">
+                        <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;">
+                          <span style="display:inline-flex;align-items:center;gap:0.4rem;font-weight:600;">
+                            <QrCode size={15} /> WhatsApp Device Pairing
+                          </span>
+                          <span class={`badge ${waQr.state === 'connected' ? 'good' : waQr.state === 'qr_ready' || waQr.state === 'connecting' ? 'warn' : ''}`}>
+                            {waQr.state === 'connected'
+                              ? 'Connected'
+                              : waQr.state === 'qr_ready'
+                              ? 'Scan QR'
+                              : waQr.state === 'connecting'
+                              ? 'Connecting…'
+                              : waQr.state === 'logged_out'
+                              ? 'Unlinked'
+                              : 'Not paired'}
+                          </span>
+                        </div>
+                        {#if waQr.state === 'connected'}
+                          <small style="color:var(--ink-secondary);">
+                            Paired with <strong>{waQr.pairedName || 'WhatsApp Device'}</strong>{waQr.pairedPhone ? ` (${waQr.pairedPhone})` : ''}. Enquiry alerts will send automatically to {enqCfg.whatsappNumber}.
+                          </small>
+                          <div class="chip-row">
+                            <button type="button" class="btn btn-soft btn-sm" onclick={loadWaQrStatus}><RefreshCw size={13} /> Refresh Status</button>
+                            <button type="button" class="btn btn-danger btn-sm" disabled={waQrBusy} onclick={logoutWaQr}>Disconnect / Unlink</button>
+                          </div>
+                        {:else if waQr.state === 'qr_ready' && waQr.qr}
+                          <div style="display:flex;flex-direction:column;align-items:center;gap:0.625rem;padding:0.75rem;background:var(--bg-surface);border-radius:var(--radius-control);border:1px solid var(--border-subtle);">
+                            <QrSvg value={waQr.qr} size={220} margin={2} />
+                            <small style="text-align:center;color:var(--ink-muted);">
+                              Open <strong>WhatsApp → Linked Devices → Link a Device</strong> and scan this code. Refreshes automatically.
+                            </small>
+                          </div>
+                          <div class="chip-row">
+                            <button type="button" class="btn btn-soft btn-sm" disabled={waQrBusy} onclick={startWaQrPairing}><RefreshCw size={13} /> Regenerate QR</button>
+                            <button type="button" class="btn btn-sm" onclick={loadWaQrStatus}>Check Now</button>
+                          </div>
+                        {:else}
+                          <small style="color:var(--ink-muted);">
+                            Pair your WhatsApp once by scanning a QR code (uses self-hosted Baileys WebSocket — transactional alerts only, no bulk blasting).
+                            {#if waQr.lastError}<br /><span style="color:var(--status-danger);">{waQr.lastError}</span>{/if}
+                          </small>
+                          <div class="chip-row">
+                            <button type="button" class="btn btn-primary btn-sm" disabled={waQrBusy} onclick={startWaQrPairing}>
+                              <QrCode size={13} /> {waQrBusy ? 'Starting…' : 'Generate Pairing QR'}
+                            </button>
+                            <button type="button" class="btn btn-soft btn-sm" onclick={loadWaQrStatus}><RefreshCw size={13} /> Refresh</button>
+                          </div>
+                        {/if}
+                      </div>
+                    {:else if enqCfg.provider === 'meta_cloud'}
                       <div class="form-row">
                         <label class="field">Phone Number ID<input bind:value={enqCfg.phoneNumberId} placeholder="123456789012345" /></label>
                         <label class="field">
@@ -1303,6 +1564,67 @@
                       <button type="button" class="btn btn-soft" disabled={enqBusy} onclick={testEnquiryWhatsapp}>Test Email &amp; WhatsApp</button>
                     </div>
                   </form>
+
+                  <div style="margin-top: 1.25rem; padding-top: 1.25rem; border-top: 1px solid var(--border-subtle);">
+                    <div class="card-header" style="margin-bottom: 0.75rem;">
+                      <div>
+                        <h4 style="margin: 0; display:inline-flex; align-items:center; gap:0.4rem;"><Mail size={15} /> Direct Email Setup (Gmail / SMTP)</h4>
+                        <small style="color: var(--muted); display:block;">Enable Google 2-Step Verification → create a 16-char App Password → paste below.</small>
+                      </div>
+                      <span class={`badge ${smtpConfigured && smtpEnabled ? 'good' : 'warn'}`}>
+                        {smtpConfigured && smtpEnabled ? 'Live (SMTP Ready)' : 'Sandbox (Not Sending)'}
+                      </span>
+                    </div>
+                    <form class="list" style="gap: 0.65rem;" onsubmit={saveSmtpSettings}>
+                      <label class="list-item" style="cursor:pointer;">
+                        <span><strong>Enable Direct Email Delivery</strong><small>Send owner enquiry alerts &amp; optional visitor receipts live</small></span>
+                        <input type="checkbox" bind:checked={smtpEnabled} />
+                      </label>
+                      <div class="chip-row">
+                        <button type="button" class="btn btn-soft btn-sm" onclick={applyGmailPreset}>Use Gmail Preset</button>
+                      </div>
+                      <div class="form-row">
+                        <label class="field">SMTP Host<input required bind:value={smtpHost} placeholder="smtp.gmail.com" /></label>
+                        <label class="field">Port<input type="number" min="1" max="65535" required bind:value={smtpPort} /></label>
+                      </div>
+                      <label style="display:inline-flex;align-items:center;gap:0.5rem;cursor:pointer;font-size:0.82rem;color:var(--ink-secondary);">
+                        <input type="checkbox" bind:checked={smtpSecure} /> Use direct TLS (port 465; leave off for STARTTLS port 587)
+                      </label>
+                      <div class="form-row">
+                        <label class="field">SMTP Username / Gmail<input required bind:value={smtpUser} placeholder="juthi.rao.97@gmail.com" /></label>
+                        <label class="field">
+                          App Password {smtpHasPass ? '(saved)' : ''}
+                          <input type="password" bind:value={smtpPass} placeholder={smtpHasPass ? 'Leave blank to keep existing' : '16-char Google App Password'} autocomplete="new-password" />
+                        </label>
+                      </div>
+                      <label class="field">From Address<input bind:value={smtpFrom} placeholder="juthi.rao.97@gmail.com" /></label>
+                      <div class="form-row" style="align-items:end;">
+                        <label class="field">Test Recipient Email<input type="email" bind:value={smtpTestTo} placeholder="juthi.rao.97@gmail.com" /></label>
+                        <button type="button" class="btn btn-soft" disabled={smtpTestBusy} onclick={sendSmtpTest}>
+                          {smtpTestBusy ? 'Sending…' : 'Send Test Email'}
+                        </button>
+                      </div>
+                      {#if smtpResult}
+                        <div class="role-info-banner" style={smtpResult.status === 'sent' ? '' : smtpResult.status === 'sandbox' ? '' : 'border-color: var(--status-danger);'}>
+                          <strong>
+                            {smtpResult.status === 'sent'
+                              ? `Email Sent to ${smtpResult.recipient}`
+                              : smtpResult.status === 'sandbox'
+                              ? 'Still in Sandbox Mode'
+                              : `Email Failed (${smtpResult.status})`}
+                          </strong>
+                          <small>
+                            {smtpResult.status === 'sent'
+                              ? `Ref: ${smtpResult.providerRef || 'SMTP accepted'}`
+                              : smtpResult.errorMessage || 'Save Host, Gmail address, and 16-char App Password, then test again.'}
+                          </small>
+                        </div>
+                      {/if}
+                      <div class="chip-row">
+                        <button type="submit" class="btn btn-primary" disabled={smtpBusy}>{smtpBusy ? 'Saving…' : 'Save SMTP Settings'}</button>
+                      </div>
+                    </form>
+                  </div>
                 </section>
 
                 <section class="card">
@@ -1325,7 +1647,7 @@
                     </div>
                   </div>
                   {#if filteredEnquiries.length}
-                    <div class="list">
+                    <div class="list" style="max-height: 48rem; overflow-y: auto; padding-right: 0.25rem;">
                       {#each filteredEnquiries as enq (enq.id)}
                         {@const replyMsg = (enqCfg.welcomeTemplate || 'Namaste {{guardianName}}!')
                           .replaceAll('{{guardianName}}', enq.guardianName || '')
@@ -1333,7 +1655,7 @@
                         <div class="list-item" style="align-items: flex-start;">
                           <div>
                             <strong>{enq.guardianName} · {enq.studentName}</strong>
-                            <small><code>{enq.applicationNo}</code> · {enq.source || 'Homepage'} · {enq.guardianPhone}</small>
+                            <small><code>{enq.applicationNo}</code> · {enq.source || 'Homepage'} · {enq.guardianPhone}{enq.guardianEmail ? ` · ${enq.guardianEmail}` : ''}</small>
                             {#if enq.notes}<small>{enq.notes}</small>{/if}
                           </div>
                           <div class="chip-row">
@@ -1365,6 +1687,9 @@
                   {/if}
                 </section>
               </div>
+
+            {:else if tab === 'homepage'}
+              <HomepageEditorPanel />
 
             {:else if tab === 'system'}
               <AdminCloudPanel {user} />

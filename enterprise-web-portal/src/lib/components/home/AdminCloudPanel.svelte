@@ -62,6 +62,7 @@
     { key: 'admissions', label: 'Admissions & Enquiry', url: '/api/admissions/health' },
     { key: 'notify', label: 'Alerts & SSE Stream', url: '/api/notify/health' },
     { key: 'hostel', label: 'Hostel & Mess', url: '/api/hostel/health' },
+    { key: 'whatsapp', label: 'WhatsApp QR Bridge', url: '/api/whatsapp/health' },
     { key: 'ai', label: 'AI Copilot Gateway', url: '/api/ai/health' }
   ];
 
@@ -344,7 +345,7 @@
         <div class="cloud-mesh-head">
           <div>
             <h3 style="margin: 0;">Service Mesh &amp; Live Latency</h3>
-            <small style="color: var(--ink-muted);">All 10 School OS microservices probed directly from your browser.</small>
+            <small style="color: var(--ink-muted);">All {SERVICES.length} School OS microservices probed directly from your browser.</small>
           </div>
           <div class="chip-row">
             <a class="btn btn-sm" href={appHref('/admin?tab=access')}><KeyRound size={13} /> Role Access</a>

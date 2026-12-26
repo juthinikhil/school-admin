@@ -491,6 +491,15 @@
                   <a
                     class="profile-menu-link"
                     role="menuitem"
+                    href={appHref('/admin?tab=homepage')}
+                    onclick={() => (profileOpen = false)}
+                  >
+                    <Building2 size={15} />
+                    <span>{tr('Webpage Editor', 'వెబ్‌పేజీ ఎడిటర్')}</span>
+                  </a>
+                  <a
+                    class="profile-menu-link"
+                    role="menuitem"
                     href={appHref('/admin?tab=system')}
                     onclick={() => (profileOpen = false)}
                   >

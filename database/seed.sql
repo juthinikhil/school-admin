@@ -34,6 +34,11 @@ VALUES
   ('kabir.mehta', '$2a$10$UEy9TFxkDiMVgkcU8oAA6usG4KvvmC0VBNE5tr10XYSycLq5o7mSG', 'Kabir Mehta', 'Student', 'kabir@schoolos-enterprise.edu', 'Class 3', 'STU-309', 'ENT-2026-309', 'Section A', 'B-', '+91-98490-20009', 'No alerts on file', NULL, 'cls1-eng', 0, NULL),
   ('myrah.sharma', '$2a$10$UEy9TFxkDiMVgkcU8oAA6usG4KvvmC0VBNE5tr10XYSycLq5o7mSG', 'Myrah Sharma', 'Student', 'myrah@schoolos-enterprise.edu', 'Class 1', 'STU-110', 'ENT-2026-110', 'Section A', 'O+', '+91-98490-20010', 'No alerts on file', NULL, 'cls1-eng', 0, NULL);
 
+INSERT INTO users (username, password_hash, full_name, role, email, grade, linked_student_id, admission_no, section, blood_group, guardian_phone, medical_notes, qualification, homeroom_class, weekly_hours, office_hours)
+VALUES
+  ('enterprise.admin', '$2a$10$UEy9TFxkDiMVgkcU8oAA6usG4KvvmC0VBNE5tr10XYSycLq5o7mSG', 'Juthi Venkata Samba Shiva Rao', 'Admin', 'admin@schoolos-enterprise.edu', 'Group Administrator · All Branches', NULL, 'ADM-000', 'Management', 'O+', '+91-98400-10000', NULL, 'MBA, Education Management', 'All Campuses', 40, 'Mon–Sat 09:00–17:00')
+ON CONFLICT (username) DO UPDATE SET full_name = EXCLUDED.full_name WHERE users.full_name = 'Sri Aravind Kumar';
+
 INSERT INTO parent_student_links (parent_username, student_id, relation) VALUES
   ('rajesh.kumar', 'STU-901', 'Father'),
   ('rajesh.kumar', 'STU-404', 'Father'),
