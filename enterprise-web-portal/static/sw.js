@@ -1,5 +1,5 @@
 const CACHE_PREFIX = 'school-os-enterprise-';
-const CACHE_NAME = `${CACHE_PREFIX}v28`;
+const CACHE_NAME = `${CACHE_PREFIX}v29`;
 
 self.addEventListener('install', (event) => {
   event.waitUntil(

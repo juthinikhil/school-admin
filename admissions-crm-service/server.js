@@ -92,9 +92,11 @@ async function initDb(retries = 10) {
           webhook_verify_token TEXT NOT NULL DEFAULT '',
           welcome_template TEXT NOT NULL DEFAULT 'Namaste {{guardianName}}! Thank you for enquiring about Jananvarta School OS for {{studentName}}. We will reach out shortly.',
           auto_notify_owner BOOLEAN NOT NULL DEFAULT TRUE,
+          auto_notify_email BOOLEAN NOT NULL DEFAULT TRUE,
           updated_by TEXT NOT NULL DEFAULT 'system',
           updated_at TIMESTAMPTZ DEFAULT NOW()
         );
+        ALTER TABLE enquiry_whatsapp_config ADD COLUMN IF NOT EXISTS auto_notify_email BOOLEAN NOT NULL DEFAULT TRUE;
         INSERT INTO enquiry_whatsapp_config (tenant_id)
         VALUES ('TS-WARANGAL-01')
         ON CONFLICT (tenant_id) DO NOTHING;
@@ -160,6 +162,7 @@ async function getEnquiryWaConfig(tenantId) {
     webhook_verify_token: '',
     welcome_template: 'Namaste {{guardianName}}! Thank you for enquiring about Jananvarta School OS for {{studentName}}. We will reach out shortly.',
     auto_notify_owner: true,
+    auto_notify_email: true,
     updated_by: 'system',
     updated_at: null
   };
@@ -187,6 +190,7 @@ function sanitizeEnquiryWaConfig(row, includeAdmin = false) {
     webhookUrl: row.webhook_url || '',
     hasVerifyToken: Boolean(row.webhook_verify_token),
     autoNotifyOwner: Boolean(row.auto_notify_owner),
+    autoNotifyEmail: row.auto_notify_email !== false,
     updatedBy: row.updated_by || 'system',
     updatedAt: row.updated_at || null
   };
@@ -227,6 +231,94 @@ async function dispatchOwnerWhatsapp(cfg, enquiry) {
   }
 }
 
+async function dispatchOwnerNotifications(cfg, enquiry, tenantId = 'TS-WARANGAL-01') {
+  const whatsappDispatch = await dispatchOwnerWhatsapp(cfg, enquiry);
+  const wantEmail = Boolean(cfg.enabled && cfg.auto_notify_email !== false && cfg.contact_email && String(cfg.contact_email).includes('@'));
+  const wantCentralWa = Boolean(cfg.enabled && cfg.auto_notify_owner && !whatsappDispatch.sent);
+  const channels = ['in_app'];
+  if (wantEmail) channels.push('email');
+  if (wantCentralWa) channels.push('whatsapp');
+
+  const visitorDigits = String(enquiry.guardianPhone || '').replace(/[^0-9]/g, '');
+  const replyLink = visitorDigits.length >= 10
+    ? `https://wa.me/${visitorDigits.length === 10 ? `91${visitorDigits}` : visitorDigits}`
+    : '';
+  const summaryLines = [
+    `Reference: ${enquiry.applicationNo}`,
+    `Name: ${enquiry.guardianName}`,
+    `Phone: ${enquiry.guardianPhone}`,
+    `School / Student: ${enquiry.studentName}`,
+    `Source: ${enquiry.source || 'Homepage'}`,
+    `Notes: ${enquiry.notes || '—'}`,
+    replyLink ? `Reply on WhatsApp: ${replyLink}` : ''
+  ].filter(Boolean);
+
+  let inAppAlert = { sent: false };
+  let emailDispatch = { sent: false, reason: wantEmail ? 'pending' : 'disabled' };
+  let centralWaDispatch = null;
+
+  try {
+    const internalJwt = mintInternalToken('Principal', 'admissions-crm-service', tenantId);
+    const resp = await fetch(`${NOTIFY_URL}/notifications/publish`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${internalJwt}`
+      },
+      body: JSON.stringify({
+        title: `New Homepage Enquiry: ${enquiry.guardianName} (${enquiry.applicationNo})`,
+        message: summaryLines.join('\n'),
+        category: 'Enquiry',
+        severity: 'good',
+        targetRole: 'Admin',
+        linkHref: '/admin?tab=enquiry',
+        recipientEmail: wantEmail ? String(cfg.contact_email).trim() : '',
+        recipientPhone: wantCentralWa ? String(cfg.whatsapp_number || '').trim() : '',
+        channels,
+        tenantId
+      }),
+      signal: AbortSignal.timeout(8000)
+    });
+    const body = await resp.json().catch(() => ({}));
+    if (resp.ok) {
+      inAppAlert = { sent: true, id: body.id };
+      const deliveries = Array.isArray(body.deliveries) ? body.deliveries : [];
+      const emailDel = deliveries.find((d) => d.channel === 'email');
+      const waDel = deliveries.find((d) => d.channel === 'whatsapp');
+      if (emailDel) {
+        emailDispatch = {
+          sent: emailDel.status === 'sent',
+          status: emailDel.status,
+          provider: emailDel.provider,
+          recipient: emailDel.recipient,
+          error: emailDel.errorMessage || undefined
+        };
+      } else if (wantEmail) {
+        emailDispatch = { sent: false, status: 'skipped', reason: 'channel_disabled_or_no_recipient' };
+      }
+      if (waDel) {
+        centralWaDispatch = {
+          sent: waDel.status === 'sent',
+          status: waDel.status,
+          provider: waDel.provider,
+          recipient: waDel.recipient,
+          error: waDel.errorMessage || undefined
+        };
+      }
+    } else {
+      emailDispatch = { sent: false, error: body.error || `HTTP ${resp.status}` };
+    }
+  } catch (err) {
+    emailDispatch = { sent: false, error: err.message };
+  }
+
+  return {
+    whatsappDispatch: whatsappDispatch.sent ? whatsappDispatch : (centralWaDispatch || whatsappDispatch),
+    emailDispatch,
+    inAppAlert
+  };
+}
+
 app.get('/enquiry-config', async (req, res) => {
   try {
     const tenantId = resolveTenantId(req);
@@ -255,7 +347,8 @@ app.put('/enquiry-config', requireRole(['Admin', 'Principal']), async (req, res)
       webhookUrl = prev.webhook_url,
       webhookVerifyToken,
       welcomeTemplate = prev.welcome_template,
-      autoNotifyOwner = prev.auto_notify_owner
+      autoNotifyOwner = prev.auto_notify_owner,
+      autoNotifyEmail = prev.auto_notify_email !== false
     } = req.body || {};
     const validProvider = ['wa_link', 'meta_cloud', 'webhook'].includes(provider) ? provider : 'wa_link';
     const nextToken = typeof accessToken === 'string' && accessToken.trim() ? accessToken.trim() : (prev.access_token || '');
@@ -263,8 +356,8 @@ app.put('/enquiry-config', requireRole(['Admin', 'Principal']), async (req, res)
     const r = await pool.query(
       `INSERT INTO enquiry_whatsapp_config
          (tenant_id, enabled, display_phone, whatsapp_number, contact_email, support_hours, provider,
-          phone_number_id, access_token, webhook_url, webhook_verify_token, welcome_template, auto_notify_owner, updated_by, updated_at)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,NOW())
+          phone_number_id, access_token, webhook_url, webhook_verify_token, welcome_template, auto_notify_owner, auto_notify_email, updated_by, updated_at)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,NOW())
        ON CONFLICT (tenant_id) DO UPDATE SET
          enabled = EXCLUDED.enabled,
          display_phone = EXCLUDED.display_phone,
@@ -278,6 +371,7 @@ app.put('/enquiry-config', requireRole(['Admin', 'Principal']), async (req, res)
          webhook_verify_token = EXCLUDED.webhook_verify_token,
          welcome_template = EXCLUDED.welcome_template,
          auto_notify_owner = EXCLUDED.auto_notify_owner,
+         auto_notify_email = EXCLUDED.auto_notify_email,
          updated_by = EXCLUDED.updated_by,
          updated_at = NOW()
        RETURNING *`,
@@ -295,6 +389,7 @@ app.put('/enquiry-config', requireRole(['Admin', 'Principal']), async (req, res)
         nextVerify,
         String(welcomeTemplate || '').trim(),
         Boolean(autoNotifyOwner),
+        Boolean(autoNotifyEmail),
         req.user.username
       ]
     );
@@ -318,24 +413,22 @@ app.post('/enquiry-config/test', requireRole(['Admin', 'Principal']), async (req
       source: 'Admin Console Test',
       notes: 'WhatsApp enquiry integration check.'
     };
-    const result = await dispatchOwnerWhatsapp({ ...cfg, enabled: true, auto_notify_owner: true }, sample);
-    if (cfg.provider === 'wa_link') {
-      const digits = String(cfg.whatsapp_number || '').replace(/[^0-9]/g, '');
-      return res.json({
-        ok: digits.length >= 10,
-        provider: 'wa_link',
-        message: digits.length >= 10
-          ? `WhatsApp direct link ready (https://wa.me/${digits}). Switch to Meta Cloud API or Webhook for automatic server push.`
-          : 'Enter a valid WhatsApp number with country code (e.g. +917036888559).'
-      });
-    }
+    const dispatched = await dispatchOwnerNotifications({ ...cfg, enabled: true, auto_notify_owner: true, auto_notify_email: true }, sample, tenantId);
+    const emailNote = dispatched.emailDispatch?.sent
+      ? `Email sent live to ${cfg.contact_email}`
+      : `Email ${dispatched.emailDispatch?.status || 'pending'} (${dispatched.emailDispatch?.error || 'configure SMTP in /communication?tab=alerts'})`;
+    const waNote = dispatched.whatsappDispatch?.sent
+      ? `WhatsApp sent live via ${dispatched.whatsappDispatch.provider || cfg.provider}`
+      : cfg.provider === 'wa_link'
+      ? `WhatsApp deep link ready (wa.me/${String(cfg.whatsapp_number || '').replace(/[^0-9]/g, '')}); configure Meta Cloud API / Webhook for auto-push`
+      : `WhatsApp ${dispatched.whatsappDispatch?.status || 'sandbox'} (${dispatched.whatsappDispatch?.error || 'add live credentials'})`;
     return res.json({
-      ok: Boolean(result.sent),
+      ok: Boolean(dispatched.inAppAlert?.sent),
       provider: cfg.provider,
-      status: result.status,
-      message: result.sent
-        ? `Test WhatsApp enquiry alert dispatched via ${cfg.provider}!`
-        : `Could not dispatch test via ${cfg.provider} (${result.error || `HTTP ${result.status || 'missing credentials'}`}).`
+      emailDispatch: dispatched.emailDispatch,
+      whatsappDispatch: dispatched.whatsappDispatch,
+      inAppAlert: dispatched.inAppAlert,
+      message: `In-app bell alert sent! ${emailNote}. ${waNote}.`
     });
   } catch (err) {
     res.json({ ok: false, message: err.message });
@@ -422,8 +515,13 @@ app.post('/enquiries', async (req, res) => {
     );
     await logAudit(actor?.username || guardianName, 'CREATE_ENQUIRY', `${appNo} [${cleanSource}] for ${studentName.trim()} (${targetGrade.trim()})`);
     const cfg = await getEnquiryWaConfig(tenantId).catch(() => null);
-    const whatsappDispatch = cfg ? await dispatchOwnerWhatsapp(cfg, result.rows[0]) : { sent: false };
-    res.status(201).json({ ...result.rows[0], whatsappDispatch });
+    let dispatchResult = { whatsappDispatch: { sent: false }, emailDispatch: { sent: false }, inAppAlert: { sent: false } };
+    if (cfg && cleanSource === 'Homepage') {
+      dispatchResult = await dispatchOwnerNotifications(cfg, result.rows[0], tenantId);
+    } else if (cfg) {
+      dispatchResult.whatsappDispatch = await dispatchOwnerWhatsapp(cfg, result.rows[0]);
+    }
+    res.status(201).json({ ...result.rows[0], ...dispatchResult });
   } catch (err) {
     res.status(500).json({ error: 'Failed to submit enquiry', details: err.message });
   }

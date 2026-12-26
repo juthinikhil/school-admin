@@ -1480,6 +1480,7 @@ export async function demoApiFetch<T = any>(path: string, options: RequestInit =
     hasVerifyToken: false,
     welcomeTemplate: 'Namaste {{guardianName}}! Thank you for enquiring about Jananvarta School OS for {{studentName}}. We will reach out shortly.',
     autoNotifyOwner: true,
+    autoNotifyEmail: true,
     updatedBy: 'system',
     updatedAt: new Date().toISOString()
   };
@@ -1502,6 +1503,7 @@ export async function demoApiFetch<T = any>(path: string, options: RequestInit =
         hasVerifyToken: Boolean(body.webhookVerifyToken || enqCfg.hasVerifyToken),
         welcomeTemplate: String(body.welcomeTemplate ?? enqCfg.welcomeTemplate),
         autoNotifyOwner: body.autoNotifyOwner !== undefined ? Boolean(body.autoNotifyOwner) : enqCfg.autoNotifyOwner,
+        autoNotifyEmail: body.autoNotifyEmail !== undefined ? Boolean(body.autoNotifyEmail) : enqCfg.autoNotifyEmail,
         updatedBy: actor.username,
         updatedAt: new Date().toISOString()
       });
@@ -1510,7 +1512,7 @@ export async function demoApiFetch<T = any>(path: string, options: RequestInit =
     return { config: enqCfg } as T;
   }
   if (p === '/api/admissions/enquiry-config/test' && method === 'POST') {
-    return { ok: true, provider: enqCfg.provider, message: `Demo WhatsApp enquiry integration (${enqCfg.provider}) ready for ${enqCfg.displayPhone}.` } as T;
+    return { ok: true, provider: enqCfg.provider, message: `Demo Email (${enqCfg.contactEmail}) + WhatsApp (${enqCfg.provider}) + In-App alert ready.` } as T;
   }
   if (p === '/api/admissions/enquiries') {
     if (method === 'GET') {
@@ -1537,7 +1539,12 @@ export async function demoApiFetch<T = any>(path: string, options: RequestInit =
       const item = { id: st.nextId++, applicationNo: `ADM-2026-${st.nextId}`, stage: 'Enquiry', source: body.source || 'Homepage', ...body };
       st.enquiries.unshift(item);
       saveState(st);
-      return item as T;
+      return {
+        ...item,
+        inAppAlert: { sent: true },
+        emailDispatch: { sent: false, status: 'sandbox', recipient: enqCfg.contactEmail },
+        whatsappDispatch: { sent: false, status: 'sandbox', provider: enqCfg.provider }
+      } as T;
     }
   }
   if (p.match(/^\/api\/admissions\/enquiries\/\d+\/enroll$/) && method === 'POST') {

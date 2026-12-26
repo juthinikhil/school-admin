@@ -139,12 +139,20 @@
     webhookVerifyToken: '',
     hasVerifyToken: false,
     welcomeTemplate: 'Namaste {{guardianName}}! Thank you for enquiring about Jananvarta School OS for {{studentName}}. We will reach out shortly.',
-    autoNotifyOwner: true
+    autoNotifyOwner: true,
+    autoNotifyEmail: true
   });
   let enqBusy = $state(false);
   let enqTestResult = $state<{ ok: boolean; message: string } | null>(null);
   let enquiries = $state<any[]>([]);
+  let enqSourceFilter = $state<'All' | 'Homepage' | 'Walk-in'>('All');
   let enqLoading = $state(false);
+
+  const filteredEnquiries = $derived(
+    enqSourceFilter === 'All'
+      ? enquiries
+      : enquiries.filter((e) => (e.source || 'Homepage') === enqSourceFilter)
+  );
 
   // Branches state
   let branches = $state<BranchRecord[]>([]);
@@ -1238,9 +1246,17 @@
                       <input type="checkbox" bind:checked={enqCfg.enabled} />
                     </label>
                     <label class="list-item" style="cursor: pointer;">
-                      <span><strong>Auto-Notify Owner on New Enquiry</strong><small>Trigger WhatsApp Cloud API or webhook immediately</small></span>
+                      <span><strong>Auto-Notify Owner on WhatsApp</strong><small>Trigger Meta Cloud API, Webhook, or central WhatsApp channel</small></span>
                       <input type="checkbox" bind:checked={enqCfg.autoNotifyOwner} />
                     </label>
+                    <label class="list-item" style="cursor: pointer;">
+                      <span><strong>Auto-Email Owner on Homepage Enquiry</strong><small>Send instant email alert to Enquiry Email + live Admin bell alert</small></span>
+                      <input type="checkbox" bind:checked={enqCfg.autoNotifyEmail} />
+                    </label>
+                    <div class="soft-panel" style="display:flex;justify-content:space-between;align-items:center;gap:0.75rem;flex-wrap:wrap;">
+                      <small style="color:var(--ink-muted);">For live email delivery, enter Gmail App Password / SMTP credentials in Alert Channels.</small>
+                      <a class="btn btn-sm" href={appHref('/communication?tab=alerts')}>SMTP &amp; Meta Settings ↗</a>
+                    </div>
                     <div class="form-row">
                       <label class="field">Display Phone<input required bind:value={enqCfg.displayPhone} placeholder="+91 70368 88559" /></label>
                       <label class="field">WhatsApp Number (E.164)<input required bind:value={enqCfg.whatsappNumber} placeholder="+917036888559" /></label>
@@ -1278,13 +1294,13 @@
                     </label>
                     {#if enqTestResult}
                       <div class="role-info-banner" style={enqTestResult.ok ? '' : 'border-color: var(--status-danger);'}>
-                        <strong>{enqTestResult.ok ? 'WhatsApp Ready' : 'Check Config'}</strong>
+                        <strong>{enqTestResult.ok ? 'Test Alert Dispatched' : 'Check Config'}</strong>
                         <small>{enqTestResult.message}</small>
                       </div>
                     {/if}
                     <div class="chip-row">
-                      <button type="submit" class="btn btn-primary" disabled={enqBusy}>{enqBusy ? 'Saving…' : 'Save WhatsApp Config'}</button>
-                      <button type="button" class="btn btn-soft" disabled={enqBusy} onclick={testEnquiryWhatsapp}>Test WhatsApp</button>
+                      <button type="submit" class="btn btn-primary" disabled={enqBusy}>{enqBusy ? 'Saving…' : 'Save Alert & WhatsApp Config'}</button>
+                      <button type="button" class="btn btn-soft" disabled={enqBusy} onclick={testEnquiryWhatsapp}>Test Email &amp; WhatsApp</button>
                     </div>
                   </form>
                 </section>
@@ -1292,16 +1308,25 @@
                 <section class="card">
                   <div class="card-header">
                     <div>
-                      <h3 style="margin: 0;">Live Enquiry Inbox ({enquiries.length})</h3>
+                      <h3 style="margin: 0;">Live Enquiry Inbox ({filteredEnquiries.length})</h3>
                       <small style="color: var(--muted);">Submissions from the homepage #enquiry form &amp; walk-ins.</small>
                     </div>
-                    <button type="button" class="btn btn-soft btn-sm" disabled={enqLoading} onclick={loadEnquiryConsole}>
-                      <RefreshCw size={13} /> Refresh
-                    </button>
+                    <div class="chip-row">
+                      {#each ['All', 'Homepage', 'Walk-in'] as src}
+                        <button
+                          type="button"
+                          class={`chip ${enqSourceFilter === src ? 'active' : ''}`}
+                          onclick={() => (enqSourceFilter = src as 'All' | 'Homepage' | 'Walk-in')}
+                        >{src}</button>
+                      {/each}
+                      <button type="button" class="btn btn-soft btn-sm" disabled={enqLoading} onclick={loadEnquiryConsole}>
+                        <RefreshCw size={13} /> Refresh
+                      </button>
+                    </div>
                   </div>
-                  {#if enquiries.length}
+                  {#if filteredEnquiries.length}
                     <div class="list">
-                      {#each enquiries as enq (enq.id)}
+                      {#each filteredEnquiries as enq (enq.id)}
                         {@const replyMsg = (enqCfg.welcomeTemplate || 'Namaste {{guardianName}}!')
                           .replaceAll('{{guardianName}}', enq.guardianName || '')
                           .replaceAll('{{studentName}}', enq.studentName || '')}
