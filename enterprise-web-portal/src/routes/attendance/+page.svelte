@@ -261,7 +261,7 @@
                   {#if canWrite}
                     <td style="display: flex; gap: 5px;">
                       <button class="btn btn-sm" type="button" onclick={() => { markForm = { id: r.id, classId: r.classId, studentId: r.studentId, status: r.status, date: r.date }; drawer = 'mark'; }}>Edit</button>
-                      <button class="btn btn-danger btn-sm" type="button" onclick={async () => { await apiFetch(`/api/attendance/attendance/${r.id}`, { method: 'DELETE' }); showToast('Deleted'); loadBase(user); }}>Delete</button>
+                      <button class="btn btn-danger btn-sm" type="button" onclick={async () => { try { await apiFetch(`/api/attendance/attendance/${r.id}`, { method: 'DELETE' }); showToast('Deleted'); loadBase(user); } catch (err: any) { showToast(err?.message || 'Delete failed', true); } }}>Delete</button>
                     </td>
                   {/if}
                 </tr>

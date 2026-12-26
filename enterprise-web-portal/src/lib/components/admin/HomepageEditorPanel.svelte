@@ -13,27 +13,29 @@
   } from '@lucide/svelte';
   import {
     DEFAULT_HOMEPAGE_SETTINGS,
+    DEFAULT_THEME_SETTINGS,
+    THEME_PRESETS,
     apiFetch,
     appHref,
+    applyWholeSiteTheme,
+    computeThemeStyle,
     getSiteSettings,
     isValidHexColor,
     refreshTenantBranding,
     sanitizeHref,
     showToast,
     tenantState,
-    type HomepageSettings
+    type HomepageSettings,
+    type ThemePresetId,
+    type ThemeSettings
   } from '#lib/school.svelte';
 
   let { onSaved }: { onSaved?: () => void } = $props();
 
-  const ACCENT_SWATCHES: { label: string; hex: string }[] = [
-    { label: 'Slate Default', hex: '' },
-    { label: 'Forest Ink', hex: '#1B4332' },
-    { label: 'Royal Navy', hex: '#1E3A8A' },
-    { label: 'Deep Teal', hex: '#0F5257' },
-    { label: 'Terracotta', hex: '#8F3D2E' },
-    { label: 'Plum Ink', hex: '#5B2E67' },
-    { label: 'Espresso Brass', hex: '#6B4C23' }
+  const RADIUS_OPTIONS: { id: ThemeSettings['radius']; label: string; hint: string }[] = [
+    { id: 'sharp', label: 'Sharp', hint: '6px' },
+    { id: 'rounded', label: 'Rounded', hint: 'Default' },
+    { id: 'soft', label: 'Soft', hint: '28px' }
   ];
 
   const VISIBILITY_ITEMS: { key: keyof Pick<
@@ -58,6 +60,7 @@
   ];
 
   let form = $state<HomepageSettings>({ ...DEFAULT_HOMEPAGE_SETTINGS });
+  let themeForm = $state<ThemeSettings>({ ...DEFAULT_THEME_SETTINGS });
   let loadedForTenant = $state('');
   let lastSnapshot = $state('');
   let dirty = $state(false);
@@ -65,47 +68,17 @@
   let hexDraft = $state('');
   let hexError = $state('');
 
-  function hexToRgb(hex: string): { r: number; g: number; b: number } {
-    const clean = hex.trim().slice(1);
-    return {
-      r: parseInt(clean.slice(0, 2), 16),
-      g: parseInt(clean.slice(2, 4), 16),
-      b: parseInt(clean.slice(4, 6), 16)
-    };
-  }
-
-  function relativeLuminance(r: number, g: number, b: number): number {
-    const lin = (c: number) => {
-      const s = c / 255;
-      return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
-    };
-    return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
-  }
-
-  function buildAccentStyle(hex: string, isDark: boolean): string {
-    if (!isValidHexColor(hex)) return '';
-    const clean = hex.trim();
-    const { r, g, b } = hexToRgb(clean);
-    const lum = relativeLuminance(r, g, b);
-    const contrastWhite = (1.0 + 0.05) / (lum + 0.05);
-    const contrastDark = (lum + 0.05) / (0.0091 + 0.05);
-    const inkOnAccent = contrastDark > contrastWhite ? '#101820' : '#F7FAFC';
-    const shift = lum > 0.35 ? -0.14 : isDark ? 0.16 : -0.16;
-    const adj = (c: number) =>
-      Math.max(0, Math.min(255, Math.round(shift >= 0 ? c + (255 - c) * shift : c * (1 + shift))));
-    const hover = `#${[adj(r), adj(g), adj(b)].map((v) => v.toString(16).padStart(2, '0')).join('')}`;
-    const wash = `rgba(${r}, ${g}, ${b}, ${isDark ? 0.2 : 0.12})`;
-    return `--accent-signal: ${clean}; --accent-signal-hover: ${hover}; --accent-wash: ${wash}; --ink-on-accent: ${inkOnAccent};`;
-  }
-
   function hydrateFromTenant(force = false) {
     const tenant = tenantState.value;
     const tid = tenant?.id || '';
-    const hp = getSiteSettings(tenant).homepage || DEFAULT_HOMEPAGE_SETTINGS;
-    const snap = JSON.stringify(hp);
+    const site = getSiteSettings(tenant);
+    const hp = site.homepage || DEFAULT_HOMEPAGE_SETTINGS;
+    const th = site.theme || DEFAULT_THEME_SETTINGS;
+    const snap = JSON.stringify({ hp, th });
     if (!force && tid === loadedForTenant && (dirty || snap === lastSnapshot)) return;
     form = { ...DEFAULT_HOMEPAGE_SETTINGS, ...hp };
-    hexDraft = form.customAccentHex || '';
+    themeForm = { ...DEFAULT_THEME_SETTINGS, ...th };
+    hexDraft = themeForm.accentHex || form.customAccentHex || '';
     hexError = '';
     loadedForTenant = tid;
     lastSnapshot = snap;
@@ -118,8 +91,10 @@
 
   $effect(() => {
     const tid = tenantState.value?.id || '';
-    const hp = getSiteSettings(tenantState.value).homepage || DEFAULT_HOMEPAGE_SETTINGS;
-    const snap = JSON.stringify(hp);
+    const site = getSiteSettings(tenantState.value);
+    const hp = site.homepage || DEFAULT_HOMEPAGE_SETTINGS;
+    const th = site.theme || DEFAULT_THEME_SETTINGS;
+    const snap = JSON.stringify({ hp, th });
     if (tid && tid !== loadedForTenant) {
       hydrateFromTenant(true);
     } else if (!dirty && snap !== lastSnapshot) {
@@ -127,9 +102,8 @@
     }
   });
 
-  const activeHex = $derived(isValidHexColor(form.customAccentHex) ? form.customAccentHex.trim() : '');
-  const previewIsDark = $derived(form.defaultTheme === 'dark');
-  const previewAccentStyle = $derived(buildAccentStyle(activeHex, previewIsDark));
+  const previewIsDark = $derived(themeForm.defaultMode === 'dark');
+  const previewAccentStyle = $derived(computeThemeStyle(themeForm, previewIsDark));
 
   const safePreviewLogo = $derived.by(() => {
     const clean = sanitizeHref(form.logoUrl, '');
@@ -157,26 +131,40 @@
     const trimmed = value.trim();
     if (!trimmed) {
       form.customAccentHex = '';
+      themeForm.accentHex = '';
       hexError = '';
       return;
     }
     if (isValidHexColor(trimmed)) {
-      form.customAccentHex = trimmed.toUpperCase();
+      const upper = trimmed.toUpperCase();
+      form.customAccentHex = upper;
+      themeForm.accentHex = upper;
       hexError = '';
     } else {
       hexError = 'Use a 6-digit hex color like #1B4332';
     }
   }
 
-  function pickSwatch(hex: string) {
+  function pickPreset(presetId: ThemePresetId) {
     dirty = true;
-    hexDraft = hex;
-    form.customAccentHex = hex;
+    themeForm.preset = presetId;
+    themeForm.accentHex = '';
+    form.customAccentHex = '';
+    hexDraft = '';
+    hexError = '';
+  }
+
+  function clearCustomHex() {
+    dirty = true;
+    hexDraft = '';
+    form.customAccentHex = '';
+    themeForm.accentHex = '';
     hexError = '';
   }
 
   function resetDefaults() {
     form = { ...DEFAULT_HOMEPAGE_SETTINGS };
+    themeForm = { ...DEFAULT_THEME_SETTINGS };
     hexDraft = '';
     hexError = '';
     dirty = true;
@@ -193,6 +181,8 @@
     }
     const normalizedHex = trimmedHex ? trimmedHex.toUpperCase() : '';
     form.customAccentHex = normalizedHex;
+    form.defaultTheme = themeForm.defaultMode;
+    themeForm.accentHex = normalizedHex;
     hexError = '';
     saving = true;
     try {
@@ -200,20 +190,23 @@
         method: 'PUT',
         body: JSON.stringify({
           siteSettings: {
-            homepage: { ...form, customAccentHex: normalizedHex },
+            homepage: { ...form, customAccentHex: normalizedHex, defaultTheme: themeForm.defaultMode },
+            theme: { ...themeForm, accentHex: normalizedHex },
             announcementBanner: form.showAnnouncement ? form.announcementText : '',
-            themeMode: form.defaultTheme === 'system' ? 'light' : form.defaultTheme
+            themeMode: themeForm.defaultMode === 'system' ? 'light' : themeForm.defaultMode
           }
         })
       });
       await refreshTenantBranding();
-      lastSnapshot = JSON.stringify(getSiteSettings(tenantState.value).homepage || form);
+      applyWholeSiteTheme(getSiteSettings(tenantState.value).theme);
+      const nextSite = getSiteSettings(tenantState.value);
+      lastSnapshot = JSON.stringify({ hp: nextSite.homepage || form, th: nextSite.theme || themeForm });
       loadedForTenant = tenantState.value?.id || loadedForTenant;
       dirty = false;
-      showToast('Homepage changes saved live!');
+      showToast('Homepage & whole-site theme saved live!');
       onSaved?.();
     } catch (err: any) {
-      showToast(err?.message || 'Could not save homepage settings.', true);
+      showToast(err?.message || 'Could not save homepage & theme settings.', true);
     } finally {
       saving = false;
     }
@@ -473,67 +466,86 @@
       </section>
     </div>
 
-    <!-- 6. Theme, Accent & Live Mini Preview -->
+    <!-- 6. Whole-Site Theme Engine & Live Mini Preview -->
     <aside class="hp-side">
       <section class="card">
         <div class="card-header">
           <div>
-            <h3 class="hp-section-title"><Palette size={16} /> 6. Theme &amp; Brand Accent</h3>
-            <small style="color: var(--muted);">Scoped strictly to the public homepage — never alters the internal workspace.</small>
+            <h3 class="hp-section-title"><Palette size={16} /> 6. Whole-Site Theme Engine</h3>
+            <small style="color: var(--muted);">Applies across the public homepage <strong>and</strong> all logged-in workspaces for this school.</small>
           </div>
         </div>
 
         <div class="list" style="gap: 0.875rem;">
           <div>
-            <span class="hp-label">Default Visitor Theme</span>
-            <div class="chip-row" role="group" aria-label="Default homepage theme">
+            <span class="hp-label">Default Light / Dark Mode</span>
+            <div class="chip-row" role="group" aria-label="Default site theme mode">
               <button
                 type="button"
-                class={`chip ${form.defaultTheme === 'light' ? 'active' : ''}`}
+                class={`chip ${themeForm.defaultMode === 'light' ? 'active' : ''}`}
                 onclick={() => {
+                  themeForm.defaultMode = 'light';
                   form.defaultTheme = 'light';
                   dirty = true;
                 }}
               >☀ Light</button>
               <button
                 type="button"
-                class={`chip ${form.defaultTheme === 'dark' ? 'active' : ''}`}
+                class={`chip ${themeForm.defaultMode === 'dark' ? 'active' : ''}`}
                 onclick={() => {
+                  themeForm.defaultMode = 'dark';
                   form.defaultTheme = 'dark';
                   dirty = true;
                 }}
               >☾ Dark</button>
               <button
                 type="button"
-                class={`chip ${form.defaultTheme === 'system' ? 'active' : ''}`}
+                class={`chip ${themeForm.defaultMode === 'system' ? 'active' : ''}`}
                 onclick={() => {
+                  themeForm.defaultMode = 'system';
                   form.defaultTheme = 'system';
                   dirty = true;
                 }}
               >System</button>
             </div>
             <small style="display: block; margin-top: 0.35rem; color: var(--muted);">
-              Applies only when a visitor has no saved light/dark choice in their browser.
+              Used when a visitor has no saved light/dark override in their browser.
             </small>
           </div>
 
           <div>
-            <span class="hp-label">High-Contrast Accent Swatches</span>
+            <span class="hp-label">Corner Radius Style</span>
+            <div class="chip-row" role="group" aria-label="Whole-site corner radius">
+              {#each RADIUS_OPTIONS as ro (ro.id)}
+                <button
+                  type="button"
+                  class={`chip ${themeForm.radius === ro.id ? 'active' : ''}`}
+                  onclick={() => {
+                    themeForm.radius = ro.id;
+                    dirty = true;
+                  }}
+                >{ro.label} <span style="opacity: 0.65; font-size: 0.68rem;">({ro.hint})</span></button>
+              {/each}
+            </div>
+          </div>
+
+          <div>
+            <span class="hp-label">Theme Palette Presets (8)</span>
             <div class="hp-swatches">
-              {#each ACCENT_SWATCHES as sw (sw.label)}
-                {@const isSelected = form.customAccentHex.toUpperCase() === sw.hex.toUpperCase()}
+              {#each THEME_PRESETS as preset (preset.id)}
+                {@const isSelected = !themeForm.accentHex && themeForm.preset === preset.id}
                 <button
                   type="button"
                   class={`hp-swatch ${isSelected ? 'active' : ''}`}
-                  onclick={() => pickSwatch(sw.hex)}
+                  onclick={() => pickPreset(preset.id)}
                   aria-pressed={isSelected}
-                  title={sw.hex ? `${sw.label} (${sw.hex})` : sw.label}
+                  title={`${preset.label} (${preset.hex})`}
                 >
                   <span
                     class="hp-swatch-dot"
-                    style:background-color={sw.hex || '#3C5A78'}
+                    style:background-color={preset.hex}
                   ></span>
-                  <span>{sw.label}</span>
+                  <span>{preset.label}</span>
                 </button>
               {/each}
             </div>
@@ -541,11 +553,11 @@
 
           <div class="hp-hex-row">
             <label class="field" style="flex: 1 1 0%; min-width: 0;">
-              Custom Accent Hex (#RRGGBB)
+              Custom Brand Accent Hex (#RRGGBB)
               <input
                 value={hexDraft}
                 oninput={(e) => handleHexInput((e.target as HTMLInputElement).value)}
-                placeholder="#1B4332 (blank = Mist slate)"
+                placeholder="#1B4332 (overrides preset)"
                 class="mono"
                 maxlength={7}
               />
@@ -554,14 +566,14 @@
               type="color"
               class="hp-color-picker"
               aria-label="Pick custom accent color"
-              value={isValidHexColor(hexDraft) ? hexDraft : '#3C5A78'}
+              value={isValidHexColor(hexDraft) ? hexDraft : THEME_PRESETS.find((p) => p.id === themeForm.preset)?.hex || '#3C5A78'}
               oninput={(e) => handleHexInput((e.target as HTMLInputElement).value)}
             />
             <button
               type="button"
               class="btn btn-soft btn-sm"
               style="align-self: flex-end;"
-              onclick={() => pickSwatch('')}
+              onclick={clearCustomHex}
             >Clear</button>
           </div>
           {#if hexError}
@@ -575,7 +587,7 @@
         <div class="card-header" style="margin-bottom: 0.75rem;">
           <div>
             <h3 style="margin: 0;">Live Mini Preview</h3>
-            <small style="color: var(--muted);">Instant snapshot · {form.defaultTheme} theme</small>
+            <small style="color: var(--muted);">Instant snapshot · {themeForm.defaultMode} · {themeForm.radius} · {themeForm.accentHex || themeForm.preset}</small>
           </div>
           <span class={`badge ${dirty ? 'warn' : 'good'}`}>
             {dirty ? 'Unsaved' : 'Synced'}
@@ -821,7 +833,7 @@
     border: 1px solid var(--prev-border);
     padding: 0;
     overflow: hidden;
-    border-radius: calc(var(--radius-panel) - 4px);
+    border-radius: var(--radius-panel);
   }
 
   .hp-preview.is-dark {
@@ -970,7 +982,7 @@
 
   .hp-prev-btn {
     padding: 0.32rem 0.65rem;
-    border-radius: 7px;
+    border-radius: var(--radius-control, 7px);
     background: var(--accent-signal);
     color: var(--ink-on-accent);
     font-size: 0.64rem;

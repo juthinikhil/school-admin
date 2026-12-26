@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { Snippet } from 'svelte';
+  import { untrack, type Snippet } from 'svelte';
   import { fly } from 'svelte/transition';
   import { cubicOut } from 'svelte/easing';
   import { goto } from '$app/navigation';
@@ -14,6 +14,7 @@
     CalendarCheck2,
     ChevronDown,
     ClipboardCheck,
+    Globe,
     GraduationCap,
     IndianRupee,
     KeyRound,
@@ -108,6 +109,11 @@
       : '/overview'
   );
   const site = $derived(getSiteSettings(tenantState.value));
+  const schoolHomepageHref = $derived(
+    tenantState.value.slug
+      ? appHref(`/school?slug=${encodeURIComponent(tenantState.value.slug)}`)
+      : appHref('/')
+  );
 
   function handleBack() {
     if (typeof window !== 'undefined' && window.history.length > 1) {
@@ -184,9 +190,10 @@
   $effect(() => {
     const _path = pathname;
     if (typeof window === 'undefined') return;
-    theme = getTheme();
+    const savedTheme = getTheme();
+    theme = savedTheme;
     initLang();
-    applyTheme(theme);
+    untrack(() => applyTheme(savedTheme));
 
     const tok = getToken();
     if (!tok) {
@@ -198,7 +205,7 @@
     // Re-use verified session profile across client navigations for the same token.
     const cached = getStoredUser();
     if (verifiedToken === tok && cached) {
-      enforceRoleAndNotify(cached);
+      untrack(() => enforceRoleAndNotify(cached));
       return;
     }
 
@@ -209,7 +216,7 @@
         if (cancelled) return;
         verifiedToken = tok;
         setSession(tok, me.profile);
-        if (!enforceRoleAndNotify(me.profile)) return;
+        if (!untrack(() => enforceRoleAndNotify(me.profile))) return;
         refreshTenantBranding();
       })
       .catch((err: unknown) => {
@@ -487,6 +494,19 @@
                       : tr('My workspace', 'నా పని ప్రదేశం')}
                   </span>
                 </a>
+                {#if user.role === 'Principal' || user.role === 'Admin'}
+                  <a
+                    class="profile-menu-link"
+                    role="menuitem"
+                    href={schoolHomepageHref}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onclick={() => (profileOpen = false)}
+                  >
+                    <Globe size={15} />
+                    <span>{tr('School Homepage ↗', 'పాఠశాల హోమ్‌పేజీ ↗')}</span>
+                  </a>
+                {/if}
                 {#if user.role === 'Admin'}
                   <a
                     class="profile-menu-link"

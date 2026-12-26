@@ -276,6 +276,7 @@ services:
       - NOTIFY_URL=http://alerts-notification-service:4007
       - WHATSAPP_BRIDGE_URL=http://whatsapp-bridge-service:4009
       - WHATSAPP_INTERNAL_SECRET=${WHATSAPP_INTERNAL_SECRET:-}
+      - PUBLIC_APP_URL=${PUBLIC_APP_URL:-https://juthi.tailf4e26d.ts.net}
       - CORS_ORIGIN=${CORS_ORIGIN:-*}
     depends_on:
       postgres-database:

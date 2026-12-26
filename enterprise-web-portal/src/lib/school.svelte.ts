@@ -1,3 +1,4 @@
+import { untrack } from 'svelte';
 import { demoApiFetch } from './demo-api';
 
 export const IS_STATIC_DEMO = import.meta.env.VITE_STATIC_DEMO === 'true';
@@ -121,6 +122,162 @@ export function isValidHexColor(hex?: string): boolean {
   return /^#[0-9a-fA-F]{6}$/.test(String(hex || '').trim());
 }
 
+export type ThemePresetId =
+  | 'mist-slate'
+  | 'forest-ink'
+  | 'royal-navy'
+  | 'deep-teal'
+  | 'terracotta'
+  | 'plum-ink'
+  | 'espresso-brass'
+  | 'midnight-indigo';
+
+export interface ThemeSettings {
+  preset: ThemePresetId | (string & {});
+  accentHex: string;
+  radius: 'sharp' | 'rounded' | 'soft';
+  defaultMode: 'light' | 'dark' | 'system';
+}
+
+export const THEME_PRESETS: { id: ThemePresetId; label: string; hex: string }[] = [
+  { id: 'mist-slate', label: 'Mist Slate', hex: '#3C5A78' },
+  { id: 'forest-ink', label: 'Forest Ink', hex: '#1B4332' },
+  { id: 'royal-navy', label: 'Royal Navy', hex: '#1E3A8A' },
+  { id: 'deep-teal', label: 'Deep Teal', hex: '#0F766E' },
+  { id: 'terracotta', label: 'Terracotta', hex: '#9A3412' },
+  { id: 'plum-ink', label: 'Plum Ink', hex: '#581C87' },
+  { id: 'espresso-brass', label: 'Espresso Brass', hex: '#78350F' },
+  { id: 'midnight-indigo', label: 'Midnight Indigo', hex: '#312E81' }
+];
+
+export const DEFAULT_THEME_SETTINGS: ThemeSettings = {
+  preset: 'mist-slate',
+  accentHex: '',
+  radius: 'rounded',
+  defaultMode: 'light'
+};
+
+const THEME_CSS_VARS = [
+  '--accent-signal',
+  '--accent-signal-hover',
+  '--accent-wash',
+  '--ink-on-accent',
+  '--radius-panel',
+  '--radius-control'
+] as const;
+
+function hexToRgb(hex: string): { r: number; g: number; b: number } {
+  const clean = hex.trim().slice(1);
+  return {
+    r: parseInt(clean.slice(0, 2), 16),
+    g: parseInt(clean.slice(2, 4), 16),
+    b: parseInt(clean.slice(4, 6), 16)
+  };
+}
+
+function relativeLuminance(r: number, g: number, b: number): number {
+  const lin = (c: number) => {
+    const s = c / 255;
+    return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+  };
+  return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+}
+
+function resolveThemeVars(
+  theme?: Partial<ThemeSettings>,
+  isDark = false
+): Partial<Record<(typeof THEME_CSS_VARS)[number], string>> {
+  const vars: Partial<Record<(typeof THEME_CSS_VARS)[number], string>> = {};
+  if (!theme) return vars;
+
+  let baseHex = '';
+  if (isValidHexColor(theme.accentHex)) {
+    baseHex = String(theme.accentHex).trim();
+  } else if (theme.preset && theme.preset !== 'mist-slate') {
+    const match = THEME_PRESETS.find((p) => p.id === theme.preset);
+    if (match && isValidHexColor(match.hex)) {
+      baseHex = match.hex;
+    }
+  }
+
+  if (baseHex) {
+    let { r, g, b } = hexToRgb(baseHex);
+    let lum = relativeLuminance(r, g, b);
+    let accent = baseHex;
+    // Lift dark accents in dark mode so links and active states stay legible on dusk surfaces.
+    if (isDark && lum < 0.18) {
+      const lift = (c: number, target: number) => Math.max(0, Math.min(255, Math.round(c + (target - c) * 0.5)));
+      r = lift(r, 240);
+      g = lift(g, 245);
+      b = lift(b, 250);
+      accent = `#${[r, g, b].map((v) => v.toString(16).padStart(2, '0')).join('')}`;
+      lum = relativeLuminance(r, g, b);
+    }
+    const contrastWhite = (1.0 + 0.05) / (lum + 0.05);
+    const contrastDark = (lum + 0.05) / (0.0091 + 0.05);
+    const inkOnAccent = contrastDark > contrastWhite ? '#101820' : '#F7FAFC';
+    const shift = lum > 0.35 ? -0.14 : isDark ? 0.16 : -0.16;
+    const adj = (c: number) =>
+      Math.max(0, Math.min(255, Math.round(shift >= 0 ? c + (255 - c) * shift : c * (1 + shift))));
+    const hover = `#${[adj(r), adj(g), adj(b)].map((v) => v.toString(16).padStart(2, '0')).join('')}`;
+    const wash = `rgba(${r}, ${g}, ${b}, ${isDark ? 0.2 : 0.12})`;
+
+    vars['--accent-signal'] = accent;
+    vars['--accent-signal-hover'] = hover;
+    vars['--accent-wash'] = wash;
+    vars['--ink-on-accent'] = inkOnAccent;
+  }
+
+  switch (theme.radius) {
+    case 'sharp':
+      vars['--radius-panel'] = '6px';
+      vars['--radius-control'] = '4px';
+      break;
+    case 'soft':
+      vars['--radius-panel'] = '28px';
+      vars['--radius-control'] = '18px';
+      break;
+    case 'rounded':
+    default:
+      break;
+  }
+
+  return vars;
+}
+
+export function computeThemeStyle(theme?: Partial<ThemeSettings>, isDark = false): string {
+  const vars = resolveThemeVars(theme, isDark);
+  return THEME_CSS_VARS.filter((k) => Boolean(vars[k]))
+    .map((k) => `${k}: ${vars[k]};`)
+    .join(' ');
+}
+
+export function applyWholeSiteTheme(theme?: Partial<ThemeSettings>) {
+  if (typeof document === 'undefined') return;
+  const rootStyle = document.documentElement.style;
+  const lightVars = resolveThemeVars(theme, false);
+  for (const key of THEME_CSS_VARS) {
+    const val = lightVars[key];
+    if (val) rootStyle.setProperty(key, val);
+    else rootStyle.removeProperty(key);
+  }
+  const body = document.body;
+  if (!body) return;
+  const isDark = body.classList.contains('theme-dark');
+  if (isDark) {
+    const darkVars = resolveThemeVars(theme, true);
+    for (const key of THEME_CSS_VARS) {
+      const val = darkVars[key];
+      if (val) body.style.setProperty(key, val);
+      else body.style.removeProperty(key);
+    }
+  } else {
+    for (const key of THEME_CSS_VARS) {
+      body.style.removeProperty(key);
+    }
+  }
+}
+
 export interface SiteSettings {
   tagline: string;
   heroHeadline: string;
@@ -153,6 +310,7 @@ export interface SiteSettings {
   enableOnlinePay: boolean;
   enableMultilingual: boolean;
   roleAccess?: Partial<Record<Role, string[]>>;
+  theme?: Partial<ThemeSettings>;
   homepage?: Partial<HomepageSettings>;
 }
 
@@ -228,11 +386,13 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
   enableAiHelper: true,
   enableOnlinePay: true,
   enableMultilingual: true,
+  theme: { ...DEFAULT_THEME_SETTINGS },
   homepage: { ...DEFAULT_HOMEPAGE_SETTINGS }
 };
 
 export interface TenantConfig {
   id: string;
+  slug?: string;
   schoolName: string;
   board: string;
   udiseCode: string;
@@ -250,6 +410,10 @@ export function getSiteSettings(t: TenantConfig = tenantState.value): SiteSettin
   return {
     ...DEFAULT_SITE_SETTINGS,
     ...(t.siteSettings || {}),
+    theme: {
+      ...DEFAULT_THEME_SETTINGS,
+      ...(t.siteSettings?.theme || {})
+    },
     homepage: {
       ...DEFAULT_HOMEPAGE_SETTINGS,
       ...(t.siteSettings?.homepage || {})
@@ -269,13 +433,21 @@ const DEFAULT_TENANT: TenantConfig = {
   academicYear: '2026-27',
   accentColor: '#1e3a8a',
   setupCompleted: true,
-  siteSettings: { ...DEFAULT_SITE_SETTINGS, homepage: { ...DEFAULT_HOMEPAGE_SETTINGS } }
+  siteSettings: {
+    ...DEFAULT_SITE_SETTINGS,
+    theme: { ...DEFAULT_THEME_SETTINGS },
+    homepage: { ...DEFAULT_HOMEPAGE_SETTINGS }
+  }
 };
 
 export const tenantState = $state<{ value: TenantConfig }>({
   value: {
     ...DEFAULT_TENANT,
-    siteSettings: { ...DEFAULT_SITE_SETTINGS, homepage: { ...DEFAULT_HOMEPAGE_SETTINGS } }
+    siteSettings: {
+      ...DEFAULT_SITE_SETTINGS,
+      theme: { ...DEFAULT_THEME_SETTINGS },
+      homepage: { ...DEFAULT_HOMEPAGE_SETTINGS }
+    }
   }
 });
 
@@ -357,6 +529,7 @@ export async function refreshTenantBranding(applyVisualDefaults = false): Promis
     if (res?.tenant) {
       tenantState.value = res.tenant;
       const ss = getSiteSettings(res.tenant);
+      applyWholeSiteTheme(ss.theme);
       if (applyVisualDefaults) {
         applyAccentTheme(ss.accentTheme);
         applyTheme(ss.themeMode);
@@ -429,8 +602,13 @@ export function clearSession() {
   localStorage.removeItem(STORAGE_TENANT);
   tenantState.value = {
     ...DEFAULT_TENANT,
-    siteSettings: { ...DEFAULT_SITE_SETTINGS, homepage: { ...DEFAULT_HOMEPAGE_SETTINGS } }
+    siteSettings: {
+      ...DEFAULT_SITE_SETTINGS,
+      theme: { ...DEFAULT_THEME_SETTINGS },
+      homepage: { ...DEFAULT_HOMEPAGE_SETTINGS }
+    }
   };
+  applyWholeSiteTheme();
   clearApiCache();
 }
 
@@ -443,6 +621,7 @@ export function applyTheme(theme: 'light' | 'dark') {
   if (typeof document === 'undefined') return;
   document.body.classList.toggle('theme-dark', theme === 'dark');
   localStorage.setItem(STORAGE_THEME, theme);
+  applyWholeSiteTheme(untrack(() => getSiteSettings(tenantState.value).theme));
 }
 
 const STORAGE_LANG = 'school_os_enterprise_lang';

@@ -112,9 +112,13 @@
                           type="button"
                           style="padding: 1px 6px; min-height: 24px;"
                           onclick={async () => {
-                            await apiFetch(`/api/academic/timetables/${s.id}`, { method: 'DELETE' });
-                            showToast('Removed');
-                            loadAll();
+                            try {
+                              await apiFetch(`/api/academic/timetables/${s.id}`, { method: 'DELETE' });
+                              showToast('Removed');
+                              loadAll();
+                            } catch (err: any) {
+                              showToast(err?.message || 'Delete failed', true);
+                            }
                           }}
                         >
                           ✕
@@ -148,7 +152,7 @@
                 <div class="chip-row">
                   <span class={`badge ${daysLeft >= 0 ? 'warn' : 'good'}`}>{daysLeft >= 0 ? `In ${daysLeft} days` : 'Completed'}</span>
                   {#if canEdit}
-                    <button class="btn btn-danger btn-sm" type="button" onclick={async () => { await apiFetch(`/api/academic/exams/${ex.id}`, { method: 'DELETE' }); showToast('Removed'); loadAll(); }}>Delete</button>
+                    <button class="btn btn-danger btn-sm" type="button" onclick={async () => { try { await apiFetch(`/api/academic/exams/${ex.id}`, { method: 'DELETE' }); showToast('Removed'); loadAll(); } catch (err: any) { showToast(err?.message || 'Delete failed', true); } }}>Delete</button>
                   {/if}
                 </div>
               </div>

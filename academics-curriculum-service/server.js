@@ -281,7 +281,7 @@ app.put('/courses/:id', requireRole(['Teacher']), async (req, res) => {
   }
 });
 
-app.delete('/courses/:id', requireRole(['Teacher']), async (req, res) => {
+app.delete('/courses/:id', requireRole(['Principal', 'Teacher']), async (req, res) => {
   try {
     const result = await pool.query('DELETE FROM courses WHERE id = $1 RETURNING id', [req.params.id]);
     if (result.rows.length === 0) return res.status(404).json({ error: 'Course not found' });
@@ -350,7 +350,7 @@ app.put('/assignments/:id', requireRole(['Teacher']), async (req, res) => {
   }
 });
 
-app.delete('/assignments/:id', requireRole(['Teacher']), async (req, res) => {
+app.delete('/assignments/:id', requireRole(['Principal', 'Teacher']), async (req, res) => {
   try {
     const result = await pool.query('DELETE FROM assignments WHERE id = $1 RETURNING id', [req.params.id]);
     if (result.rows.length === 0) return res.status(404).json({ error: 'Assignment not found' });

@@ -278,7 +278,7 @@ app.patch('/payroll/:id', requireRole(['Principal', 'Accountant']), async (req, 
   }
 });
 
-app.delete('/payroll/:id', requireRole(['Principal']), async (req, res) => {
+app.delete('/payroll/:id', requireRole(['Principal', 'Accountant']), async (req, res) => {
   try {
     const check = await pool.query('SELECT status FROM payroll_slips WHERE id = $1', [req.params.id]);
     if (check.rows.length === 0) return res.status(404).json({ error: 'Payslip not found' });
@@ -358,10 +358,13 @@ app.patch('/expenses/:id', requireRole(['Principal', 'Accountant']), async (req,
   }
 });
 
-app.delete('/expenses/:id', requireRole(['Principal']), async (req, res) => {
+app.delete('/expenses/:id', requireRole(['Principal', 'Accountant']), async (req, res) => {
   try {
-    const result = await pool.query('DELETE FROM school_expenses WHERE id = $1 RETURNING id', [req.params.id]);
-    if (result.rows.length === 0) return res.status(404).json({ error: 'Expense not found' });
+    const check = await pool.query('SELECT status FROM school_expenses WHERE id = $1', [req.params.id]);
+    if (check.rows.length === 0) return res.status(404).json({ error: 'Expense not found' });
+    if (check.rows[0].status === 'Paid') return res.status(409).json({ error: 'Cannot delete a paid expense' });
+    await pool.query('DELETE FROM school_expenses WHERE id = $1', [req.params.id]);
+    await logAudit(req.user.username, req.user.role, 'DELETE_EXPENSE', `Deleted expense #${req.params.id}`);
     res.json({ deleted: true, id: req.params.id });
   } catch (err) {
     res.status(500).json({ error: 'Failed to delete expense', details: err.message });

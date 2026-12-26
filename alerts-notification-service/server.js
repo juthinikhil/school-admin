@@ -159,9 +159,14 @@ function sanitizePublicConfig(channel, row) {
   };
 }
 
-async function getChannelConfigMap() {
+async function getChannelConfigMap(tenantId = 'TS-WARANGAL-01') {
+  const effectiveTenant = String(tenantId || 'TS-WARANGAL-01').trim() || 'TS-WARANGAL-01';
   const res = await pool.query(
-    'SELECT channel, enabled, provider, config_json AS config, updated_at AS "updatedAt" FROM channel_settings'
+    `SELECT tenant_id AS "tenantId", channel, enabled, provider, config_json AS config, updated_at AS "updatedAt"
+     FROM channel_settings
+     WHERE tenant_id IN ($1, 'TS-WARANGAL-01')
+     ORDER BY CASE WHEN tenant_id = $1 THEN 1 ELSE 0 END ASC`,
+    [effectiveTenant]
   );
   const map = {};
   for (const r of res.rows) {
@@ -203,17 +208,265 @@ function renderTemplateEscapedHtml(body, vars = {}) {
   return escaped.replace(/\r?\n/g, '<br>');
 }
 
-function buildEmailHtml({ title, bodyHtml, bodyText, schoolName = 'School OS Enterprise' }) {
+function validateAccentHex(raw, fallback = '#1b4332') {
+  const clean = String(raw || '').trim();
+  return /^#[0-9a-fA-F]{6}$/.test(clean) ? clean : fallback;
+}
+
+function validateEmailHref(raw) {
+  const clean = String(raw || '').trim();
+  if (!clean || clean.length > 500) return '';
+  return /^(https?:\/\/|mailto:|tel:)/i.test(clean) ? clean : '';
+}
+
+function pickContrastText(hex) {
+  const clean = validateAccentHex(hex, '#1b4332').slice(1);
+  const r = parseInt(clean.slice(0, 2), 16);
+  const g = parseInt(clean.slice(2, 4), 16);
+  const b = parseInt(clean.slice(4, 6), 16);
+  const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  return luminance > 0.62 ? '#111827' : '#ffffff';
+}
+
+function sanitizeEmailTemplateData(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const fields = Array.isArray(raw.fields)
+    ? raw.fields
+        .slice(0, 20)
+        .map((f) => ({
+          label: String(f?.label ?? '').trim().slice(0, 80),
+          value: String(f?.value ?? '').trim().slice(0, 500),
+          href: validateEmailHref(f?.href)
+        }))
+        .filter((f) => f.label || f.value)
+    : [];
+  const stats = Array.isArray(raw.stats)
+    ? raw.stats
+        .slice(0, 4)
+        .map((s) => ({
+          label: String(s?.label ?? '').trim().slice(0, 60),
+          value: String(s?.value ?? '').trim().slice(0, 40)
+        }))
+        .filter((s) => s.label || s.value)
+    : [];
+  const ctaButtons = Array.isArray(raw.ctaButtons)
+    ? raw.ctaButtons
+        .slice(0, 4)
+        .map((b) => ({
+          label: String(b?.label ?? '').trim().slice(0, 80),
+          href: validateEmailHref(b?.href),
+          variant: b?.variant === 'secondary' ? 'secondary' : 'primary'
+        }))
+        .filter((b) => b.label && b.href)
+    : [];
+  return {
+    subject: raw.subject !== undefined ? String(raw.subject || '').replace(/[\r\n]+/g, ' ').trim().slice(0, 220) : '',
+    title: raw.title !== undefined ? String(raw.title || '').replace(/[\r\n]+/g, ' ').trim().slice(0, 160) : '',
+    schoolName: raw.schoolName !== undefined ? String(raw.schoolName || '').trim().slice(0, 120) : '',
+    accentHex: validateAccentHex(raw.accentHex, ''),
+    themeMode: String(raw.themeMode || 'light').toLowerCase() === 'dark' ? 'dark' : 'light',
+    subtitle: raw.subtitle !== undefined ? String(raw.subtitle || '').trim().slice(0, 220) : '',
+    badge: raw.badge !== undefined ? String(raw.badge || '').trim().slice(0, 40) : '',
+    fields,
+    notes: raw.notes !== undefined ? String(raw.notes || '').trim().slice(0, 2000) : '',
+    stats,
+    ctaButtons,
+    footerNote: raw.footerNote !== undefined ? String(raw.footerNote || '').trim().slice(0, 260) : '',
+    introText: raw.introText !== undefined ? String(raw.introText || '').trim().slice(0, 1000) : ''
+  };
+}
+
+function buildEmailHtml({
+  title,
+  bodyHtml,
+  bodyText,
+  schoolName = 'School OS Enterprise',
+  accentHex = '',
+  themeMode = 'light',
+  subtitle = '',
+  badge = '',
+  fields = null,
+  notes = '',
+  stats = null,
+  ctaButtons = null,
+  footerNote = ''
+}) {
   const safeTitle = escapeHtml(title || '');
   const safeSchool = escapeHtml(schoolName || 'School OS Enterprise');
+  const safeFooter = footerNote ? escapeHtml(footerNote) : `Sent by ${safeSchool} &middot; Official School Communication`;
+
+  if (Array.isArray(fields) && fields.length > 0) {
+    const isDark = String(themeMode || 'light').toLowerCase() === 'dark';
+    const palette = isDark
+      ? {
+          outerBg: '#0F141A',
+          cardBg: '#1A212B',
+          cardBorder: '#2B3544',
+          tileBg: '#141A22',
+          tileBorder: '#26303E',
+          wellBg: '#121820',
+          textPrimary: '#EEF2F6',
+          textSecondary: '#B4C0CE',
+          textMuted: '#8A98A8',
+          footerBg: '#141A22',
+          divider: '#26303E'
+        }
+      : {
+          outerBg: '#E9EEF2',
+          cardBg: '#FFFFFF',
+          cardBorder: '#D5DDE5',
+          tileBg: '#F4F7FA',
+          tileBorder: '#DDE4EC',
+          wellBg: '#F0F4F8',
+          textPrimary: '#121921',
+          textSecondary: '#475569',
+          textMuted: '#64748B',
+          footerBg: '#F4F7FA',
+          divider: '#E2E8F0'
+        };
+    const accent = validateAccentHex(accentHex, isDark ? '#3B82F6' : '#1B4332');
+    const onAccent = pickContrastText(accent);
+    const fontStack = "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
+
+    const badgeHtml = badge
+      ? `<td align="right" valign="top" style="padding-left:12px;">
+           <span style="display:inline-block;padding:5px 11px;border-radius:999px;background:${accent};color:${onAccent};font-size:11px;font-weight:700;letter-spacing:0.4px;text-transform:uppercase;white-space:nowrap;">${escapeHtml(badge)}</span>
+         </td>`
+      : '';
+
+    const subtitleHtml = subtitle
+      ? `<div style="margin-top:6px;font-size:13px;line-height:1.5;color:${palette.textSecondary};">${escapeHtml(subtitle)}</div>`
+      : '';
+
+    const introHtml = bodyHtml != null && String(bodyHtml).trim()
+      ? `<div style="margin:0 0 18px;font-size:14px;line-height:1.6;color:${palette.textSecondary};">${bodyHtml}</div>`
+      : (bodyText && String(bodyText).trim()
+        ? `<div style="margin:0 0 18px;font-size:14px;line-height:1.6;color:${palette.textSecondary};">${escapeHtml(bodyText).replace(/\r?\n/g, '<br>')}</div>`
+        : '');
+
+    const cleanStats = Array.isArray(stats) ? stats.filter((s) => s && (s.label || s.value)).slice(0, 4) : [];
+    const statsHtml = cleanStats.length
+      ? `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin:0 0 18px;border-collapse:separate;border-spacing:8px 0;">
+           <tr>
+             ${cleanStats.map((s) => `
+               <td width="${Math.floor(100 / cleanStats.length)}%" valign="top" style="background:${palette.tileBg};border:1px solid ${palette.tileBorder};border-radius:10px;padding:12px 10px;text-align:center;">
+                 <div style="font-size:20px;font-weight:700;color:${accent};line-height:1.2;">${escapeHtml(s.value ?? '0')}</div>
+                 <div style="margin-top:4px;font-size:10px;font-weight:600;letter-spacing:0.5px;text-transform:uppercase;color:${palette.textMuted};">${escapeHtml(s.label ?? '')}</div>
+               </td>`).join('')}
+           </tr>
+         </table>`
+      : '';
+
+    const fieldRows = [];
+    for (let i = 0; i < fields.length; i += 2) {
+      const left = fields[i];
+      const right = fields[i + 1];
+      const renderFieldCell = (f, colspan = 1) => {
+        const safeHref = validateEmailHref(f?.href);
+        const valueHtml = safeHref
+          ? `<a href="${escapeHtml(safeHref)}" style="color:${accent};text-decoration:none;font-weight:600;">${escapeHtml(f?.value ?? '—')}</a>`
+          : escapeHtml(f?.value ?? '—');
+        return `<td${colspan > 1 ? ` colspan="${colspan}"` : ''} width="${colspan > 1 ? '100%' : '50%'}" valign="top" style="background:${palette.tileBg};border:1px solid ${palette.tileBorder};border-radius:10px;padding:11px 14px;">
+          <div style="font-size:10px;font-weight:700;letter-spacing:0.6px;text-transform:uppercase;color:${palette.textMuted};margin-bottom:4px;">${escapeHtml(f?.label ?? '')}</div>
+          <div style="font-size:13px;font-weight:600;line-height:1.4;color:${palette.textPrimary};word-break:break-word;">${valueHtml}</div>
+        </td>`;
+      };
+      if (right) {
+        fieldRows.push(`<tr>${renderFieldCell(left)}${renderFieldCell(right)}</tr>`);
+      } else {
+        fieldRows.push(`<tr>${renderFieldCell(left, 2)}</tr>`);
+      }
+    }
+    const fieldsGridHtml = `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin:0 0 18px;border-collapse:separate;border-spacing:8px;">
+      ${fieldRows.join('')}
+    </table>`;
+
+    const notesHtml = notes && String(notes).trim()
+      ? `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin:0 0 20px;">
+           <tr>
+             <td style="background:${palette.wellBg};border:1px solid ${palette.tileBorder};border-left:3px solid ${accent};border-radius:8px;padding:12px 16px;">
+               <div style="font-size:10px;font-weight:700;letter-spacing:0.6px;text-transform:uppercase;color:${palette.textMuted};margin-bottom:6px;">Notes / Message</div>
+               <div style="font-size:13px;line-height:1.6;color:${palette.textSecondary};word-break:break-word;">${escapeHtml(notes).replace(/\r?\n/g, '<br>')}</div>
+             </td>
+           </tr>
+         </table>`
+      : '';
+
+    const validButtons = Array.isArray(ctaButtons)
+      ? ctaButtons
+          .map((b) => ({
+            label: String(b?.label ?? '').trim(),
+            href: validateEmailHref(b?.href),
+            variant: b?.variant === 'secondary' ? 'secondary' : 'primary'
+          }))
+          .filter((b) => b.label && b.href)
+      : [];
+    const buttonsHtml = validButtons.length
+      ? `<table role="presentation" cellspacing="0" cellpadding="0" style="margin:4px 0 4px;">
+           <tr>
+             ${validButtons.map((b, idx) => {
+               const btnStyle = b.variant === 'secondary'
+                 ? `background:${palette.tileBg};color:${palette.textPrimary};border:1px solid ${palette.cardBorder};`
+                 : `background:${accent};color:${onAccent};border:1px solid ${accent};`;
+               const padLeft = idx === 0 ? '0' : '8px';
+               return `<td style="padding-left:${padLeft};padding-bottom:8px;">
+                 <a href="${escapeHtml(b.href)}" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:10px 16px;border-radius:8px;font-size:13px;font-weight:600;line-height:1.2;text-decoration:none;${btnStyle}">${escapeHtml(b.label)}</a>
+               </td>`;
+             }).join('')}
+           </tr>
+         </table>`
+      : '';
+
+    return `<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
+<body style="margin:0;padding:28px 12px;background:${palette.outerBg};font-family:${fontStack};color:${palette.textPrimary};">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:600px;margin:0 auto;background:${palette.cardBg};border:1px solid ${palette.cardBorder};border-radius:14px;overflow:hidden;">
+    <tr>
+      <td style="height:4px;background:${accent};font-size:0;line-height:0;">&nbsp;</td>
+    </tr>
+    <tr>
+      <td style="padding:22px 24px 18px;border-bottom:1px solid ${palette.divider};">
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+          <tr>
+            <td valign="top">
+              <div style="font-size:11px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:${accent};">${safeSchool}</div>
+              <h1 style="margin:6px 0 0;font-size:21px;font-weight:700;line-height:1.3;font-family:${fontStack};color:${palette.textPrimary};">${safeTitle}</h1>
+              ${subtitleHtml}
+            </td>
+            ${badgeHtml}
+          </tr>
+        </table>
+      </td>
+    </tr>
+    <tr>
+      <td style="padding:20px 20px 18px;">
+        ${introHtml}
+        ${statsHtml}
+        ${fieldsGridHtml}
+        ${notesHtml}
+        ${buttonsHtml}
+      </td>
+    </tr>
+    <tr>
+      <td style="padding:14px 24px;background:${palette.footerBg};border-top:1px solid ${palette.divider};font-size:12px;line-height:1.5;color:${palette.textMuted};">
+        ${safeFooter}
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+  }
+
   const contentHtml = bodyHtml != null ? bodyHtml : escapeHtml(bodyText || '').replace(/\r?\n/g, '<br>');
+  const headerAccent = validateAccentHex(accentHex, '#1b4332');
   return `<!DOCTYPE html>
 <html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
 <body style="margin:0;padding:24px 12px;background:#f3edde;font-family:Georgia,'Times New Roman',serif;color:#1f2933;">
   <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:600px;margin:0 auto;background:#fffdf7;border:1px solid #d9cfb8;border-radius:6px;overflow:hidden;">
     <tr>
-      <td style="background:#1b4332;padding:20px 28px;color:#f3edde;">
+      <td style="background:${headerAccent};padding:20px 28px;color:#f3edde;">
         <div style="font-size:12px;letter-spacing:1.2px;text-transform:uppercase;opacity:0.85;">${safeSchool}</div>
         <h1 style="margin:6px 0 0;font-size:20px;font-weight:normal;font-family:Georgia,'Times New Roman',serif;color:#ffffff;">${safeTitle}</h1>
       </td>
@@ -225,7 +478,7 @@ function buildEmailHtml({ title, bodyHtml, bodyText, schoolName = 'School OS Ent
     </tr>
     <tr>
       <td style="padding:14px 28px;background:#f3edde;border-top:1px solid #e2d8c3;font-size:12px;color:#4f5d55;">
-        Sent by ${safeSchool} &middot; Official School Communication
+        ${safeFooter}
       </td>
     </tr>
   </table>
@@ -839,7 +1092,8 @@ async function dispatchMultiChannel({
   recipientPhone,
   eventKey = '',
   tenantId = 'TS-WARANGAL-01',
-  vars = null
+  vars = null,
+  emailTemplate = null
 }) {
   let cleanChannels = [...new Set((Array.isArray(channels) ? channels : []).map((c) => String(c).toLowerCase()))]
     .filter((c) => ['email', 'whatsapp', 'sms'].includes(c));
@@ -847,6 +1101,7 @@ async function dispatchMultiChannel({
 
   const cleanEventKey = eventKey ? String(eventKey).trim() : '';
   const effectiveTenant = tenantId ? String(tenantId).trim() : 'TS-WARANGAL-01';
+  const safeEmailTpl = sanitizeEmailTemplateData(emailTemplate);
 
   if (cleanEventKey) {
     const routing = await getRouting(effectiveTenant, cleanEventKey);
@@ -861,7 +1116,7 @@ async function dispatchMultiChannel({
   }
 
   const [cfgMap, recips, consentMap] = await Promise.all([
-    getChannelConfigMap(),
+    getChannelConfigMap(effectiveTenant),
     resolveRecipients({ targetRole, targetUsername, studentId, recipientEmail, recipientPhone, channels: cleanChannels }),
     cleanEventKey && studentId ? getConsentMap(effectiveTenant, studentId) : Promise.resolve({})
   ]);
@@ -878,6 +1133,7 @@ async function dispatchMultiChannel({
 
   const deliveries = [];
   if (cleanChannels.includes('email')) {
+    const hasCardTpl = Boolean(safeEmailTpl && safeEmailTpl.fields.length > 0);
     for (const r of recips.emails) {
       if (cleanEventKey) {
         const consent = consentMap.email;
@@ -898,18 +1154,57 @@ async function dispatchMultiChannel({
         }
         const preferredLang = (consent && consent.lang) || (baseVars && baseVars.lang) || 'en';
         const tpl = await getTemplate(effectiveTenant, cleanEventKey, 'email', preferredLang);
-        const renderedSubject = tpl && tpl.subject ? renderTemplate(tpl.subject, baseVars) : `[School OS Enterprise] ${title}`;
+        const renderedSubject = (hasCardTpl && safeEmailTpl.subject)
+          ? safeEmailTpl.subject
+          : (tpl && tpl.subject ? renderTemplate(tpl.subject, baseVars) : `[School OS Enterprise] ${title}`);
         const renderedBody = tpl ? renderTemplate(tpl.body, baseVars) : message;
         const bodyHtml = tpl
           ? renderTemplateEscapedHtml(tpl.body, baseVars)
           : escapeHtml(message).replace(/\r?\n/g, '<br>');
-        const html = buildEmailHtml({ title: renderedSubject, bodyHtml, schoolName: baseVars.schoolName });
+        const html = hasCardTpl
+          ? buildEmailHtml({
+              title: safeEmailTpl.title || renderedSubject,
+              bodyText: safeEmailTpl.introText || '',
+              schoolName: safeEmailTpl.schoolName || baseVars.schoolName,
+              accentHex: safeEmailTpl.accentHex,
+              themeMode: safeEmailTpl.themeMode,
+              subtitle: safeEmailTpl.subtitle,
+              badge: safeEmailTpl.badge,
+              fields: safeEmailTpl.fields,
+              notes: safeEmailTpl.notes,
+              stats: safeEmailTpl.stats,
+              ctaButtons: safeEmailTpl.ctaButtons,
+              footerNote: safeEmailTpl.footerNote
+            })
+          : buildEmailHtml({ title: renderedSubject, bodyHtml, schoolName: baseVars.schoolName });
         deliveries.push(await dispatchEmail(cfgMap.email, r, title, renderedBody, notificationId, null, {
           subject: renderedSubject,
           text: renderedBody,
           html,
           eventKey: cleanEventKey,
           lang: tpl?.lang || preferredLang
+        }));
+      } else if (hasCardTpl) {
+        const cardTitle = safeEmailTpl.title || title;
+        const cardSubject = safeEmailTpl.subject || `[${safeEmailTpl.schoolName || 'School OS Enterprise'}] ${cardTitle}`;
+        const html = buildEmailHtml({
+          title: cardTitle,
+          bodyText: safeEmailTpl.introText || '',
+          schoolName: safeEmailTpl.schoolName || 'School OS Enterprise',
+          accentHex: safeEmailTpl.accentHex,
+          themeMode: safeEmailTpl.themeMode,
+          subtitle: safeEmailTpl.subtitle,
+          badge: safeEmailTpl.badge,
+          fields: safeEmailTpl.fields,
+          notes: safeEmailTpl.notes,
+          stats: safeEmailTpl.stats,
+          ctaButtons: safeEmailTpl.ctaButtons,
+          footerNote: safeEmailTpl.footerNote
+        });
+        deliveries.push(await dispatchEmail(cfgMap.email, r, cardTitle, message, notificationId, null, {
+          subject: cardSubject,
+          text: message,
+          html
         }));
       } else {
         deliveries.push(await dispatchEmail(cfgMap.email, r, title, message, notificationId));
@@ -1027,13 +1322,46 @@ async function initConnections(retries = 10) {
         CREATE INDEX IF NOT EXISTS idx_deliveries_created ON notification_deliveries(created_at DESC);
 
         CREATE TABLE IF NOT EXISTS channel_settings (
-          channel TEXT PRIMARY KEY CHECK (channel IN ('email', 'whatsapp', 'sms')),
+          tenant_id TEXT NOT NULL DEFAULT 'TS-WARANGAL-01',
+          channel TEXT NOT NULL CHECK (channel IN ('email', 'whatsapp', 'sms')),
           enabled BOOLEAN DEFAULT TRUE,
           provider TEXT NOT NULL,
           config_json JSONB NOT NULL DEFAULT '{}'::jsonb,
           updated_by TEXT DEFAULT 'system',
-          updated_at TIMESTAMPTZ DEFAULT NOW()
+          updated_at TIMESTAMPTZ DEFAULT NOW(),
+          PRIMARY KEY (tenant_id, channel)
         );
+        ALTER TABLE channel_settings ADD COLUMN IF NOT EXISTS tenant_id TEXT NOT NULL DEFAULT 'TS-WARANGAL-01';
+        DO $$
+        DECLARE
+          pk_name text;
+          pk_cols text[];
+        BEGIN
+          SELECT c.conname,
+                 ARRAY(
+                   SELECT a.attname::text
+                   FROM unnest(c.conkey) WITH ORDINALITY AS u(attnum, ord)
+                   JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum = u.attnum
+                   ORDER BY u.ord
+                 )
+            INTO pk_name, pk_cols
+          FROM pg_constraint c
+          JOIN pg_class t ON t.oid = c.conrelid
+          JOIN pg_namespace n ON n.oid = t.relnamespace
+          WHERE t.relname = 'channel_settings'
+            AND n.nspname = current_schema()
+            AND c.contype = 'p'
+          LIMIT 1;
+
+          IF pk_name IS NOT NULL AND pk_cols <> ARRAY['tenant_id', 'channel'] THEN
+            EXECUTE format('ALTER TABLE channel_settings DROP CONSTRAINT %I', pk_name);
+            pk_name := NULL;
+          END IF;
+
+          IF pk_name IS NULL THEN
+            ALTER TABLE channel_settings ADD PRIMARY KEY (tenant_id, channel);
+          END IF;
+        END $$;
 
         CREATE TABLE IF NOT EXISTS alert_automation_rules (
           rule_key TEXT PRIMARY KEY,
@@ -1133,9 +1461,9 @@ async function initConnections(retries = 10) {
       const defaults = defaultChannelConfigs();
       for (const [ch, def] of Object.entries(defaults)) {
         await pool.query(
-          `INSERT INTO channel_settings (channel, enabled, provider, config_json)
-           VALUES ($1, $2, $3, $4::jsonb)
-           ON CONFLICT (channel) DO NOTHING`,
+          `INSERT INTO channel_settings (tenant_id, channel, enabled, provider, config_json)
+           VALUES ('TS-WARANGAL-01', $1, $2, $3, $4::jsonb)
+           ON CONFLICT (tenant_id, channel) DO NOTHING`,
           [ch, def.enabled, def.provider, JSON.stringify(def.config)]
         );
       }
@@ -1157,15 +1485,19 @@ async function retryFailedDeliveries() {
   _retryInFlight = true;
   try {
     const due = await pool.query(
-      `SELECT d.id, d.channel, d.recipient, d.recipient_name, d.notification_id, d.event_key, d.lang, n.title, n.message
+      `SELECT d.id, d.channel, d.recipient, d.recipient_name, d.notification_id, d.event_key, d.lang, n.title, n.message,
+              COALESCE(n.tenant_id, 'TS-WARANGAL-01') AS tenant_id
        FROM notification_deliveries d
        JOIN notifications n ON n.id = d.notification_id
        WHERE d.status = 'failed' AND d.attempts < 5 AND d.next_retry_at <= NOW()
        ORDER BY d.next_retry_at LIMIT 20`
     );
     if (!due.rows.length) return;
-    const cfgMap = await getChannelConfigMap();
+    const cfgCache = new Map();
     for (const d of due.rows) {
+      const tId = d.tenant_id || 'TS-WARANGAL-01';
+      if (!cfgCache.has(tId)) cfgCache.set(tId, await getChannelConfigMap(tId));
+      const cfgMap = cfgCache.get(tId);
       const recipient = d.channel === 'email'
         ? { address: d.recipient, name: d.recipient_name }
         : { number: d.recipient, name: d.recipient_name };
@@ -1365,6 +1697,7 @@ app.post('/notifications/publish', requireRole(['Principal', 'Teacher', 'Staff',
       recipientPhone = '',
       eventKey = '',
       vars = null,
+      emailTemplate = null,
       tenantId: bodyTenantId = ''
     } = req.body || {};
     if (!title || !message) return res.status(400).json({ error: 'title and message are required' });
@@ -1395,7 +1728,8 @@ app.post('/notifications/publish', requireRole(['Principal', 'Teacher', 'Staff',
       recipientPhone,
       eventKey: eventKey ? String(eventKey).trim() : '',
       tenantId,
-      vars: vars && typeof vars === 'object' ? vars : null
+      vars: vars && typeof vars === 'object' ? vars : null,
+      emailTemplate: emailTemplate && typeof emailTemplate === 'object' ? emailTemplate : null
     });
 
     res.status(201).json({ ...row, deliveries });
@@ -1697,7 +2031,8 @@ app.put('/consent', requireRole(['Principal', 'Staff', 'Parent']), async (req, r
 
 app.get('/channels/config', requireRole(['Principal', 'Teacher', 'Staff', 'Accountant']), async (req, res) => {
   try {
-    const cfgMap = await getChannelConfigMap();
+    const tenantId = resolveTenantId(req);
+    const cfgMap = await getChannelConfigMap(tenantId);
     res.json({
       channels: {
         email: sanitizePublicConfig('email', cfgMap.email || { enabled: true, provider: 'smtp', config: {} }),
@@ -1712,11 +2047,15 @@ app.get('/channels/config', requireRole(['Principal', 'Teacher', 'Staff', 'Accou
 
 app.put('/channels/config', requireRole(['Principal']), async (req, res) => {
   try {
+    const tenantId = resolveTenantId(req);
     const { channel, enabled, provider, config } = req.body || {};
     if (!['email', 'whatsapp', 'sms'].includes(channel)) {
       return res.status(400).json({ error: 'channel must be email, whatsapp, or sms' });
     }
-    const existingRes = await pool.query('SELECT enabled, provider, config_json AS config FROM channel_settings WHERE channel = $1', [channel]);
+    const existingRes = await pool.query(
+      'SELECT enabled, provider, config_json AS config FROM channel_settings WHERE tenant_id = $1 AND channel = $2',
+      [tenantId, channel]
+    );
     const prev = existingRes.rows[0] || { enabled: true, provider: channel === 'email' ? 'smtp' : channel === 'whatsapp' ? 'meta-cloud-api' : 'msg91', config: {} };
     const nextConfig = { ...(prev.config || {}), ...(config || {}) };
     // Preserve stored secrets if client sends empty/blank value
@@ -1749,13 +2088,13 @@ app.put('/channels/config', requireRole(['Principal']), async (req, res) => {
     const nextProvider = (provider && String(provider).trim()) || prev.provider;
 
     const up = await pool.query(
-      `INSERT INTO channel_settings (channel, enabled, provider, config_json, updated_by, updated_at)
-       VALUES ($1, $2, $3, $4::jsonb, $5, NOW())
-       ON CONFLICT (channel) DO UPDATE
+      `INSERT INTO channel_settings (tenant_id, channel, enabled, provider, config_json, updated_by, updated_at)
+       VALUES ($1, $2, $3, $4, $5::jsonb, $6, NOW())
+       ON CONFLICT (tenant_id, channel) DO UPDATE
        SET enabled = EXCLUDED.enabled, provider = EXCLUDED.provider, config_json = EXCLUDED.config_json,
            updated_by = EXCLUDED.updated_by, updated_at = NOW()
-       RETURNING channel, enabled, provider, config_json AS config, updated_at AS "updatedAt"`,
-      [channel, nextEnabled, nextProvider, JSON.stringify(nextConfig), req.user.username]
+       RETURNING tenant_id AS "tenantId", channel, enabled, provider, config_json AS config, updated_at AS "updatedAt"`,
+      [tenantId, channel, nextEnabled, nextProvider, JSON.stringify(nextConfig), req.user.username]
     );
     res.json(sanitizePublicConfig(channel, up.rows[0]));
   } catch (err) {
@@ -1765,6 +2104,7 @@ app.put('/channels/config', requireRole(['Principal']), async (req, res) => {
 
 app.post('/channels/test', requireRole(['Principal', 'Staff']), async (req, res) => {
   try {
+    const tenantId = resolveTenantId(req);
     const { channel, recipient, title = 'School OS Enterprise Test Alert', message = 'Live alert channel verification from School OS Enterprise.' } = req.body || {};
     if (!['email', 'whatsapp', 'sms'].includes(channel)) {
       return res.status(400).json({ error: 'channel must be email, whatsapp, or sms' });
@@ -1776,7 +2116,7 @@ app.post('/channels/test', requireRole(['Principal', 'Staff']), async (req, res)
     if (channel === 'email' && !EMAIL_REGEX.test(cleanRecipient)) {
       return res.status(400).json({ error: 'Please provide a valid recipient email address' });
     }
-    const cfgMap = await getChannelConfigMap();
+    const cfgMap = await getChannelConfigMap(tenantId);
     let delivery;
     if (channel === 'email') {
       delivery = await dispatchEmail(cfgMap.email, { address: cleanRecipient, name: 'Test Recipient' }, title, message, null);
@@ -1793,7 +2133,8 @@ app.post('/channels/test', requireRole(['Principal', 'Staff']), async (req, res)
 
 app.post('/channels/send-email', requireRole(['Principal', 'Staff']), async (req, res) => {
   try {
-    const { to, toName = '', subject = '', title = '', message = '', eventKey = '' } = req.body || {};
+    const tenantId = resolveTenantId(req);
+    const { to, toName = '', subject = '', title = '', message = '', eventKey = '', templateData = null } = req.body || {};
     const cleanTo = String(to || '').trim();
     if (!EMAIL_REGEX.test(cleanTo)) {
       return res.status(400).json({ error: 'Please provide a valid recipient email address' });
@@ -1806,9 +2147,25 @@ app.post('/channels/send-email', requireRole(['Principal', 'Staff']), async (req
     const cleanTitle = String(title || cleanSubject).replace(/[\r\n]+/g, ' ').trim() || 'School OS Enterprise';
     const cleanToName = String(toName || '').trim().slice(0, 120);
     const cleanEventKey = String(eventKey || '').trim().slice(0, 80);
+    const safeTpl = sanitizeEmailTemplateData(templateData);
 
-    const cfgMap = await getChannelConfigMap();
-    const html = buildEmailHtml({ title: cleanTitle, bodyText: cleanMessage });
+    const cfgMap = await getChannelConfigMap(tenantId);
+    const html = safeTpl
+      ? buildEmailHtml({
+          title: safeTpl.title || cleanTitle,
+          bodyText: safeTpl.fields.length ? safeTpl.introText : cleanMessage,
+          schoolName: safeTpl.schoolName || 'School OS Enterprise',
+          accentHex: safeTpl.accentHex,
+          themeMode: safeTpl.themeMode,
+          subtitle: safeTpl.subtitle,
+          badge: safeTpl.badge,
+          fields: safeTpl.fields,
+          notes: safeTpl.notes,
+          stats: safeTpl.stats,
+          ctaButtons: safeTpl.ctaButtons,
+          footerNote: safeTpl.footerNote
+        })
+      : buildEmailHtml({ title: cleanTitle, bodyText: cleanMessage });
     const delivery = await dispatchEmail(
       cfgMap.email,
       { address: cleanTo, name: cleanToName },
@@ -1818,7 +2175,7 @@ app.post('/channels/send-email', requireRole(['Principal', 'Staff']), async (req
       null,
       {
         subject: cleanSubject,
-        text: `${cleanTitle}\n\n${cleanMessage}\n\n— School OS Enterprise`,
+        text: `${cleanTitle}\n\n${cleanMessage}\n\n— ${safeTpl?.schoolName || 'School OS Enterprise'}`,
         html,
         eventKey: cleanEventKey
       }

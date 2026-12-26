@@ -6,6 +6,7 @@
     Building2,
     CheckCircle2,
     Clock,
+    ExternalLink,
     FileSpreadsheet,
     Globe,
     KeyRound,
@@ -23,18 +24,22 @@
   import SchoolShell from '#lib/components/SchoolShell.svelte';
   import AdminCloudPanel from '#lib/components/home/AdminCloudPanel.svelte';
   import HomepageEditorPanel from '#lib/components/admin/HomepageEditorPanel.svelte';
+  import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
   import QrSvg from '#lib/components/QrSvg.svelte';
   import EmptyState from '#lib/components/EmptyState.svelte';
   import ErrorState from '#lib/components/ErrorState.svelte';
   import {
     DEFAULT_ROLE_ACCESS,
+    THEME_PRESETS,
     apiFetch,
     appHref,
     getActiveTenantId,
     getSiteSettings,
+    isValidHexColor,
     refreshTenantBranding,
     setActiveTenantId,
     showToast,
+    tenantState,
     whatsappShareUrl,
     type Role,
     type TenantConfig,
@@ -147,11 +152,72 @@
     welcomeTemplate: 'Namaste {{guardianName}}! Thank you for enquiring about Jananvarta School OS for {{studentName}}. We will reach out shortly.',
     autoNotifyOwner: true,
     autoNotifyEmail: true,
-    autoNotifyVisitorEmail: true
+    autoNotifyVisitorEmail: true,
+    emailSubjectTemplate: 'New Enquiry [{{applicationNo}}] — {{guardianName}} · {{brandName}}',
+    emailCardTitle: 'New Website Enquiry',
+    emailCardTheme: 'light' as 'light' | 'dark',
+    emailFooterNote: 'Sent automatically from your Jananvarta School OS Enquiry Console.'
   });
+  const EMAIL_PLACEHOLDERS = [
+    '{{guardianName}}',
+    '{{studentName}}',
+    '{{applicationNo}}',
+    '{{guardianPhone}}',
+    '{{source}}',
+    '{{notes}}',
+    '{{brandName}}'
+  ] as const;
+
+  let activeTemplateField = $state<'subject' | 'title' | 'footer'>('subject');
+
+  function insertPlaceholder(token: string) {
+    if (activeTemplateField === 'title') {
+      enqCfg.emailCardTitle = `${enqCfg.emailCardTitle || ''}${enqCfg.emailCardTitle ? ' ' : ''}${token}`.slice(0, 120);
+    } else if (activeTemplateField === 'footer') {
+      enqCfg.emailFooterNote = `${enqCfg.emailFooterNote || ''}${enqCfg.emailFooterNote ? ' ' : ''}${token}`.slice(0, 240);
+    } else {
+      enqCfg.emailSubjectTemplate = `${enqCfg.emailSubjectTemplate || ''}${enqCfg.emailSubjectTemplate ? ' ' : ''}${token}`.slice(0, 200);
+    }
+  }
+
+  function resolvePreviewAccent(): string {
+    const site = getSiteSettings(tenantState.value);
+    const themeHex = site.theme?.accentHex?.trim() || '';
+    if (isValidHexColor(themeHex)) return themeHex;
+    const hpHex = site.homepage?.customAccentHex?.trim() || '';
+    if (isValidHexColor(hpHex)) return hpHex;
+    const preset = THEME_PRESETS.find((p) => p.id === site.theme?.preset);
+    if (preset) return preset.hex;
+    if (isValidHexColor(tenantState.value?.accentColor)) return tenantState.value.accentColor;
+    return '#3C5A78';
+  }
+
+  function fillPreviewTemplate(tpl: string): string {
+    const brand = getSiteSettings(tenantState.value).homepage?.brandName || tenantState.value?.schoolName || 'Jananvarta';
+    return String(tpl || '')
+      .replaceAll('{{guardianName}}', 'Smt. Kavitha Rao')
+      .replaceAll('{{studentName}}', 'Aarav Rao')
+      .replaceAll('{{applicationNo}}', 'ADM-2026-104')
+      .replaceAll('{{guardianPhone}}', '+91 98490 12345')
+      .replaceAll('{{source}}', 'Homepage')
+      .replaceAll('{{notes}}', 'Interested in Class 6 hostel admission & bus pickup.')
+      .replaceAll('{{brandName}}', brand);
+  }
+
+  const emailPreviewAccent = $derived(resolvePreviewAccent());
+  const emailPreviewSubject = $derived(fillPreviewTemplate(enqCfg.emailSubjectTemplate));
+  const emailPreviewTitle = $derived(fillPreviewTemplate(enqCfg.emailCardTitle || 'New Website Enquiry'));
+  const emailPreviewFooter = $derived(fillPreviewTemplate(enqCfg.emailFooterNote || 'Sent automatically from your Jananvarta School OS Enquiry Console.'));
+  const emailPreviewDark = $derived(enqCfg.emailCardTheme === 'dark');
+
+  let confirmBranch = $state<{ branch: BranchRecord; hard: boolean } | null>(null);
+  let confirmBranchBusy = $state(false);
   let enqBusy = $state(false);
   let enqTestResult = $state<{ ok: boolean; message: string } | null>(null);
   let enquiries = $state<any[]>([]);
+  const emailPreviewTotal = $derived(enquiries.length);
+  const emailPreviewWeb = $derived(enquiries.filter((e) => (e.source || 'Homepage') === 'Homepage').length);
+  const emailPreviewPending = $derived(enquiries.filter((e) => (e.stage || 'Enquiry') === 'Enquiry').length);
   let enqSourceFilter = $state<'All' | 'Homepage' | 'Walk-in'>('All');
   let enqLoading = $state(false);
 
@@ -699,21 +765,35 @@
     }
   }
 
-  async function handleDeactivateBranch(branch: BranchRecord) {
+  function requestBranchDelete(branch: BranchRecord, hard: boolean) {
     if (branch.id === 'TS-WARANGAL-01') {
-      showToast('Primary demo branch cannot be deactivated', true);
+      showToast(hard ? 'Primary demo branch cannot be deleted' : 'Primary demo branch cannot be deactivated', true);
       return;
     }
-    const ok = window.confirm(`Deactivate branch "${branch.schoolName}" (${branch.id})?`);
-    if (!ok) return;
+    confirmBranch = { branch, hard };
+  }
+
+  async function executeBranchDelete() {
+    if (!confirmBranch) return;
+    const { branch, hard } = confirmBranch;
+    confirmBranchBusy = true;
     busyBranchId = branch.id;
     try {
-      await apiFetch(`/api/auth/tenants/${encodeURIComponent(branch.id)}`, { method: 'DELETE' });
-      showToast(`Deactivated branch ${branch.id}`);
+      const qs = hard ? '?hard=true' : '';
+      await apiFetch(`/api/auth/tenants/${encodeURIComponent(branch.id)}${qs}`, { method: 'DELETE' });
+      showToast(hard ? `Permanently deleted branch ${branch.id}` : `Deactivated branch ${branch.id}`);
+      confirmBranch = null;
+      if (hard && activeTid === branch.id) {
+        setActiveTenantId('TS-WARANGAL-01');
+        activeTid = 'TS-WARANGAL-01';
+        selectedBranchId = 'TS-WARANGAL-01';
+        await refreshTenantBranding();
+      }
       await Promise.all([loadBranches(), loadAudit()]);
     } catch (err: any) {
-      showToast(err?.message || 'Failed to deactivate branch', true);
+      showToast(err?.message || (hard ? 'Failed to permanently delete branch' : 'Failed to deactivate branch'), true);
     } finally {
+      confirmBranchBusy = false;
       busyBranchId = '';
     }
   }
@@ -984,6 +1064,11 @@
                           <small class="mono" style="color: var(--muted);">
                             {b.id}{b.branchCode ? ` · ${b.branchCode}` : ''}
                           </small>
+                          {#if b.slug}
+                            <div style="margin-top: 4px;">
+                              <span class="badge info mono">/school?slug={b.slug}</span>
+                            </div>
+                          {/if}
                         </div>
                         <div class="chip-row" style="justify-content: flex-end;">
                           <span class={`badge ${isEnabled ? 'good' : 'bad'}`}>
@@ -1018,6 +1103,14 @@
                           >
                             {isActiveWorkspace ? 'Active branch' : 'Switch to branch'}
                           </button>
+                          <a
+                            class="btn btn-sm"
+                            href={appHref(`/school?slug=${encodeURIComponent(b.slug || b.id)}`)}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                          >
+                            Open Homepage <ExternalLink size={12} />
+                          </a>
                           <button
                             type="button"
                             class="btn btn-sm"
@@ -1034,9 +1127,18 @@
                             class="btn btn-danger btn-sm"
                             disabled={busyBranchId === b.id || !isEnabled || b.id === 'TS-WARANGAL-01'}
                             title={b.id === 'TS-WARANGAL-01' ? 'Primary demo branch cannot be deactivated' : 'Deactivate branch'}
-                            onclick={() => handleDeactivateBranch(b)}
+                            onclick={() => requestBranchDelete(b, false)}
                           >
-                            <Trash2 size={13} /> Deactivate
+                            Deactivate
+                          </button>
+                          <button
+                            type="button"
+                            class="btn btn-danger-solid btn-sm"
+                            disabled={busyBranchId === b.id || b.id === 'TS-WARANGAL-01'}
+                            title={b.id === 'TS-WARANGAL-01' ? 'Primary demo branch cannot be deleted' : 'Permanently delete branch'}
+                            onclick={() => requestBranchDelete(b, true)}
+                          >
+                            <Trash2 size={13} /> Delete Permanently
                           </button>
                         </div>
                       </div>
@@ -1553,6 +1655,112 @@
                       Welcome Reply Template
                       <textarea rows="3" bind:value={enqCfg.welcomeTemplate}></textarea>
                     </label>
+
+                    <div class="soft-panel" style="display:flex;flex-direction:column;gap:0.75rem;">
+                      <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;">
+                        <span style="display:inline-flex;align-items:center;gap:0.4rem;font-weight:600;">
+                          <Mail size={15} /> Dynamic Dashboard Email Template
+                        </span>
+                        <div class="chip-row" role="group" aria-label="Email card theme">
+                          <button
+                            type="button"
+                            class={`chip ${enqCfg.emailCardTheme === 'light' ? 'active' : ''}`}
+                            onclick={() => (enqCfg.emailCardTheme = 'light')}
+                          >☀ Light Mist</button>
+                          <button
+                            type="button"
+                            class={`chip ${enqCfg.emailCardTheme === 'dark' ? 'active' : ''}`}
+                            onclick={() => (enqCfg.emailCardTheme = 'dark')}
+                          >☾ Dark Dusk</button>
+                        </div>
+                      </div>
+                      <label class="field">
+                        Email Subject Template
+                        <input
+                          bind:value={enqCfg.emailSubjectTemplate}
+                          maxlength={200}
+                          onfocus={() => (activeTemplateField = 'subject')}
+                          placeholder={'New Enquiry [{{applicationNo}}] — {{guardianName}} · {{brandName}}'}
+                        />
+                      </label>
+                      <div class="form-row">
+                        <label class="field">
+                          Card Title
+                          <input
+                            bind:value={enqCfg.emailCardTitle}
+                            maxlength={120}
+                            onfocus={() => (activeTemplateField = 'title')}
+                            placeholder="New Website Enquiry"
+                          />
+                        </label>
+                        <label class="field">
+                          Footer Note
+                          <input
+                            bind:value={enqCfg.emailFooterNote}
+                            maxlength={240}
+                            onfocus={() => (activeTemplateField = 'footer')}
+                            placeholder="Sent automatically from your Jananvarta School OS Enquiry Console."
+                          />
+                        </label>
+                      </div>
+                      <div>
+                        <small style="display:block;color:var(--muted);margin-bottom:0.35rem;">
+                          Click a placeholder to insert into <strong>{activeTemplateField}</strong>:
+                        </small>
+                        <div class="chip-row">
+                          {#each EMAIL_PLACEHOLDERS as tok (tok)}
+                            <button
+                              type="button"
+                              class="chip mono"
+                              style="font-size:0.7rem;"
+                              onclick={() => insertPlaceholder(tok)}
+                            >{tok}</button>
+                          {/each}
+                        </div>
+                      </div>
+
+                      <!-- Live Themed Dashboard Email Preview -->
+                      <div
+                        class={`em-preview ${emailPreviewDark ? 'is-dark' : ''}`}
+                        style={`--em-accent: ${emailPreviewAccent};`}
+                        aria-label="Live enquiry dashboard email preview"
+                      >
+                        <div class="em-prev-subject">
+                          <span>Subject:</span>
+                          <strong>{emailPreviewSubject}</strong>
+                        </div>
+                        <div class="em-prev-card">
+                          <div class="em-prev-head">
+                            <div>
+                              <span class="em-prev-badge">HOMEPAGE LEAD</span>
+                              <h4>{emailPreviewTitle}</h4>
+                              <small>{getSiteSettings(tenantState.value).homepage?.brandName || tenantState.value?.schoolName || 'Jananvarta'} · ADM-2026-104</small>
+                            </div>
+                          </div>
+                          <div class="em-prev-stats">
+                            <div><span>Total Leads</span><strong>{emailPreviewTotal}</strong></div>
+                            <div><span>Web Leads</span><strong>{emailPreviewWeb}</strong></div>
+                            <div><span>Pending</span><strong>{emailPreviewPending}</strong></div>
+                          </div>
+                          <div class="em-prev-grid">
+                            <div><span>Guardian</span><strong>Smt. Kavitha Rao</strong></div>
+                            <div><span>Student</span><strong>Aarav Rao</strong></div>
+                            <div><span>Phone</span><strong>+91 98490 12345</strong></div>
+                            <div><span>Source</span><strong>Homepage</strong></div>
+                          </div>
+                          <div class="em-prev-notes">
+                            Interested in Class 6 hostel admission &amp; bus pickup.
+                          </div>
+                          <div class="em-prev-ctas">
+                            <span class="em-cta-solid">Reply on WhatsApp ↗</span>
+                            <span class="em-cta-ghost">Call Visitor</span>
+                            <span class="em-cta-ghost">Open Admin Inbox →</span>
+                          </div>
+                          <div class="em-prev-foot">{emailPreviewFooter}</div>
+                        </div>
+                      </div>
+                    </div>
+
                     {#if enqTestResult}
                       <div class="role-info-banner" style={enqTestResult.ok ? '' : 'border-color: var(--status-danger);'}>
                         <strong>{enqTestResult.ok ? 'Test Alert Dispatched' : 'Check Config'}</strong>
@@ -1749,3 +1957,202 @@
     {/if}
   {/snippet}
 </SchoolShell>
+
+<ConfirmDialog
+  open={Boolean(confirmBranch)}
+  danger={true}
+  busy={confirmBranchBusy}
+  title={confirmBranch?.hard ? 'Delete school permanently?' : 'Deactivate school branch?'}
+  message={confirmBranch?.hard
+    ? `This permanently deletes "${confirmBranch.branch.schoolName}" (${confirmBranch.branch.id}) and cannot be undone.`
+    : `Deactivate "${confirmBranch?.branch.schoolName || ''}" (${confirmBranch?.branch.id || ''})? Its public homepage will stop responding until reactivated.`}
+  confirmLabel={confirmBranch?.hard ? 'Delete Permanently' : 'Deactivate'}
+  onConfirm={executeBranchDelete}
+  onCancel={() => {
+    if (!confirmBranchBusy) confirmBranch = null;
+  }}
+/>
+
+<style>
+  .em-preview {
+    --em-bg: #E9EEF2;
+    --em-card: #FFFFFF;
+    --em-well: #F4F7FA;
+    --em-ink: #1C2630;
+    --em-muted: #5C6B79;
+    --em-border: rgba(118, 137, 156, 0.28);
+    background: var(--em-bg);
+    border: 1px solid var(--em-border);
+    border-radius: var(--radius-control);
+    padding: 0.75rem;
+    color: var(--em-ink);
+  }
+
+  .em-preview.is-dark {
+    --em-bg: #0F141A;
+    --em-card: #1A212B;
+    --em-well: #121821;
+    --em-ink: #EDF2F7;
+    --em-muted: #9FB0C2;
+    --em-border: rgba(180, 200, 218, 0.16);
+  }
+
+  .em-prev-subject {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+    font-size: 0.72rem;
+    margin-bottom: 0.6rem;
+    color: var(--em-muted);
+  }
+
+  .em-prev-subject strong {
+    color: var(--em-ink);
+  }
+
+  .em-prev-card {
+    background: var(--em-card);
+    border: 1px solid var(--em-border);
+    border-top: 4px solid var(--em-accent);
+    border-radius: 12px;
+    padding: 0.85rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+  }
+
+  .em-prev-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 0.5rem;
+  }
+
+  .em-prev-badge {
+    display: inline-block;
+    font-family: var(--font-mono);
+    font-size: 0.58rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    padding: 0.15rem 0.45rem;
+    border-radius: 999px;
+    background: var(--em-accent);
+    color: #F7FAFC;
+    margin-bottom: 0.35rem;
+  }
+
+  .em-prev-head h4 {
+    margin: 0;
+    font-size: 0.96rem;
+    color: var(--em-ink);
+  }
+
+  .em-prev-head small {
+    color: var(--em-muted);
+    font-size: 0.72rem;
+  }
+
+  .em-prev-stats {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.45rem;
+  }
+
+  .em-prev-stats > div {
+    background: var(--em-well);
+    border: 1px solid var(--em-border);
+    border-radius: 8px;
+    padding: 0.45rem 0.55rem;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .em-prev-stats span {
+    font-size: 0.62rem;
+    color: var(--em-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+  }
+
+  .em-prev-stats strong {
+    font-size: 0.95rem;
+    color: var(--em-ink);
+  }
+
+  .em-prev-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.45rem;
+  }
+
+  @media (max-width: 520px) {
+    .em-prev-grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
+  .em-prev-grid > div {
+    background: var(--em-well);
+    border: 1px solid var(--em-border);
+    border-radius: 8px;
+    padding: 0.4rem 0.55rem;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  .em-prev-grid span {
+    font-size: 0.6rem;
+    color: var(--em-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+  }
+
+  .em-prev-grid strong {
+    font-size: 0.78rem;
+    color: var(--em-ink);
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .em-prev-notes {
+    background: var(--em-well);
+    border-left: 3px solid var(--em-accent);
+    border-radius: 6px;
+    padding: 0.5rem 0.65rem;
+    font-size: 0.74rem;
+    color: var(--em-ink);
+  }
+
+  .em-prev-ctas {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+  }
+
+  .em-cta-solid {
+    font-size: 0.68rem;
+    font-weight: 600;
+    padding: 0.35rem 0.65rem;
+    border-radius: 7px;
+    background: var(--em-accent);
+    color: #F7FAFC;
+  }
+
+  .em-cta-ghost {
+    font-size: 0.68rem;
+    font-weight: 600;
+    padding: 0.35rem 0.65rem;
+    border-radius: 7px;
+    border: 1px solid var(--em-border);
+    color: var(--em-ink);
+    background: var(--em-well);
+  }
+
+  .em-prev-foot {
+    border-top: 1px solid var(--em-border);
+    padding-top: 0.5rem;
+    font-size: 0.66rem;
+    color: var(--em-muted);
+  }
+</style>

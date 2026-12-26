@@ -17,7 +17,8 @@
     Sparkles,
     Wallet
   } from '@lucide/svelte';
-  import { apiFetch, appHref, getToken, tr, type UserProfile } from '#lib/school.svelte';
+  import BrowserAiStrip from '#lib/components/os/BrowserAiStrip.svelte';
+  import { apiFetch, appHref, getActiveTenantId, getToken, tr, type UserProfile } from '#lib/school.svelte';
 
   let { user, compact = false }: { user: UserProfile; compact?: boolean } = $props();
 
@@ -79,6 +80,7 @@
   let waConfig = $state<{ provider?: string; enabled?: boolean; displayPhone?: string } | null>(null);
   let gwConfig = $state<{ provider?: string; mode?: string; enabled?: boolean; readyForCheckout?: boolean } | null>(null);
   let enquiryCount = $state(0);
+  let enquiriesList = $state<any[]>([]);
 
   function fmtBytes(bytes?: number): string {
     if (!bytes || !Number.isFinite(bytes)) return '0 GB';
@@ -156,7 +158,8 @@
       const aiRaw = svcResults.find((r) => r.status.key === 'ai')?.raw;
       aiInfo = aiRaw ? { model: aiRaw.model, ollama: aiRaw.ollama, llamaServer: aiRaw.llamaServer } : null;
       waConfig = enqCfg?.config || null;
-      enquiryCount = Array.isArray(enqList?.enquiries) ? enqList.enquiries.length : 0;
+      enquiriesList = Array.isArray(enqList?.enquiries) ? enqList.enquiries : [];
+      enquiryCount = enquiriesList.length;
       gwConfig = gwRes?.config || null;
       lastChecked = new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
     } finally {
@@ -429,6 +432,14 @@
             </div>
           </div>
         {/if}
+
+        <BrowserAiStrip
+          context="admin"
+          tenantId={getActiveTenantId()}
+          {metrics}
+          {services}
+          enquiries={enquiriesList}
+        />
       {/if}
     {/if}
   </section>

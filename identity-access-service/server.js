@@ -109,6 +109,7 @@ async function initDb(retries = 10) {
 
         CREATE TABLE IF NOT EXISTS tenants (
           id TEXT PRIMARY KEY,
+          slug TEXT,
           school_name TEXT NOT NULL,
           board TEXT DEFAULT 'Telangana SSC / CBSE',
           udise_code TEXT DEFAULT '36090100101',
@@ -123,11 +124,13 @@ async function initDb(retries = 10) {
           active BOOLEAN DEFAULT TRUE,
           created_at TIMESTAMPTZ DEFAULT NOW()
         );
+        ALTER TABLE tenants ADD COLUMN IF NOT EXISTS slug TEXT;
         ALTER TABLE tenants ADD COLUMN IF NOT EXISTS site_settings JSONB NOT NULL DEFAULT '{}'::jsonb;
         ALTER TABLE tenants ADD COLUMN IF NOT EXISTS branch_code TEXT;
         ALTER TABLE tenants ADD COLUMN IF NOT EXISTS principal_username TEXT;
         ALTER TABLE tenants ADD COLUMN IF NOT EXISTS address TEXT;
         ALTER TABLE tenants ADD COLUMN IF NOT EXISTS setup_checklist JSONB NOT NULL DEFAULT '{}'::jsonb;
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_tenants_slug ON tenants (LOWER(slug)) WHERE slug IS NOT NULL;
 
         INSERT INTO tenants (id, school_name, board, udise_code, city, state, phone, fee_prefix, academic_year, accent_color, setup_completed)
         VALUES
@@ -210,6 +213,7 @@ async function initDb(retries = 10) {
       await pool.query(
         `UPDATE users SET full_name = 'Juthi Venkata Samba Shiva Rao' WHERE username = 'enterprise.admin' AND full_name = 'Sri Aravind Kumar'`
       );
+      await backfillTenantSlugs();
       console.log('Auth DB schema ready');
       return;
     } catch (err) {
@@ -890,8 +894,40 @@ app.get('/system-metrics', requireAdmin, async (req, res) => {
   }
 });
 
+function slugifyTenant(input, fallback = 'school') {
+  const s = String(input || '')
+    .toLowerCase()
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 60);
+  return s || fallback;
+}
+
+async function generateUniqueSlug(candidate, excludeTenantId = null) {
+  const base = slugifyTenant(candidate, 'school');
+  for (let i = 0; i < 50; i += 1) {
+    const trySlug = i === 0 ? base : `${base.slice(0, 54)}-${i + 1}`;
+    const q = excludeTenantId
+      ? await pool.query('SELECT id FROM tenants WHERE LOWER(slug) = LOWER($1) AND id <> $2 LIMIT 1', [trySlug, excludeTenantId])
+      : await pool.query('SELECT id FROM tenants WHERE LOWER(slug) = LOWER($1) LIMIT 1', [trySlug]);
+    if (q.rows.length === 0) return trySlug;
+  }
+  return `${base.slice(0, 48)}-${Date.now().toString(36).slice(-6)}`;
+}
+
+async function backfillTenantSlugs() {
+  const missing = await pool.query(`SELECT id, school_name FROM tenants WHERE slug IS NULL OR BTRIM(slug) = '' ORDER BY CASE WHEN id = 'TS-WARANGAL-01' THEN 0 ELSE 1 END, created_at ASC`);
+  for (const row of missing.rows) {
+    const preferred = row.id === 'TS-WARANGAL-01' ? 'jananvarta-model' : (row.school_name || row.id);
+    const uniqueSlug = await generateUniqueSlug(preferred, row.id);
+    await pool.query('UPDATE tenants SET slug = $1 WHERE id = $2', [uniqueSlug, row.id]);
+  }
+}
+
 // Multi-Tenant School Management & Onboarding Configuration
-const TENANT_SELECT = `id, school_name AS "schoolName", board, udise_code AS "udiseCode", city, state, phone, fee_prefix AS "feePrefix", academic_year AS "academicYear", accent_color AS "accentColor", setup_completed AS "setupCompleted", COALESCE(site_settings, '{}'::jsonb) AS "siteSettings", branch_code AS "branchCode", principal_username AS "principalUsername", address, COALESCE(setup_checklist, '{}'::jsonb) AS "setupChecklist", active, created_at AS "createdAt"`;
+const TENANT_SELECT = `id, slug, school_name AS "schoolName", board, udise_code AS "udiseCode", city, state, phone, fee_prefix AS "feePrefix", academic_year AS "academicYear", accent_color AS "accentColor", setup_completed AS "setupCompleted", COALESCE(site_settings, '{}'::jsonb) AS "siteSettings", branch_code AS "branchCode", principal_username AS "principalUsername", address, COALESCE(setup_checklist, '{}'::jsonb) AS "setupChecklist", active, created_at AS "createdAt"`;
 
 app.get('/tenants/current', async (req, res) => {
   try {
@@ -912,6 +948,55 @@ app.get('/tenants/current', async (req, res) => {
     res.json({ tenant: r.rows[0] });
   } catch (err) {
     res.status(500).json({ error: 'Failed to load active school configuration', details: err.message });
+  }
+});
+
+app.get('/tenants/by-slug/:slug', async (req, res) => {
+  try {
+    const rawSlug = String(req.params.slug || '').trim().toLowerCase();
+    if (!rawSlug || !/^[a-z0-9][a-z0-9-]{0,79}$/.test(rawSlug)) {
+      return res.status(404).json({ error: 'School not found' });
+    }
+    const r = await pool.query(
+      `SELECT id, slug, school_name AS "schoolName", board, city, state, phone,
+              academic_year AS "academicYear", accent_color AS "accentColor", address,
+              COALESCE(site_settings, '{}'::jsonb) AS "siteSettings"
+       FROM tenants
+       WHERE LOWER(slug) = LOWER($1) AND COALESCE(active, TRUE) = TRUE
+       LIMIT 1`,
+      [rawSlug]
+    );
+    if (r.rows.length === 0) {
+      return res.status(404).json({ error: 'School not found' });
+    }
+    const row = r.rows[0];
+    const rawSite = row.siteSettings && typeof row.siteSettings === 'object' && !Array.isArray(row.siteSettings)
+      ? row.siteSettings
+      : {};
+    const publicSiteSettings = {};
+    if (rawSite.homepage && typeof rawSite.homepage === 'object' && !Array.isArray(rawSite.homepage)) {
+      publicSiteSettings.homepage = rawSite.homepage;
+    }
+    if (rawSite.theme && typeof rawSite.theme === 'object' && !Array.isArray(rawSite.theme)) {
+      publicSiteSettings.theme = rawSite.theme;
+    }
+    res.json({
+      tenant: {
+        id: row.id,
+        slug: row.slug,
+        schoolName: row.schoolName,
+        board: row.board,
+        city: row.city,
+        state: row.state,
+        phone: row.phone,
+        academicYear: row.academicYear,
+        accentColor: row.accentColor,
+        address: row.address || '',
+        siteSettings: publicSiteSettings
+      }
+    });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to load school', details: err.message });
   }
 });
 
@@ -959,6 +1044,9 @@ const HOMEPAGE_CMS_ALLOWLIST = new Set([
   'customAccentHex',
   'defaultTheme'
 ]);
+const THEME_ALLOWLIST = new Set(['preset', 'accentHex', 'radius', 'defaultMode']);
+const THEME_PRESET_REGEX = /^[a-z0-9][a-z0-9_-]{0,39}$/;
+const VALID_THEME_RADIUS = ['sharp', 'rounded', 'soft'];
 const HEX_COLOR_REGEX = /^$|^#[0-9a-fA-F]{6}$/;
 const SAFE_URL_REGEX = /^(\/|#|https?:\/\/|mailto:|tel:)/i;
 const VALID_THEMES = ['light', 'dark', 'system'];
@@ -968,18 +1056,29 @@ const MAX_CMS_STRING_LEN = 500;
 app.put('/tenants/current', requirePrincipal, async (req, res) => {
   try {
     const tid = String(req.headers['x-tenant-id'] || req.user.tenantId || 'TS-WARANGAL-01').trim();
+    const userTid = String(req.user.tenantId || 'TS-WARANGAL-01').trim();
+    const isGlobalAdmin = req.user.role === 'Admin';
+    const isPrimaryTenant = tid === 'TS-WARANGAL-01';
+
+    if (!isGlobalAdmin && tid !== userTid) {
+      return res.status(403).json({ error: 'School Admin (Principal) can only edit their own school tenant' });
+    }
+
     const { schoolName, board, udiseCode, city, state, phone, feePrefix, academicYear, accentColor, setupCompleted, siteSettings } = req.body || {};
     const isSiteObj = Boolean(siteSettings && typeof siteSettings === 'object' && !Array.isArray(siteSettings));
     const hasHomepage = isSiteObj && Object.prototype.hasOwnProperty.call(siteSettings, 'homepage');
+    const hasTheme = isSiteObj && Object.prototype.hasOwnProperty.call(siteSettings, 'theme');
     let otherSiteSettingsJson = null;
     let homepageJson = null;
+    let themeJson = null;
+
+    if (isSiteObj && Buffer.byteLength(JSON.stringify(siteSettings), 'utf8') > MAX_SITE_SETTINGS_BYTES) {
+      return res.status(413).json({ error: 'siteSettings payload exceeds 32KB limit' });
+    }
 
     if (hasHomepage) {
-      if (req.user.role !== 'Admin') {
-        return res.status(403).json({ error: 'Only Admin can edit homepage content' });
-      }
-      if (Buffer.byteLength(JSON.stringify(siteSettings), 'utf8') > MAX_SITE_SETTINGS_BYTES) {
-        return res.status(413).json({ error: 'siteSettings payload exceeds 32KB limit' });
+      if (isPrimaryTenant && !isGlobalAdmin) {
+        return res.status(403).json({ error: 'Only Admin can edit the primary platform homepage' });
       }
       const rawHomepage = siteSettings.homepage;
       if (!rawHomepage || typeof rawHomepage !== 'object' || Array.isArray(rawHomepage)) {
@@ -1027,11 +1126,64 @@ app.put('/tenants/current', requirePrincipal, async (req, res) => {
           sanitizedHomepage[key] = String(val ?? '').slice(0, MAX_CMS_STRING_LEN);
         }
       }
-      const { homepage: _ignored, ...restSiteSettings } = siteSettings;
-      otherSiteSettingsJson = Object.keys(restSiteSettings).length ? JSON.stringify(restSiteSettings) : null;
       homepageJson = JSON.stringify(sanitizedHomepage);
-    } else if (isSiteObj) {
-      otherSiteSettingsJson = JSON.stringify(siteSettings);
+    }
+
+    if (hasTheme) {
+      if (isPrimaryTenant && !isGlobalAdmin) {
+        return res.status(403).json({ error: 'Only Admin can edit the primary platform theme' });
+      }
+      const rawTheme = siteSettings.theme;
+      if (!rawTheme || typeof rawTheme !== 'object' || Array.isArray(rawTheme)) {
+        return res.status(400).json({ error: 'siteSettings.theme must be an object' });
+      }
+      const sanitizedTheme = {};
+      for (const [key, val] of Object.entries(rawTheme)) {
+        if (!THEME_ALLOWLIST.has(key)) continue;
+        if (key === 'preset') {
+          if (val !== null && val !== undefined && typeof val !== 'string') {
+            return res.status(400).json({ error: 'Invalid theme.preset: must be a string' });
+          }
+          const preset = String(val ?? '').trim().toLowerCase();
+          if (preset && !THEME_PRESET_REGEX.test(preset)) {
+            return res.status(400).json({ error: 'Invalid theme.preset: use lowercase letters, digits, hyphens, or underscores' });
+          }
+          sanitizedTheme.preset = preset;
+        } else if (key === 'accentHex') {
+          if (val !== null && val !== undefined && typeof val !== 'string') {
+            return res.status(400).json({ error: 'Invalid theme.accentHex: must be a string' });
+          }
+          const hex = String(val ?? '').trim();
+          if (!HEX_COLOR_REGEX.test(hex)) {
+            return res.status(400).json({ error: 'Invalid theme.accentHex: must be empty or a 6-digit hex color (e.g. #1b4332)' });
+          }
+          sanitizedTheme.accentHex = hex;
+        } else if (key === 'radius') {
+          if (typeof val !== 'string') {
+            return res.status(400).json({ error: "Invalid theme.radius: must be 'sharp', 'rounded', or 'soft'" });
+          }
+          const radius = val.trim().toLowerCase();
+          if (!VALID_THEME_RADIUS.includes(radius)) {
+            return res.status(400).json({ error: "Invalid theme.radius: must be 'sharp', 'rounded', or 'soft'" });
+          }
+          sanitizedTheme.radius = radius;
+        } else if (key === 'defaultMode') {
+          if (typeof val !== 'string') {
+            return res.status(400).json({ error: "Invalid theme.defaultMode: must be 'light', 'dark', or 'system'" });
+          }
+          const mode = val.trim().toLowerCase();
+          if (!VALID_THEMES.includes(mode)) {
+            return res.status(400).json({ error: "Invalid theme.defaultMode: must be 'light', 'dark', or 'system'" });
+          }
+          sanitizedTheme.defaultMode = mode;
+        }
+      }
+      themeJson = JSON.stringify(sanitizedTheme);
+    }
+
+    if (isSiteObj) {
+      const { homepage: _h, theme: _t, ...restSiteSettings } = siteSettings;
+      otherSiteSettingsJson = Object.keys(restSiteSettings).length ? JSON.stringify(restSiteSettings) : null;
     }
 
     const r = await pool.query(
@@ -1046,19 +1198,44 @@ app.put('/tenants/current', requirePrincipal, async (req, res) => {
            academic_year = COALESCE($8, academic_year),
            accent_color = COALESCE($9, accent_color),
            setup_completed = COALESCE($10, setup_completed),
-           site_settings = CASE
-             WHEN $12::jsonb IS NULL THEN COALESCE(site_settings, '{}'::jsonb) || COALESCE($11::jsonb, '{}'::jsonb)
-             ELSE jsonb_set(
-               COALESCE(site_settings, '{}'::jsonb) || COALESCE($11::jsonb, '{}'::jsonb),
-               '{homepage}',
-               CASE
-                 WHEN jsonb_typeof(site_settings->'homepage') = 'object' THEN site_settings->'homepage'
-                 ELSE '{}'::jsonb
-               END || $12::jsonb,
-               true
-             )
-           END
-       WHERE id = $13
+           site_settings = (
+             CASE
+               WHEN $13::jsonb IS NULL THEN
+                 CASE
+                   WHEN $12::jsonb IS NULL THEN COALESCE(site_settings, '{}'::jsonb) || COALESCE($11::jsonb, '{}'::jsonb)
+                   ELSE jsonb_set(
+                     COALESCE(site_settings, '{}'::jsonb) || COALESCE($11::jsonb, '{}'::jsonb),
+                     '{homepage}',
+                     CASE
+                       WHEN jsonb_typeof(site_settings->'homepage') = 'object' THEN site_settings->'homepage'
+                       ELSE '{}'::jsonb
+                     END || $12::jsonb,
+                     true
+                   )
+                 END
+               ELSE jsonb_set(
+                 CASE
+                   WHEN $12::jsonb IS NULL THEN COALESCE(site_settings, '{}'::jsonb) || COALESCE($11::jsonb, '{}'::jsonb)
+                   ELSE jsonb_set(
+                     COALESCE(site_settings, '{}'::jsonb) || COALESCE($11::jsonb, '{}'::jsonb),
+                     '{homepage}',
+                     CASE
+                       WHEN jsonb_typeof(site_settings->'homepage') = 'object' THEN site_settings->'homepage'
+                       ELSE '{}'::jsonb
+                     END || $12::jsonb,
+                     true
+                   )
+                 END,
+                 '{theme}',
+                 CASE
+                   WHEN jsonb_typeof(site_settings->'theme') = 'object' THEN site_settings->'theme'
+                   ELSE '{}'::jsonb
+                 END || $13::jsonb,
+                 true
+               )
+             END
+           )
+       WHERE id = $14
        RETURNING ${TENANT_SELECT}`,
       [
         schoolName || null, board || null, udiseCode || null, city || null,
@@ -1066,13 +1243,17 @@ app.put('/tenants/current', requirePrincipal, async (req, res) => {
         accentColor || null, typeof setupCompleted === 'boolean' ? setupCompleted : null,
         otherSiteSettingsJson,
         homepageJson,
+        themeJson,
         tid
       ]
     );
     if (r.rows.length === 0) return res.status(404).json({ error: 'Tenant school not found' });
     await pool.query('INSERT INTO auth_audit_logs (username, role, action) VALUES ($1, $2, $3)', [req.user.username, req.user.role, `UPDATE_TENANT_${tid}`]);
     if (hasHomepage) {
-      await pool.query('INSERT INTO auth_audit_logs (username, role, action) VALUES ($1, $2, $3)', [req.user.username, req.user.role, 'UPDATE_HOMEPAGE_CMS']);
+      await pool.query('INSERT INTO auth_audit_logs (username, role, action) VALUES ($1, $2, $3)', [req.user.username, req.user.role, `UPDATE_HOMEPAGE_CMS_${tid}`]);
+    }
+    if (hasTheme) {
+      await pool.query('INSERT INTO auth_audit_logs (username, role, action) VALUES ($1, $2, $3)', [req.user.username, req.user.role, `UPDATE_SITE_THEME_${tid}`]);
     }
     res.json({ tenant: r.rows[0] });
   } catch (err) {
@@ -1082,14 +1263,15 @@ app.put('/tenants/current', requirePrincipal, async (req, res) => {
 
 app.post('/tenants', requirePrincipal, async (req, res) => {
   try {
-    const { id, schoolName, board, udiseCode, city, academicYear, feePrefix } = req.body || {};
+    const { id, slug, schoolName, board, udiseCode, city, academicYear, feePrefix } = req.body || {};
     if (!id || !schoolName) return res.status(400).json({ error: 'Tenant id and schoolName are required' });
     const cleanId = String(id).trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '-');
+    const uniqueSlug = await generateUniqueSlug(slug || schoolName || cleanId);
     const r = await pool.query(
-      `INSERT INTO tenants (id, school_name, board, udise_code, city, academic_year, fee_prefix, setup_completed)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, FALSE)
+      `INSERT INTO tenants (id, slug, school_name, board, udise_code, city, academic_year, fee_prefix, setup_completed)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, FALSE)
        RETURNING ${TENANT_SELECT}`,
-      [cleanId, schoolName.trim(), board || 'Telangana SSC / CBSE', udiseCode || '36090100999', city || 'Hyderabad', academicYear || '2026-27', feePrefix || 'RCPT']
+      [cleanId, uniqueSlug, schoolName.trim(), board || 'Telangana SSC / CBSE', udiseCode || '36090100999', city || 'Hyderabad', academicYear || '2026-27', feePrefix || 'RCPT']
     );
     const defaultPass = await bcrypt.hash('password123', 10);
     const adminUsername = `principal.${cleanId.toLowerCase().replace(/[^a-z0-9]/g, '')}`;

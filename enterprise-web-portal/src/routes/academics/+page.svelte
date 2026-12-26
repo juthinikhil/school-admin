@@ -137,7 +137,7 @@
                   <td style="display: flex; gap: 5px;">
                     {#if isTeacher}
                       <button class="btn btn-sm" type="button" onclick={() => { formState = { ...c, _editing: c.id }; drawer = 'course'; }}>Edit</button>
-                      <button class="btn btn-danger btn-sm" type="button" onclick={async () => { await apiFetch(`/api/academic/courses/${encodeURIComponent(c.id)}`, { method: 'DELETE' }); showToast('Deleted'); loadAll(); }}>Delete</button>
+                      <button class="btn btn-danger btn-sm" type="button" onclick={async () => { try { await apiFetch(`/api/academic/courses/${encodeURIComponent(c.id)}`, { method: 'DELETE' }); showToast('Deleted'); loadAll(); } catch (err: any) { showToast(err?.message || 'Delete failed', true); } }}>Delete</button>
                     {:else}
                       <span class="badge info">Read-Only</span>
                     {/if}
@@ -165,7 +165,7 @@
                   <td style="display: flex; gap: 5px;">
                     {#if isTeacher}
                       <button class="btn btn-sm" type="button" onclick={() => { formState = { ...a, _editing: a.id }; drawer = 'asgn'; }}>Edit</button>
-                      <button class="btn btn-danger btn-sm" type="button" onclick={async () => { await apiFetch(`/api/academic/assignments/${encodeURIComponent(a.id)}`, { method: 'DELETE' }); showToast('Deleted'); loadAll(); }}>Delete</button>
+                      <button class="btn btn-danger btn-sm" type="button" onclick={async () => { try { await apiFetch(`/api/academic/assignments/${encodeURIComponent(a.id)}`, { method: 'DELETE' }); showToast('Deleted'); loadAll(); } catch (err: any) { showToast(err?.message || 'Delete failed', true); } }}>Delete</button>
                     {:else if canSubmit}
                       <button class="btn btn-soft btn-sm" type="button" onclick={() => { formState = { assignmentId: a.id, content: '' }; drawer = 'submit'; }}>Submit</button>
                     {:else}
@@ -191,7 +191,7 @@
                 <small>{r.teacherName} · {r.recapDate}</small>
               </div>
               {#if canRecap}
-                <button class="btn btn-danger btn-sm" type="button" onclick={async () => { await apiFetch(`/api/academic/recaps/${r.id}`, { method: 'DELETE' }); showToast('Deleted'); loadAll(); }}>Delete</button>
+                <button class="btn btn-danger btn-sm" type="button" onclick={async () => { try { await apiFetch(`/api/academic/recaps/${r.id}`, { method: 'DELETE' }); showToast('Deleted'); loadAll(); } catch (err: any) { showToast(err?.message || 'Delete failed', true); } }}>Delete</button>
               {:else}
                 <span class="badge good">Logged</span>
               {/if}
@@ -249,7 +249,7 @@
                   <td style="display: flex; gap: 5px;">
                     {#if isTeacher && !g.reportLocked}
                       <button class="btn btn-sm" type="button" onclick={() => { formState = { ...g, _editing: g.id }; drawer = 'grade'; }}>Edit</button>
-                      <button class="btn btn-danger btn-sm" type="button" onclick={async () => { try { await apiFetch(`/api/academic/grades/${g.id}`, { method: 'DELETE' }); showToast('Deleted'); loadAll(); } catch (err: any) { showToast(err.message, true); } }}>Delete</button>
+                      <button class="btn btn-danger btn-sm" type="button" onclick={async () => { try { await apiFetch(`/api/academic/grades/${g.id}`, { method: 'DELETE' }); showToast('Deleted'); loadAll(); } catch (err: any) { showToast(err?.message || 'Delete failed', true); } }}>Delete</button>
                     {:else}
                       <span class="badge info">{g.reportLocked ? 'Locked' : 'Verified'}</span>
                     {/if}
@@ -341,7 +341,7 @@
                   <button class="btn btn-soft btn-sm" type="button" onclick={async () => { await apiFetch(`/api/academic/syllabus/${t.id}`, { method: 'PATCH', body: JSON.stringify({ status: 'Completed', completionPct: 100 }) }); showToast('Marked Completed'); loadAll(); }}>Mark Complete</button>
                 {/if}
                 {#if canRecap}
-                  <button class="btn btn-danger btn-sm" type="button" onclick={async () => { await apiFetch(`/api/academic/syllabus/${t.id}`, { method: 'DELETE' }); showToast('Removed'); loadAll(); }}>✕</button>
+                  <button class="btn btn-danger btn-sm" type="button" onclick={async () => { try { await apiFetch(`/api/academic/syllabus/${t.id}`, { method: 'DELETE' }); showToast('Removed'); loadAll(); } catch (err: any) { showToast(err?.message || 'Delete failed', true); } }}>✕</button>
                 {/if}
               </div>
             </div>

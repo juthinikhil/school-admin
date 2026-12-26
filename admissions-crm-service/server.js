@@ -19,10 +19,16 @@ const DATABASE_URL = process.env.DATABASE_URL || 'postgresql://user:password@pos
 const AUTH_URL = process.env.AUTH_URL || 'http://identity-access-service:4000';
 const BILLING_URL = process.env.BILLING_URL || 'http://finance-billing-service:4003';
 const NOTIFY_URL = process.env.NOTIFY_URL || 'http://alerts-notification-service:4007';
+const PUBLIC_APP_URL = (process.env.PUBLIC_APP_URL || process.env.FRONTEND_URL || 'http://localhost:3000').replace(/\/$/, '');
 const WHATSAPP_BRIDGE_URL = (process.env.WHATSAPP_BRIDGE_URL || 'http://whatsapp-bridge-service:4009').replace(/\/$/, '');
 const WHATSAPP_INTERNAL_SECRET = process.env.WHATSAPP_INTERNAL_SECRET || '';
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 const VALID_WA_PROVIDERS = ['wa_link', 'meta_cloud', 'webhook', 'baileys_qr'];
+const VALID_EMAIL_CARD_THEMES = ['light', 'dark'];
+const DEFAULT_EMAIL_SUBJECT_TEMPLATE = 'New Enquiry [{{applicationNo}}] — {{guardianName}} · {{brandName}}';
+const DEFAULT_EMAIL_CARD_TITLE = 'New Website Enquiry';
+const DEFAULT_EMAIL_FOOTER_NOTE = 'Sent automatically from your Jananvarta School OS Enquiry Console.';
 
 const publicEnquiryRateLimiter = createRateLimiter({
   windowMs: 15 * 60_000,
@@ -106,11 +112,19 @@ async function initDb(retries = 10) {
           auto_notify_owner BOOLEAN NOT NULL DEFAULT TRUE,
           auto_notify_email BOOLEAN NOT NULL DEFAULT TRUE,
           auto_notify_visitor_email BOOLEAN NOT NULL DEFAULT TRUE,
+          email_subject_template TEXT NOT NULL DEFAULT 'New Enquiry [{{applicationNo}}] — {{guardianName}} · {{brandName}}',
+          email_card_title TEXT NOT NULL DEFAULT 'New Website Enquiry',
+          email_card_theme TEXT NOT NULL DEFAULT 'light',
+          email_footer_note TEXT NOT NULL DEFAULT 'Sent automatically from your Jananvarta School OS Enquiry Console.',
           updated_by TEXT NOT NULL DEFAULT 'system',
           updated_at TIMESTAMPTZ DEFAULT NOW()
         );
         ALTER TABLE enquiry_whatsapp_config ADD COLUMN IF NOT EXISTS auto_notify_email BOOLEAN NOT NULL DEFAULT TRUE;
         ALTER TABLE enquiry_whatsapp_config ADD COLUMN IF NOT EXISTS auto_notify_visitor_email BOOLEAN NOT NULL DEFAULT TRUE;
+        ALTER TABLE enquiry_whatsapp_config ADD COLUMN IF NOT EXISTS email_subject_template TEXT NOT NULL DEFAULT 'New Enquiry [{{applicationNo}}] — {{guardianName}} · {{brandName}}';
+        ALTER TABLE enquiry_whatsapp_config ADD COLUMN IF NOT EXISTS email_card_title TEXT NOT NULL DEFAULT 'New Website Enquiry';
+        ALTER TABLE enquiry_whatsapp_config ADD COLUMN IF NOT EXISTS email_card_theme TEXT NOT NULL DEFAULT 'light';
+        ALTER TABLE enquiry_whatsapp_config ADD COLUMN IF NOT EXISTS email_footer_note TEXT NOT NULL DEFAULT 'Sent automatically from your Jananvarta School OS Enquiry Console.';
         INSERT INTO enquiry_whatsapp_config (tenant_id)
         VALUES ('TS-WARANGAL-01')
         ON CONFLICT (tenant_id) DO NOTHING;
@@ -178,6 +192,10 @@ async function getEnquiryWaConfig(tenantId) {
     auto_notify_owner: true,
     auto_notify_email: true,
     auto_notify_visitor_email: true,
+    email_subject_template: DEFAULT_EMAIL_SUBJECT_TEMPLATE,
+    email_card_title: DEFAULT_EMAIL_CARD_TITLE,
+    email_card_theme: 'light',
+    email_footer_note: DEFAULT_EMAIL_FOOTER_NOTE,
     updated_by: 'system',
     updated_at: null
   };
@@ -207,6 +225,10 @@ function sanitizeEnquiryWaConfig(row, includeAdmin = false) {
     autoNotifyOwner: Boolean(row.auto_notify_owner),
     autoNotifyEmail: row.auto_notify_email !== false,
     autoNotifyVisitorEmail: row.auto_notify_visitor_email !== false,
+    emailSubjectTemplate: row.email_subject_template || DEFAULT_EMAIL_SUBJECT_TEMPLATE,
+    emailCardTitle: row.email_card_title || DEFAULT_EMAIL_CARD_TITLE,
+    emailCardTheme: row.email_card_theme === 'dark' ? 'dark' : 'light',
+    emailFooterNote: row.email_footer_note || DEFAULT_EMAIL_FOOTER_NOTE,
     updatedBy: row.updated_by || 'system',
     updatedAt: row.updated_at || null
   };
@@ -339,21 +361,196 @@ async function dispatchOwnerWhatsapp(cfg, enquiry) {
   }
 }
 
+function replaceEnquiryPlaceholders(template, vars = {}) {
+  return String(template || '').replace(/\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/g, (_match, key) => {
+    if (Object.prototype.hasOwnProperty.call(vars, key) && vars[key] !== undefined && vars[key] !== null) {
+      return String(vars[key]);
+    }
+    return '';
+  });
+}
+
+function normalizeWaDigits(raw) {
+  const digits = String(raw || '').replace(/[^0-9]/g, '');
+  if (digits.length === 10) return `91${digits}`;
+  return digits;
+}
+
+async function fetchTenantBranding(tenantId = 'TS-WARANGAL-01') {
+  try {
+    const r = await fetch(`${AUTH_URL}/tenants/current`, {
+      headers: { 'X-Tenant-Id': tenantId },
+      signal: AbortSignal.timeout(3000)
+    });
+    if (r.ok) {
+      const data = await r.json().catch(() => ({}));
+      if (data?.tenant) return data.tenant;
+    }
+  } catch {}
+  return {
+    id: tenantId,
+    schoolName: 'Jananvarta School OS',
+    accentColor: '#1b4332',
+    siteSettings: {}
+  };
+}
+
+async function fetchEnquiryStats(tenantId = 'TS-WARANGAL-01') {
+  try {
+    const r = await pool.query(
+      `SELECT
+         COUNT(*)::int AS total,
+         COUNT(*) FILTER (WHERE COALESCE(source, 'Walk-in') = 'Homepage')::int AS homepage,
+         COUNT(*) FILTER (WHERE stage IN ('Enquiry', 'Document Check', 'Assessment', 'Waitlisted'))::int AS pending
+       FROM admission_enquiries
+       WHERE COALESCE(tenant_id, 'TS-WARANGAL-01') = $1`,
+      [tenantId]
+    );
+    const row = r.rows[0] || {};
+    return {
+      total: Number(row.total || 0),
+      homepage: Number(row.homepage || 0),
+      pending: Number(row.pending || 0)
+    };
+  } catch {
+    return { total: 0, homepage: 0, pending: 0 };
+  }
+}
+
+function buildEnquiryDashboardEmail({ cfg, enquiry, tenantInfo, stats, isVisitor = false }) {
+  const siteSettings = tenantInfo?.siteSettings && typeof tenantInfo.siteSettings === 'object' ? tenantInfo.siteSettings : {};
+  const brandName = String(
+    siteSettings.homepage?.brandName || tenantInfo?.schoolName || 'Jananvarta School OS'
+  ).trim() || 'Jananvarta School OS';
+  const rawAccent = String(
+    siteSettings.theme?.accentHex || siteSettings.homepage?.customAccentHex || tenantInfo?.accentColor || ''
+  ).trim();
+  const accentHex = HEX_COLOR_RE.test(rawAccent) ? rawAccent : '#1b4332';
+  const themeMode = cfg?.email_card_theme === 'dark' ? 'dark' : 'light';
+  const supportHours = String(cfg?.support_hours || 'Mon–Sat · 9:00 AM – 7:00 PM IST').trim();
+  const displayPhone = String(cfg?.display_phone || '+91 70368 88559').trim();
+  const supportEmail = String(cfg?.contact_email || 'juthi.rao.97@gmail.com').trim();
+  const sourceLabel = String(enquiry.source || 'Homepage').trim();
+
+  const vars = {
+    guardianName: String(enquiry.guardianName || '').trim(),
+    studentName: String(enquiry.studentName || '').trim(),
+    applicationNo: String(enquiry.applicationNo || '').trim(),
+    guardianPhone: String(enquiry.guardianPhone || '').trim(),
+    guardianEmail: String(enquiry.guardianEmail || '').trim(),
+    source: sourceLabel,
+    notes: String(enquiry.notes || '—').trim(),
+    brandName,
+    supportHours
+  };
+
+  const subjectTpl = isVisitor
+    ? `Enquiry Received [{{applicationNo}}] — {{brandName}}`
+    : (cfg?.email_subject_template || DEFAULT_EMAIL_SUBJECT_TEMPLATE);
+  const subject = replaceEnquiryPlaceholders(subjectTpl, vars).replace(/[\r\n]+/g, ' ').trim().slice(0, 200)
+    || `Enquiry [${vars.applicationNo}] — ${brandName}`;
+
+  const title = isVisitor
+    ? 'Enquiry Received'
+    : (replaceEnquiryPlaceholders(cfg?.email_card_title || DEFAULT_EMAIL_CARD_TITLE, vars).replace(/[\r\n]+/g, ' ').trim().slice(0, 120) || DEFAULT_EMAIL_CARD_TITLE);
+
+  const subtitle = isVisitor
+    ? `Thank you for reaching out, ${vars.guardianName || 'Guest'}. We have received your enquiry and our team will contact you shortly.`
+    : `Submitted via ${sourceLabel} · Reference ${vars.applicationNo || '—'}`;
+
+  const badge = isVisitor
+    ? 'Received'
+    : (vars.applicationNo === 'TEST-WA' ? 'Test Check' : sourceLabel);
+
+  const footerNote = replaceEnquiryPlaceholders(
+    cfg?.email_footer_note || DEFAULT_EMAIL_FOOTER_NOTE,
+    vars
+  ).replace(/[\r\n]+/g, ' ').trim().slice(0, 240);
+
+  const fields = isVisitor
+    ? [
+        { label: 'Reference No', value: vars.applicationNo || '—' },
+        { label: 'Name', value: vars.guardianName || '—' },
+        { label: 'School / Student', value: vars.studentName || '—' },
+        { label: 'Support Phone', value: displayPhone },
+        { label: 'Support Email', value: supportEmail },
+        { label: 'Support Hours', value: supportHours }
+      ]
+    : [
+        { label: 'Reference No', value: vars.applicationNo || '—' },
+        { label: 'Guardian / Contact', value: vars.guardianName || '—' },
+        { label: 'School / Student', value: vars.studentName || '—' },
+        { label: 'Class / Scope', value: String(enquiry.targetGrade || '—').trim() },
+        { label: 'Phone', value: vars.guardianPhone || '—' },
+        { label: 'Email', value: vars.guardianEmail || 'Not provided' },
+        { label: 'Source', value: sourceLabel },
+        { label: 'Stage', value: String(enquiry.stage || 'Enquiry').trim() }
+      ];
+
+  const ctaButtons = [];
+  if (isVisitor) {
+    const schoolWaDigits = normalizeWaDigits(cfg?.whatsapp_number || '+917036888559');
+    const schoolTel = displayPhone.replace(/[^0-9+]/g, '');
+    if (schoolWaDigits.length >= 10) {
+      ctaButtons.push({ label: 'Message on WhatsApp ↗', href: `https://wa.me/${schoolWaDigits}`, variant: 'primary' });
+    }
+    if (schoolTel) {
+      ctaButtons.push({ label: 'Call Support', href: `tel:${schoolTel}`, variant: 'secondary' });
+    }
+  } else {
+    const visitorWaDigits = normalizeWaDigits(enquiry.guardianPhone || '');
+    const visitorTel = String(enquiry.guardianPhone || '').replace(/[^0-9+]/g, '');
+    if (visitorWaDigits.length >= 10) {
+      ctaButtons.push({ label: 'Reply on WhatsApp ↗', href: `https://wa.me/${visitorWaDigits}`, variant: 'primary' });
+    }
+    if (visitorTel) {
+      ctaButtons.push({ label: 'Call Visitor', href: `tel:${visitorTel}`, variant: 'secondary' });
+    }
+    if (/^https?:\/\//i.test(PUBLIC_APP_URL)) {
+      ctaButtons.push({ label: 'Open Admin Inbox →', href: `${PUBLIC_APP_URL}/admin?tab=enquiry`, variant: 'secondary' });
+    }
+  }
+
+  const templateData = {
+    subject,
+    title,
+    schoolName: brandName,
+    accentHex,
+    themeMode,
+    subtitle,
+    badge,
+    fields,
+    notes: enquiry.notes ? String(enquiry.notes).trim().slice(0, 1200) : '',
+    stats: isVisitor
+      ? []
+      : [
+          { label: 'Total Enquiries', value: String(stats?.total ?? 0) },
+          { label: 'Homepage Leads', value: String(stats?.homepage ?? 0) },
+          { label: 'Pending Review', value: String(stats?.pending ?? 0) }
+        ],
+    ctaButtons,
+    footerNote
+  };
+
+  return templateData;
+}
+
 async function dispatchVisitorAckEmail(cfg, enquiry, tenantId = 'TS-WARANGAL-01') {
   const to = String(enquiry.guardianEmail || '').trim();
   if (!cfg?.enabled || cfg.auto_notify_visitor_email === false || !EMAIL_RE.test(to)) {
     return { sent: false, reason: 'disabled_or_no_email' };
   }
-  const waDigits = String(cfg.whatsapp_number || '+917036888559').replace(/[^0-9]/g, '');
+  const tenantInfo = await fetchTenantBranding(tenantId);
+  const templateData = buildEnquiryDashboardEmail({ cfg, enquiry, tenantInfo, stats: null, isVisitor: true });
+  const waDigits = normalizeWaDigits(cfg.whatsapp_number || '+917036888559');
   const waLink = waDigits ? `https://wa.me/${waDigits}` : '';
   const displayPhone = cfg.display_phone || '+91 70368 88559';
   const supportEmail = cfg.contact_email || 'juthi.rao.97@gmail.com';
   const supportHours = cfg.support_hours || 'Mon–Sat · 9:00 AM – 7:00 PM IST';
-  const subject = `Enquiry Received — ${enquiry.applicationNo} | Jananvarta School OS`;
   const lines = [
     `Namaste ${enquiry.guardianName},`,
     '',
-    'Thank you for reaching out to Jananvarta School OS. We have received your enquiry and our team will contact you shortly.',
+    `Thank you for reaching out to ${templateData.schoolName}. We have received your enquiry and our team will contact you shortly.`,
     '',
     `Reference No: ${enquiry.applicationNo}`,
     `Name: ${enquiry.guardianName}`,
@@ -365,9 +562,8 @@ async function dispatchVisitorAckEmail(cfg, enquiry, tenantId = 'TS-WARANGAL-01'
     waLink ? `WhatsApp: ${waLink}` : '',
     '',
     'Warm regards,',
-    'Jananvarta School OS Team'
+    `${templateData.schoolName} Team`
   ].filter((l, i, arr) => !(l === '' && arr[i - 1] === ''));
-  const title = `Enquiry Received — ${enquiry.applicationNo}`;
   const message = lines.join('\n');
 
   try {
@@ -376,15 +572,17 @@ async function dispatchVisitorAckEmail(cfg, enquiry, tenantId = 'TS-WARANGAL-01'
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${internalJwt}`
+        Authorization: `Bearer ${internalJwt}`,
+        'X-Tenant-Id': tenantId
       },
       body: JSON.stringify({
         to,
         toName: enquiry.guardianName,
-        subject,
-        title,
+        subject: templateData.subject,
+        title: templateData.title,
         message,
-        eventKey: 'enquiry_visitor_ack'
+        eventKey: 'enquiry_visitor_ack',
+        templateData
       }),
       signal: AbortSignal.timeout(8000)
     });
@@ -402,17 +600,23 @@ async function dispatchVisitorAckEmail(cfg, enquiry, tenantId = 'TS-WARANGAL-01'
 }
 
 async function dispatchOwnerNotifications(cfg, enquiry, tenantId = 'TS-WARANGAL-01') {
-  const whatsappDispatch = await dispatchOwnerWhatsapp(cfg, enquiry);
+  const [whatsappDispatch, tenantInfo, stats] = await Promise.all([
+    dispatchOwnerWhatsapp(cfg, enquiry),
+    fetchTenantBranding(tenantId),
+    fetchEnquiryStats(tenantId)
+  ]);
   const wantEmail = Boolean(cfg.enabled && cfg.auto_notify_email !== false && cfg.contact_email && String(cfg.contact_email).includes('@'));
   const wantCentralWa = Boolean(cfg.enabled && cfg.auto_notify_owner && !whatsappDispatch.sent);
   const channels = ['in_app'];
   if (wantEmail) channels.push('email');
   if (wantCentralWa) channels.push('whatsapp');
 
-  const visitorDigits = String(enquiry.guardianPhone || '').replace(/[^0-9]/g, '');
-  const replyLink = visitorDigits.length >= 10
-    ? `https://wa.me/${visitorDigits.length === 10 ? `91${visitorDigits}` : visitorDigits}`
-    : '';
+  const emailTemplate = wantEmail
+    ? buildEnquiryDashboardEmail({ cfg, enquiry, tenantInfo, stats, isVisitor: false })
+    : null;
+
+  const visitorDigits = normalizeWaDigits(enquiry.guardianPhone || '');
+  const replyLink = visitorDigits.length >= 10 ? `https://wa.me/${visitorDigits}` : '';
   const summaryLines = [
     `Reference: ${enquiry.applicationNo}`,
     `Name: ${enquiry.guardianName}`,
@@ -433,7 +637,8 @@ async function dispatchOwnerNotifications(cfg, enquiry, tenantId = 'TS-WARANGAL-
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${internalJwt}`
+        Authorization: `Bearer ${internalJwt}`,
+        'X-Tenant-Id': tenantId
       },
       body: JSON.stringify({
         title: `New Homepage Enquiry: ${enquiry.guardianName} (${enquiry.applicationNo})`,
@@ -445,7 +650,8 @@ async function dispatchOwnerNotifications(cfg, enquiry, tenantId = 'TS-WARANGAL-
         recipientEmail: wantEmail ? String(cfg.contact_email).trim() : '',
         recipientPhone: wantCentralWa ? String(cfg.whatsapp_number || '').trim() : '',
         channels,
-        tenantId
+        tenantId,
+        ...(emailTemplate ? { emailTemplate } : {})
       }),
       signal: AbortSignal.timeout(8000)
     });
@@ -519,9 +725,20 @@ app.put('/enquiry-config', requireRole(['Admin', 'Principal']), async (req, res)
       welcomeTemplate = prev.welcome_template,
       autoNotifyOwner = prev.auto_notify_owner,
       autoNotifyEmail = prev.auto_notify_email !== false,
-      autoNotifyVisitorEmail = prev.auto_notify_visitor_email !== false
+      autoNotifyVisitorEmail = prev.auto_notify_visitor_email !== false,
+      emailSubjectTemplate = prev.email_subject_template || DEFAULT_EMAIL_SUBJECT_TEMPLATE,
+      emailCardTitle = prev.email_card_title || DEFAULT_EMAIL_CARD_TITLE,
+      emailCardTheme = prev.email_card_theme || 'light',
+      emailFooterNote = prev.email_footer_note || DEFAULT_EMAIL_FOOTER_NOTE
     } = req.body || {};
     const validProvider = VALID_WA_PROVIDERS.includes(provider) ? provider : 'wa_link';
+    const rawCardTheme = String(emailCardTheme ?? 'light').trim().toLowerCase();
+    if (!VALID_EMAIL_CARD_THEMES.includes(rawCardTheme)) {
+      return res.status(400).json({ error: "emailCardTheme must be 'light' or 'dark'" });
+    }
+    const cleanEmailSubject = String(emailSubjectTemplate || '').replace(/[\r\n]+/g, ' ').trim().slice(0, 200) || DEFAULT_EMAIL_SUBJECT_TEMPLATE;
+    const cleanEmailCardTitle = String(emailCardTitle || '').replace(/[\r\n]+/g, ' ').trim().slice(0, 120) || DEFAULT_EMAIL_CARD_TITLE;
+    const cleanEmailFooterNote = String(emailFooterNote || '').replace(/[\r\n]+/g, ' ').trim().slice(0, 240) || DEFAULT_EMAIL_FOOTER_NOTE;
     const cleanWebhookUrl = String(webhookUrl || '').trim();
     if (cleanWebhookUrl && (validProvider === 'webhook' || webhookUrl !== prev.webhook_url)) {
       const check = await validateWebhookUrl(cleanWebhookUrl, false);
@@ -534,8 +751,11 @@ app.put('/enquiry-config', requireRole(['Admin', 'Principal']), async (req, res)
     const r = await pool.query(
       `INSERT INTO enquiry_whatsapp_config
          (tenant_id, enabled, display_phone, whatsapp_number, contact_email, support_hours, provider,
-          phone_number_id, access_token, webhook_url, webhook_verify_token, welcome_template, auto_notify_owner, auto_notify_email, auto_notify_visitor_email, updated_by, updated_at)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,NOW())
+          phone_number_id, access_token, webhook_url, webhook_verify_token, welcome_template,
+          auto_notify_owner, auto_notify_email, auto_notify_visitor_email,
+          email_subject_template, email_card_title, email_card_theme, email_footer_note,
+          updated_by, updated_at)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,NOW())
        ON CONFLICT (tenant_id) DO UPDATE SET
          enabled = EXCLUDED.enabled,
          display_phone = EXCLUDED.display_phone,
@@ -551,6 +771,10 @@ app.put('/enquiry-config', requireRole(['Admin', 'Principal']), async (req, res)
          auto_notify_owner = EXCLUDED.auto_notify_owner,
          auto_notify_email = EXCLUDED.auto_notify_email,
          auto_notify_visitor_email = EXCLUDED.auto_notify_visitor_email,
+         email_subject_template = EXCLUDED.email_subject_template,
+         email_card_title = EXCLUDED.email_card_title,
+         email_card_theme = EXCLUDED.email_card_theme,
+         email_footer_note = EXCLUDED.email_footer_note,
          updated_by = EXCLUDED.updated_by,
          updated_at = NOW()
        RETURNING *`,
@@ -570,6 +794,10 @@ app.put('/enquiry-config', requireRole(['Admin', 'Principal']), async (req, res)
         Boolean(autoNotifyOwner),
         Boolean(autoNotifyEmail),
         Boolean(autoNotifyVisitorEmail),
+        cleanEmailSubject,
+        cleanEmailCardTitle,
+        rawCardTheme,
+        cleanEmailFooterNote,
         req.user.username
       ]
     );
@@ -588,10 +816,12 @@ app.post('/enquiry-config/test', requireRole(['Admin', 'Principal']), async (req
       applicationNo: 'TEST-WA',
       guardianName: 'Test Visitor',
       guardianPhone: cfg.whatsapp_number,
+      guardianEmail: cfg.contact_email,
       studentName: 'Demo School Check',
       targetGrade: 'School OS Enquiry',
+      stage: 'Enquiry',
       source: 'Admin Console Test',
-      notes: 'WhatsApp enquiry integration check.'
+      notes: 'Themed dashboard card email and WhatsApp enquiry integration check.'
     };
     const dispatched = await dispatchOwnerNotifications({ ...cfg, enabled: true, auto_notify_owner: true, auto_notify_email: true }, sample, tenantId);
     const emailNote = dispatched.emailDispatch?.sent
@@ -808,7 +1038,7 @@ app.patch('/enquiries/:id', requireRole(['Principal', 'Staff']), async (req, res
   }
 });
 
-app.delete('/enquiries/:id', requireRole(['Principal']), async (req, res) => {
+app.delete('/enquiries/:id', requireRole(['Principal', 'Staff']), async (req, res) => {
   try {
     const result = await pool.query('DELETE FROM admission_enquiries WHERE id = $1 RETURNING id', [req.params.id]);
     if (result.rows.length === 0) return res.status(404).json({ error: 'Enquiry not found' });

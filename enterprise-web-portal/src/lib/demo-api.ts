@@ -599,12 +599,40 @@ export async function demoApiFetch<T = any>(path: string, options: RequestInit =
 
   if (p.startsWith('/api/auth/tenants')) {
     const tenants = (st as any).tenants || [
-      { id: 'TS-WARANGAL-01', schoolName: 'Telangana State Model High School', board: 'Telangana SSC / CBSE', udiseCode: '36090100101', city: 'Hanamkonda', state: 'Telangana', phone: '+91-870-2450100', feePrefix: 'RCPT', academicYear: '2026-27', accentColor: '#1e3a8a', setupCompleted: true },
-      { id: 'TS-HYD-02', schoolName: 'Deccan Valley High School', board: 'CBSE (Classes 1-10)', udiseCode: '36220400219', city: 'Madhapur, Hyderabad', state: 'Telangana', phone: '+91-40-23114400', feePrefix: 'DVHS', academicYear: '2026-27', accentColor: '#0f766e', setupCompleted: false }
+      { id: 'TS-WARANGAL-01', slug: 'jananvarta-model', schoolName: 'Telangana State Model High School', board: 'Telangana SSC / CBSE', udiseCode: '36090100101', city: 'Hanamkonda', state: 'Telangana', phone: '+91-870-2450100', feePrefix: 'RCPT', academicYear: '2026-27', accentColor: '#1e3a8a', active: true, setupCompleted: true },
+      { id: 'TS-HYD-02', slug: 'deccan-valley-high', schoolName: 'Deccan Valley High School', board: 'CBSE (Classes 1-10)', udiseCode: '36220400219', city: 'Madhapur, Hyderabad', state: 'Telangana', phone: '+91-40-23114400', feePrefix: 'DVHS', academicYear: '2026-27', accentColor: '#0f766e', active: true, setupCompleted: false }
     ];
+    for (const t of tenants) {
+      if (!t.slug) t.slug = t.id === 'TS-WARANGAL-01' ? 'jananvarta-model' : String(t.schoolName || t.id).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+      if (t.active === undefined) t.active = true;
+    }
     (st as any).tenants = tenants;
     const activeTid = (typeof window !== 'undefined' && localStorage.getItem('school_os_enterprise_tenant_id')) || 'TS-WARANGAL-01';
     const cur = tenants.find((t: any) => t.id === activeTid) || tenants[0];
+    const slugMatch = p.match(/^\/api\/auth\/tenants\/by-slug\/([^/]+)$/);
+    if (slugMatch && method === 'GET') {
+      const want = decodeURIComponent(slugMatch[1]).trim().toLowerCase();
+      const found = tenants.find((t: any) => t.active !== false && String(t.slug || '').toLowerCase() === want);
+      if (!found) throw new Error('School not found');
+      return {
+        tenant: {
+          id: found.id,
+          slug: found.slug,
+          schoolName: found.schoolName,
+          board: found.board,
+          city: found.city,
+          state: found.state,
+          phone: found.phone,
+          academicYear: found.academicYear,
+          accentColor: found.accentColor,
+          address: found.address || null,
+          siteSettings: {
+            ...(found.siteSettings?.homepage ? { homepage: found.siteSettings.homepage } : {}),
+            ...(found.siteSettings?.theme ? { theme: found.siteSettings.theme } : {})
+          }
+        }
+      } as T;
+    }
     if (p === '/api/auth/tenants/current' && method === 'GET') return { tenant: cur } as T;
     if (p === '/api/auth/tenants/current' && method === 'PUT') {
       const nextSite = body.siteSettings
@@ -614,6 +642,9 @@ export async function demoApiFetch<T = any>(path: string, options: RequestInit =
             homepage: body.siteSettings.homepage
               ? { ...(cur.siteSettings?.homepage || {}), ...body.siteSettings.homepage }
               : cur.siteSettings?.homepage,
+            theme: body.siteSettings.theme
+              ? { ...(cur.siteSettings?.theme || {}), ...body.siteSettings.theme }
+              : cur.siteSettings?.theme,
             roleAccess: body.siteSettings.roleAccess
               ? { ...(cur.siteSettings?.roleAccess || {}), ...body.siteSettings.roleAccess }
               : cur.siteSettings?.roleAccess
@@ -632,10 +663,30 @@ export async function demoApiFetch<T = any>(path: string, options: RequestInit =
     }
     if (p === '/api/auth/tenants' && method === 'GET') return { tenants, activeTenantId: cur.id } as T;
     if (p === '/api/auth/tenants' && method === 'POST') {
-      const created = { id: String(body.id || `TS-${st.nextId++}`).toUpperCase(), schoolName: body.schoolName || 'New School', board: body.board || 'CBSE', udiseCode: body.udiseCode || '360900001', city: body.city || 'Hyderabad', state: 'Telangana', phone: '+91-40-20001000', feePrefix: 'RCPT', academicYear: '2026-27', accentColor: '#1e3a8a', setupCompleted: false };
+      const id = String(body.id || `TS-${st.nextId++}`).toUpperCase();
+      const baseSlug = String(body.slug || body.schoolName || id).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || id.toLowerCase();
+      let slug = baseSlug;
+      let n = 2;
+      while (tenants.some((t: any) => String(t.slug || '').toLowerCase() === slug)) slug = `${baseSlug}-${n++}`;
+      const created = { id, slug, schoolName: body.schoolName || 'New School', board: body.board || 'CBSE', udiseCode: body.udiseCode || '360900001', city: body.city || 'Hyderabad', state: 'Telangana', phone: '+91-40-20001000', feePrefix: 'RCPT', academicYear: '2026-27', accentColor: '#1e3a8a', active: true, setupCompleted: false };
       tenants.push(created);
       saveState(st);
       return { tenant: created, seededPrincipalUsername: `principal.${created.id.toLowerCase()}` } as T;
+    }
+    const delMatch = p.match(/^\/api\/auth\/tenants\/([^/]+)$/);
+    if (delMatch && method === 'DELETE') {
+      const targetId = decodeURIComponent(delMatch[1]);
+      if (targetId === 'TS-WARANGAL-01') throw new Error('Primary demo branch cannot be deleted');
+      const idx = tenants.findIndex((t: any) => t.id === targetId);
+      if (idx < 0) throw new Error('Branch not found');
+      if (qp.get('hard') === 'true') {
+        tenants.splice(idx, 1);
+        saveState(st);
+        return { deleted: true, hard: true, id: targetId } as T;
+      }
+      tenants[idx].active = false;
+      saveState(st);
+      return { deleted: true, hard: false, id: targetId, active: false } as T;
     }
   }
 
@@ -1495,6 +1546,10 @@ export async function demoApiFetch<T = any>(path: string, options: RequestInit =
     autoNotifyOwner: true,
     autoNotifyEmail: true,
     autoNotifyVisitorEmail: true,
+    emailSubjectTemplate: 'New Enquiry [{{applicationNo}}] — {{guardianName}} · {{brandName}}',
+    emailCardTitle: 'New Website Enquiry',
+    emailCardTheme: 'light',
+    emailFooterNote: 'Sent automatically from your Jananvarta School OS Enquiry Console.',
     updatedBy: 'system',
     updatedAt: new Date().toISOString()
   };
@@ -1519,6 +1574,10 @@ export async function demoApiFetch<T = any>(path: string, options: RequestInit =
         autoNotifyOwner: body.autoNotifyOwner !== undefined ? Boolean(body.autoNotifyOwner) : enqCfg.autoNotifyOwner,
         autoNotifyEmail: body.autoNotifyEmail !== undefined ? Boolean(body.autoNotifyEmail) : enqCfg.autoNotifyEmail,
         autoNotifyVisitorEmail: body.autoNotifyVisitorEmail !== undefined ? Boolean(body.autoNotifyVisitorEmail) : enqCfg.autoNotifyVisitorEmail,
+        emailSubjectTemplate: String(body.emailSubjectTemplate ?? enqCfg.emailSubjectTemplate).trim() || 'New Enquiry [{{applicationNo}}] — {{guardianName}} · {{brandName}}',
+        emailCardTitle: String(body.emailCardTitle ?? enqCfg.emailCardTitle).trim() || 'New Website Enquiry',
+        emailCardTheme: body.emailCardTheme === 'dark' ? 'dark' : 'light',
+        emailFooterNote: String(body.emailFooterNote ?? enqCfg.emailFooterNote).trim(),
         updatedBy: actor.username,
         updatedAt: new Date().toISOString()
       });

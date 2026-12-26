@@ -46,6 +46,8 @@
     apiFetch,
     appHref,
     applyTheme,
+    computeThemeStyle,
+    getActiveTenantId,
     getSiteSettings,
     getStoredUser,
     getTheme,
@@ -63,16 +65,42 @@
     tenantState,
     tr,
     type HomepageSettings,
+    type TenantConfig,
+    type ThemeSettings,
     type UserProfile
   } from '#lib/school.svelte';
 
+  let {
+    tenantOverride = null,
+    isSchoolSite = false
+  }: {
+    tenantOverride?: TenantConfig | null;
+    isSchoolSite?: boolean;
+  } = $props();
+
   const seed = summarizeSeed();
 
-  const site = $derived(getSiteSettings(tenantState.value));
+  const activeTenant = $derived(tenantOverride || tenantState.value);
+  const site = $derived(getSiteSettings(activeTenant));
   const hp = $derived<HomepageSettings>({
     ...DEFAULT_HOMEPAGE_SETTINGS,
     ...(site.homepage || {})
   });
+  const brandLabel = $derived(
+    isSchoolSite && !activeTenant.siteSettings?.homepage?.brandName?.trim()
+      ? activeTenant.schoolName || hp.brandName
+      : hp.brandName
+  );
+  const brandTaglineLabel = $derived(
+    isSchoolSite && !activeTenant.siteSettings?.homepage?.brandTagline?.trim()
+      ? activeTenant.board || activeTenant.city || hp.brandTagline
+      : hp.brandTagline
+  );
+  const footerCopyrightLabel = $derived(
+    isSchoolSite && !activeTenant.siteSettings?.homepage?.footerCopyright?.trim()
+      ? `${activeTenant.schoolName || brandLabel} · ${activeTenant.city || 'Campus'}`
+      : hp.footerCopyright
+  );
 
   let theme = $state<'light' | 'dark'>('light');
   let logoFailed = $state(false);
@@ -82,40 +110,11 @@
     logoFailed = false;
   });
 
-  function hexToRgb(hex: string): { r: number; g: number; b: number } {
-    const clean = hex.trim().slice(1);
-    return {
-      r: parseInt(clean.slice(0, 2), 16),
-      g: parseInt(clean.slice(2, 4), 16),
-      b: parseInt(clean.slice(4, 6), 16)
-    };
-  }
-
-  function relativeLuminance(r: number, g: number, b: number): number {
-    const lin = (c: number) => {
-      const s = c / 255;
-      return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
-    };
-    return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
-  }
-
-  const homeAccentStyle = $derived.by(() => {
-    const raw = hp.customAccentHex;
-    if (!isValidHexColor(raw)) return '';
-    const clean = raw.trim();
-    const { r, g, b } = hexToRgb(clean);
-    const lum = relativeLuminance(r, g, b);
-    const contrastWhite = (1.0 + 0.05) / (lum + 0.05);
-    const contrastDark = (lum + 0.05) / (0.0091 + 0.05);
-    const inkOnAccent = contrastDark > contrastWhite ? '#101820' : '#F7FAFC';
-    const isDark = theme === 'dark';
-    const shift = lum > 0.35 ? -0.14 : isDark ? 0.16 : -0.16;
-    const adj = (c: number) =>
-      Math.max(0, Math.min(255, Math.round(shift >= 0 ? c + (255 - c) * shift : c * (1 + shift))));
-    const hover = `#${[adj(r), adj(g), adj(b)].map((v) => v.toString(16).padStart(2, '0')).join('')}`;
-    const wash = `rgba(${r}, ${g}, ${b}, ${isDark ? 0.2 : 0.12})`;
-    return `--accent-signal: ${clean}; --accent-signal-hover: ${hover}; --accent-wash: ${wash}; --ink-on-accent: ${inkOnAccent};`;
+  const mergedTheme = $derived<Partial<ThemeSettings>>({
+    ...(site.theme || {}),
+    ...(isValidHexColor(hp.customAccentHex) ? { accentHex: hp.customAccentHex.trim() } : {})
   });
+  const homeAccentStyle = $derived(computeThemeStyle(mergedTheme, theme === 'dark'));
 
   function safeLinkHref(raw: string | undefined, fallback: string): string {
     const clean = sanitizeHref(raw, fallback);
@@ -135,13 +134,18 @@
     return clean.startsWith('/') ? appHref(clean) : clean;
   });
 
+  const homeBrandHref = $derived(
+    isSchoolSite && activeTenant.slug
+      ? appHref(`/school?slug=${encodeURIComponent(activeTenant.slug)}`)
+      : appHref('/')
+  );
   const announcementHref = $derived(safeLinkHref(hp.announcementCtaHref, '#enquiry'));
   const heroPrimaryHref = $derived(safeLinkHref(hp.heroPrimaryCtaHref, '/login'));
   const heroSecondaryHref = $derived(safeLinkHref(hp.heroSecondaryCtaHref, '#chapters'));
   const footerCopyrightDisplay = $derived(
-    hp.footerCopyright.trim().startsWith('©')
-      ? hp.footerCopyright
-      : `© ${new Date().getFullYear()} ${hp.footerCopyright}`
+    footerCopyrightLabel.trim().startsWith('©')
+      ? footerCopyrightLabel
+      : `© ${new Date().getFullYear()} ${footerCopyrightLabel}`
   );
 
   function resolveDefaultTheme(mode?: string): 'light' | 'dark' {
@@ -335,7 +339,7 @@
 
   const enquiryWhatsappHref = $derived(
     `${ENQUIRY_WHATSAPP_BASE}?text=${encodeURIComponent(
-      `Namaste! I'd like a demo/enquiry for ${hp.brandName || 'Jananvarta'} School OS.\nRef: ${enquiryRef || 'Web Enquiry'}\nName: ${enquiryForm.name || '—'}\nPhone: ${enquiryForm.phone || '—'}${enquiryForm.email.trim() ? `\nEmail: ${enquiryForm.email.trim()}` : ''}\nSchool: ${enquiryForm.school || '—'}\nNotes: ${enquiryForm.message || 'Please share pricing & deployment details.'}`
+      `Namaste! I'd like a demo/enquiry for ${brandLabel || 'Jananvarta'} School OS.\nRef: ${enquiryRef || 'Web Enquiry'}\nName: ${enquiryForm.name || '—'}\nPhone: ${enquiryForm.phone || '—'}${enquiryForm.email.trim() ? `\nEmail: ${enquiryForm.email.trim()}` : ''}\nSchool: ${enquiryForm.school || '—'}\nNotes: ${enquiryForm.message || 'Please share pricing & deployment details.'}`
     )}`
   );
 
@@ -349,6 +353,7 @@
     try {
       const saved = await apiFetch<{ applicationNo?: string }>('/api/admissions/enquiries', {
         method: 'POST',
+        ...(tenantOverride?.id ? { headers: { 'X-Tenant-Id': tenantOverride.id } } : {}),
         body: JSON.stringify({
           studentName: enquiryForm.school.trim() || `${enquiryForm.name.trim()} Campus`,
           guardianName: enquiryForm.name.trim(),
@@ -356,8 +361,8 @@
           guardianEmail: enquiryForm.email.trim() || undefined,
           website: enquiryForm.website,
           targetGrade: 'School OS Enquiry',
-          source: 'Homepage',
-          notes: enquiryForm.message.trim() || `Requested ${hp.brandName || 'Jananvarta'} walkthrough`
+          source: isSchoolSite ? 'School Website' : 'Homepage',
+          notes: enquiryForm.message.trim() || `Requested ${brandLabel || 'Jananvarta'} walkthrough`
         })
       });
       enquiryRef = saved?.applicationNo || '';
@@ -777,18 +782,29 @@
     if (hasSavedTheme) {
       theme = getTheme();
     } else {
-      theme = resolveDefaultTheme(hp.defaultTheme);
+      theme = resolveDefaultTheme(
+        activeTenant.siteSettings?.homepage?.defaultTheme || site.theme?.defaultMode || hp.defaultTheme
+      );
     }
     applyBodyThemeOnly(theme);
     initLang();
-    refreshTenantBranding().then((tenant) => {
-      if (tenant && typeof window !== 'undefined' && !localStorage.getItem(STORAGE_THEME)) {
-        const nextHp = getSiteSettings(tenant).homepage || DEFAULT_HOMEPAGE_SETTINGS;
-        theme = resolveDefaultTheme(nextHp.defaultTheme);
-        applyBodyThemeOnly(theme);
-      }
-    });
-    apiFetch<{ config?: any }>('/api/admissions/enquiry-config')
+    if (!tenantOverride) {
+      refreshTenantBranding().then((tenant) => {
+        if (tenant && typeof window !== 'undefined' && !localStorage.getItem(STORAGE_THEME)) {
+          const nextSite = getSiteSettings(tenant);
+          const nextMode =
+            tenant.siteSettings?.homepage?.defaultTheme ||
+            nextSite.theme?.defaultMode ||
+            DEFAULT_HOMEPAGE_SETTINGS.defaultTheme;
+          theme = resolveDefaultTheme(nextMode);
+          applyBodyThemeOnly(theme);
+        }
+      });
+    }
+    apiFetch<{ config?: any }>(
+      '/api/admissions/enquiry-config',
+      tenantOverride?.id ? { headers: { 'X-Tenant-Id': tenantOverride.id } } : {}
+    )
       .then((res) => {
         if (res?.config) {
           enquiryCfg = {
@@ -804,7 +820,9 @@
     if (getToken()) {
       signedUser = getStoredUser();
     }
-    hydrateLiveData();
+    if (!tenantOverride || tenantOverride.id === getActiveTenantId()) {
+      hydrateLiveData();
+    }
   });
 
   onMount(() => {
@@ -838,7 +856,7 @@
 </script>
 
 <svelte:head>
-  <title>{tenantState.value.schoolName || SCHOOL_INFO.name} · {hp.brandName}</title>
+  <title>{activeTenant.schoolName || SCHOOL_INFO.name} · {brandLabel}</title>
 </svelte:head>
 
 {#snippet moduleIcon(label: string)}
@@ -874,7 +892,7 @@
   {/if}
   <header class="masthead" class:scrolled>
     <div class="masthead-inner">
-      <a href={appHref('/')} class="mast-brand">
+      <a href={homeBrandHref} class="mast-brand">
         <img
           src={logoFailed ? appHref('/school-icon.svg') : safeLogoSrc}
           alt=""
@@ -882,8 +900,8 @@
           onerror={() => (logoFailed = true)}
         />
         <span class="mast-brand-copy">
-          <strong>{hp.brandName}</strong>
-          <small>{hp.brandTagline}</small>
+          <strong>{brandLabel}</strong>
+          <small>{brandTaglineLabel}</small>
         </span>
       </a>
 
@@ -1033,7 +1051,7 @@
 
           <div class="edition-foot">
             <span><Shield size={12} /> {tr('Zero-PII shield active', 'జీరో-పీఐఐ రక్షణ')}</span>
-            <span class="mono">AY {tenantState.value.academicYear || '2026-27'}</span>
+            <span class="mono">AY {activeTenant.academicYear || '2026-27'}</span>
           </div>
         </aside>
         {/if}
@@ -1047,7 +1065,7 @@
     </section>
 
     <!-- TICKER -->
-    {#if hp.showTicker}
+    {#if hp.showTicker && !isSchoolSite}
     <div class="ticker" aria-hidden="true">
       <div class="ticker-track">
         {#each [0, 1] as _}
@@ -1062,7 +1080,7 @@
     {/if}
 
     <!-- TRY A ROLE -->
-    {#if hp.showSandbox}
+    {#if hp.showSandbox && !isSchoolSite}
     <section class="try-band" aria-labelledby="try-title">
       <div class="try-shell">
         <div class="try-head reveal" use:reveal>
@@ -1511,7 +1529,7 @@
 
         <div class="live-foot">
           <span><Shield size={13} /> {tr('Zero-PII shield active', 'జీరో-పీఐఐ రక్షణ యాక్టివ్')}</span>
-          <span class="tabular">{tenantState.value.city || 'Hanamkonda'} · UDISE {tenantState.value.udiseCode || SCHOOL_INFO.udise}</span>
+          <span class="tabular">{activeTenant.city || 'Hanamkonda'} · UDISE {activeTenant.udiseCode || SCHOOL_INFO.udise}</span>
         </div>
       </div>
     </section>
@@ -1694,9 +1712,9 @@
               onerror={() => (logoFailed = true)}
             />
             <div>
-              <strong>{tenantState.value.schoolName || SCHOOL_INFO.name}</strong>
+              <strong>{activeTenant.schoolName || SCHOOL_INFO.name}</strong>
               <small>
-                <span>{hp.brandName}</span> · <span><MapPin size={11} /> {tenantState.value.city || 'Hanamkonda'}</span> · <span>{tenantState.value.academicYear || SCHOOL_INFO.academicYear}</span>
+                <span>{brandLabel}</span> · <span><MapPin size={11} /> {activeTenant.city || 'Hanamkonda'}</span> · <span>{activeTenant.academicYear || SCHOOL_INFO.academicYear}</span>
               </small>
             </div>
           </div>
@@ -1706,7 +1724,7 @@
               <span class="footer-title">{tr('Product', 'ఉత్పత్తి')}</span>
               {#if hp.showChapters}<a href="#chapters">{tr('Features', 'ఫీచర్లు')}</a>{/if}
               {#if hp.showModules}<a href="#modules">{tr('Modules', 'విభాగాలు')}</a>{/if}
-              <a href={appHref('/demo')}>{tr('Sandbox', 'డెమో')}</a>
+              {#if !isSchoolSite}<a href={appHref('/demo')}>{tr('Sandbox', 'డెమో')}</a>{/if}
             </div>
             <div class="footer-col">
               <span class="footer-title">{tr('Workspaces', 'వర్క్‌స్పేస్‌లు')}</span>
