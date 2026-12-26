@@ -6,6 +6,7 @@ import { createRequire } from 'node:module';
 import express from 'express';
 import jwt from 'jsonwebtoken';
 import pino from 'pino';
+import { Resvg } from '@resvg/resvg-js';
 import makeWASocket, {
   useMultiFileAuthState,
   DisconnectReason,
@@ -54,7 +55,229 @@ const { requireRole } = createAuthHelpers(jwt, JWT_SECRET);
 applyCors(app);
 applyObservability(app, 'whatsapp-bridge-service');
 app.use(createRateLimiter({ windowMs: 60_000, max: Number(process.env.RATE_LIMIT_MAX || 240) }));
-app.use(express.json({ limit: '64kb' }));
+app.use(express.json({ limit: '512kb' }));
+
+const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
+
+function escapeXml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+}
+
+function cleanLine(str, maxLen = 120) {
+  return String(str ?? '').replace(/[\r\n\t]+/g, ' ').replace(/\s{2,}/g, ' ').trim().slice(0, maxLen);
+}
+
+function wrapTextExact(text, maxChars = 44, maxLines = 3) {
+  const words = cleanLine(text, 800).split(' ').filter(Boolean);
+  if (!words.length) return [];
+  const lines = [];
+  let cur = '';
+  for (let i = 0; i < words.length; i += 1) {
+    const w = words[i];
+    const next = cur ? `${cur} ${w}` : w;
+    if (next.length <= maxChars) {
+      cur = next;
+      continue;
+    }
+    if (cur) lines.push(cur);
+    if (lines.length >= maxLines - 1) {
+      const rem = [w, ...words.slice(i + 1)].join(' ');
+      lines.push(rem.length > maxChars ? `${rem.slice(0, Math.max(1, maxChars - 1))}…` : rem);
+      return lines;
+    }
+    cur = w.length > maxChars ? `${w.slice(0, Math.max(1, maxChars - 1))}…` : w;
+  }
+  if (cur && lines.length < maxLines) lines.push(cur);
+  return lines;
+}
+
+function hexLuminance(hex) {
+  const clean = hex.slice(1);
+  const r = parseInt(clean.slice(0, 2), 16) / 255;
+  const g = parseInt(clean.slice(2, 4), 16) / 255;
+  const b = parseInt(clean.slice(4, 6), 16) / 255;
+  const lin = (c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+  return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+}
+
+function liftHexForDark(hex) {
+  const lum = hexLuminance(hex);
+  if (lum >= 0.22) return hex;
+  const clean = hex.slice(1);
+  const blend = lum < 0.05 ? 0.62 : 0.45;
+  const ch = (i) => {
+    const v = parseInt(clean.slice(i, i + 2), 16);
+    return Math.min(255, Math.round(v + (235 - v) * blend)).toString(16).padStart(2, '0');
+  };
+  return `#${ch(0)}${ch(2)}${ch(4)}`.toUpperCase();
+}
+
+function pickInkOnHex(hex) {
+  return hexLuminance(hex) > 0.42 ? '#101820' : '#F7FAFC';
+}
+
+function renderEnquiryCardPng(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    throw new Error('cardData must be an object');
+  }
+  const isDark = raw.themeMode === 'dark';
+  const rawAccent = HEX_COLOR_RE.test(String(raw.accentHex || '').trim())
+    ? String(raw.accentHex).trim().toUpperCase()
+    : '#3C5A78';
+  const accent = isDark ? liftHexForDark(rawAccent) : rawAccent;
+  const accentInk = pickInkOnHex(accent);
+
+  const pal = isDark
+    ? { bg: '#0F141A', card: '#1A212B', well: '#121821', border: '#2D3A49', ink: '#EDF2F7', muted: '#9FB0C2' }
+    : { bg: '#E9EEF2', card: '#FFFFFF', well: '#F4F7FA', border: '#CFD9E2', ink: '#1C2630', muted: '#5C6B79' };
+
+  const schoolName = cleanLine(raw.schoolName || 'Jananvarta School OS', 60);
+  const badge = cleanLine(raw.badge || 'HOMEPAGE LEAD', 24).toUpperCase();
+  const titleLines = wrapTextExact(raw.title || 'New Website Enquiry', 34, 2);
+  const subtitle = cleanLine(raw.subtitle || '', 84);
+  const footerNote = cleanLine(raw.footerNote || 'Sent automatically from Jananvarta School OS.', 88);
+  const timestamp = cleanLine(
+    raw.timestamp || `${new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })} IST`,
+    44
+  );
+
+  const stats = Array.isArray(raw.stats)
+    ? raw.stats.slice(0, 3).map((s) => ({
+        label: cleanLine(s?.label || '', 20).toUpperCase(),
+        value: cleanLine(s?.value ?? '0', 12)
+      }))
+    : [];
+
+  const fields = Array.isArray(raw.fields)
+    ? raw.fields.slice(0, 8).map((f) => ({
+        label: cleanLine(f?.label || '', 20).toUpperCase(),
+        value: cleanLine(f?.value || '—', 32)
+      }))
+    : [];
+
+  const noteLines = raw.notes ? wrapTextExact(raw.notes, 72, 3) : [];
+
+  const W = 1080;
+  const PAD = 42;
+  const CARD_X = PAD;
+  const CARD_Y = 38;
+  const CARD_W = W - PAD * 2;
+  const INNER_X = CARD_X + 38;
+  const INNER_W = CARD_W - 76;
+
+  let y = CARD_Y + 40;
+  const badgeW = Math.max(132, badge.length * 10 + 34);
+  const headerTopY = y;
+  y += 40; // badge
+  const titleStartY = y + 26;
+  y += titleLines.length * 42 + 6;
+  const subtitleY = subtitle ? y + 18 : y;
+  if (subtitle) y += 34;
+  y += 18;
+
+  // Stats strip
+  const statsY = y;
+  if (stats.length > 0) {
+    y += 96 + 22;
+  }
+
+  // Detail grid (2 cols)
+  const fieldRows = Math.ceil(fields.length / 2);
+  const fieldsY = y;
+  const FIELD_H = 74;
+  const FIELD_GAP = 14;
+  if (fieldRows > 0) {
+    y += fieldRows * FIELD_H + (fieldRows - 1) * FIELD_GAP + 22;
+  }
+
+  // Notes well
+  const notesY = y;
+  const notesH = noteLines.length > 0 ? 34 + noteLines.length * 28 + 20 : 0;
+  if (notesH > 0) {
+    y += notesH + 22;
+  }
+
+  // Footer
+  const footerLineY = y + 6;
+  const footerTextY = y + 36;
+  const CARD_H = (footerTextY + 26) - CARD_Y;
+  const H = CARD_Y + CARD_H + 38;
+
+  const parts = [];
+  parts.push(`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">`);
+  parts.push(`<rect width="${W}" height="${H}" fill="${pal.bg}"/>`);
+  // Main card with top accent bar
+  parts.push(`<rect x="${CARD_X}" y="${CARD_Y}" width="${CARD_W}" height="${CARD_H}" rx="22" fill="${pal.card}" stroke="${pal.border}" stroke-width="2"/>`);
+  parts.push(`<clipPath id="cardTop"><rect x="${CARD_X}" y="${CARD_Y}" width="${CARD_W}" height="12" rx="6"/></clipPath>`);
+  parts.push(`<rect x="${CARD_X}" y="${CARD_Y}" width="${CARD_W}" height="10" fill="${accent}" clip-path="url(#cardTop)"/>`);
+
+  // Header badge + school name + timestamp
+  parts.push(`<rect x="${INNER_X}" y="${headerTopY}" width="${badgeW}" height="30" rx="15" fill="${accent}"/>`);
+  parts.push(`<text x="${INNER_X + badgeW / 2}" y="${headerTopY + 20}" text-anchor="middle" font-family="DejaVu Sans" font-size="13" font-weight="700" fill="${accentInk}" letter-spacing="1">${escapeXml(badge)}</text>`);
+  parts.push(`<text x="${INNER_X + INNER_W}" y="${headerTopY + 20}" text-anchor="end" font-family="DejaVu Sans" font-size="15" font-weight="600" fill="${pal.muted}">${escapeXml(schoolName)}</text>`);
+
+  // Title lines
+  titleLines.forEach((line, idx) => {
+    parts.push(`<text x="${INNER_X}" y="${titleStartY + idx * 42}" font-family="DejaVu Sans" font-size="34" font-weight="700" fill="${pal.ink}">${escapeXml(line)}</text>`);
+  });
+
+  if (subtitle) {
+    parts.push(`<text x="${INNER_X}" y="${subtitleY}" font-family="DejaVu Sans" font-size="18" fill="${pal.muted}">${escapeXml(subtitle)}</text>`);
+  }
+
+  // Stats strip
+  if (stats.length > 0) {
+    const gap = 16;
+    const sw = (INNER_W - gap * (stats.length - 1)) / stats.length;
+    stats.forEach((st, idx) => {
+      const sx = INNER_X + idx * (sw + gap);
+      parts.push(`<rect x="${sx}" y="${statsY}" width="${sw}" height="96" rx="14" fill="${pal.well}" stroke="${pal.border}" stroke-width="1.5"/>`);
+      parts.push(`<text x="${sx + 20}" y="${statsY + 32}" font-family="DejaVu Sans" font-size="13" font-weight="700" fill="${pal.muted}" letter-spacing="0.8">${escapeXml(st.label)}</text>`);
+      parts.push(`<text x="${sx + 20}" y="${statsY + 74}" font-family="DejaVu Sans" font-size="36" font-weight="700" fill="${idx === 0 ? accent : pal.ink}">${escapeXml(st.value)}</text>`);
+    });
+  }
+
+  // Fields grid
+  if (fields.length > 0) {
+    const fw = (INNER_W - FIELD_GAP) / 2;
+    fields.forEach((f, idx) => {
+      const col = idx % 2;
+      const row = Math.floor(idx / 2);
+      const fx = INNER_X + col * (fw + FIELD_GAP);
+      const fy = fieldsY + row * (FIELD_H + FIELD_GAP);
+      parts.push(`<rect x="${fx}" y="${fy}" width="${fw}" height="${FIELD_H}" rx="12" fill="${pal.well}" stroke="${pal.border}" stroke-width="1.2"/>`);
+      parts.push(`<text x="${fx + 18}" y="${fy + 25}" font-family="DejaVu Sans" font-size="12" font-weight="700" fill="${pal.muted}" letter-spacing="0.7">${escapeXml(f.label)}</text>`);
+      parts.push(`<text x="${fx + 18}" y="${fy + 53}" font-family="DejaVu Sans" font-size="20" font-weight="600" fill="${pal.ink}">${escapeXml(f.value)}</text>`);
+    });
+  }
+
+  // Notes well
+  if (noteLines.length > 0) {
+    parts.push(`<rect x="${INNER_X}" y="${notesY}" width="${INNER_W}" height="${notesH}" rx="12" fill="${pal.well}" stroke="${pal.border}" stroke-width="1.2"/>`);
+    parts.push(`<rect x="${INNER_X}" y="${notesY}" width="6" height="${notesH}" rx="3" fill="${accent}"/>`);
+    parts.push(`<text x="${INNER_X + 22}" y="${notesY + 26}" font-family="DejaVu Sans" font-size="12" font-weight="700" fill="${pal.muted}" letter-spacing="0.8">NOTES</text>`);
+    noteLines.forEach((line, idx) => {
+      parts.push(`<text x="${INNER_X + 22}" y="${notesY + 54 + idx * 28}" font-family="DejaVu Sans" font-size="18" fill="${pal.ink}">${escapeXml(line)}</text>`);
+    });
+  }
+
+  // Footer
+  parts.push(`<line x1="${INNER_X}" y1="${footerLineY}" x2="${INNER_X + INNER_W}" y2="${footerLineY}" stroke="${pal.border}" stroke-width="1.2"/>`);
+  parts.push(`<text x="${INNER_X}" y="${footerTextY}" font-family="DejaVu Sans" font-size="14" fill="${pal.muted}">${escapeXml(footerNote)}</text>`);
+  parts.push(`<text x="${INNER_X + INNER_W}" y="${footerTextY}" text-anchor="end" font-family="DejaVu Sans" font-size="13" font-weight="600" fill="${pal.muted}">${escapeXml(timestamp)}</text>`);
+  parts.push(`</svg>`);
+
+  const resvg = new Resvg(parts.join(''), {
+    fitTo: { mode: 'width', value: W },
+    font: { loadSystemFonts: true, defaultFontFamily: 'DejaVu Sans' }
+  });
+  return resvg.render().asPng();
+}
 
 /** @type {Map<string, any>} */
 const sessions = new Map();
@@ -490,8 +713,19 @@ app.post('/logout', requireRole(['Admin', 'Principal']), async (req, res) => {
   res.json(formatStatus(safeTenantId, session));
 });
 
+app.post('/internal/render-card', requireInternalOrAdmin, async (req, res) => {
+  try {
+    const png = renderEnquiryCardPng(req.body?.cardData || req.body);
+    res.setHeader('Content-Type', 'image/png');
+    res.setHeader('Cache-Control', 'no-store');
+    return res.send(png);
+  } catch (err) {
+    return res.status(400).json({ error: err?.message || 'Failed to render card PNG' });
+  }
+});
+
 app.post('/internal/send', requireInternalOrAdmin, async (req, res) => {
-  const { tenantId: bodyTenantId, to, text } = req.body || {};
+  const { tenantId: bodyTenantId, to, text, cardData } = req.body || {};
   const rawTenant =
     bodyTenantId !== undefined && bodyTenantId !== '' ? bodyTenantId : resolveTenantId(req);
   const safeTenantId = sanitizeTenantId(rawTenant);
@@ -574,11 +808,23 @@ app.post('/internal/send', requireInternalOrAdmin, async (req, res) => {
     recordSendQuota(session);
     session.lastSendAt = Date.now();
     try {
-      const sentMsg = await session.sock.sendMessage(jid, { text: cleanText });
+      let msgPayload = { text: cleanText };
+      let mediaType = 'text';
+      if (cardData && typeof cardData === 'object' && !Array.isArray(cardData)) {
+        try {
+          const pngBuffer = renderEnquiryCardPng(cardData);
+          msgPayload = { image: pngBuffer, caption: cleanText, mimetype: 'image/png' };
+          mediaType = 'image_card';
+        } catch (renderErr) {
+          logger.warn({ tenantId: safeTenantId, err: renderErr?.message }, 'Card PNG render failed; falling back to text');
+        }
+      }
+      const sentMsg = await session.sock.sendMessage(jid, msgPayload);
       return {
         httpStatus: 200,
         payload: {
           sent: true,
+          mediaType,
           messageId: sentMsg?.key?.id || null,
           jid
         }

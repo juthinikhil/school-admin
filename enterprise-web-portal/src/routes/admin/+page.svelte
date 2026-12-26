@@ -9,6 +9,7 @@
     ExternalLink,
     FileSpreadsheet,
     Globe,
+    Image as ImageIcon,
     KeyRound,
     Mail,
     MessageSquare,
@@ -35,6 +36,7 @@
     appHref,
     getActiveTenantId,
     getSiteSettings,
+    getToken,
     isValidHexColor,
     refreshTenantBranding,
     setActiveTenantId,
@@ -156,7 +158,69 @@
     emailSubjectTemplate: 'New Enquiry [{{applicationNo}}] — {{guardianName}} · {{brandName}}',
     emailCardTitle: 'New Website Enquiry',
     emailCardTheme: 'light' as 'light' | 'dark',
-    emailFooterNote: 'Sent automatically from your Jananvarta School OS Enquiry Console.'
+    emailFooterNote: 'Sent automatically from your Jananvarta School OS Enquiry Console.',
+    waAlertFormat: 'image_card' as 'text' | 'image_card',
+    waOwnerTemplate: '*{{brandName}} — New Enquiry* [{{applicationNo}}]\n*Name:* {{guardianName}}\n*Phone:* {{guardianPhone}}\n*School / Student:* {{studentName}}\n*Source:* {{source}}\n*Notes:* {{notes}}\n*Reply:* {{replyLink}}',
+    waCardTheme: 'match' as 'match' | 'light' | 'dark'
+  });
+  const WA_PLACEHOLDERS = [
+    '{{guardianName}}',
+    '{{studentName}}',
+    '{{applicationNo}}',
+    '{{guardianPhone}}',
+    '{{source}}',
+    '{{notes}}',
+    '{{brandName}}',
+    '{{replyLink}}'
+  ] as const;
+
+  let waPreviewBusy = $state(false);
+  let waPreviewUrl = $state('');
+  let waPreviewError = $state('');
+
+  function insertWaPlaceholder(token: string) {
+    enqCfg.waOwnerTemplate = `${enqCfg.waOwnerTemplate || ''}${enqCfg.waOwnerTemplate && !enqCfg.waOwnerTemplate.endsWith(' ') && !enqCfg.waOwnerTemplate.endsWith('\n') ? ' ' : ''}${token}`.slice(0, 1024);
+  }
+
+  async function loadWaCardPreview() {
+    waPreviewBusy = true;
+    waPreviewError = '';
+    try {
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+        'X-Tenant-Id': getActiveTenantId()
+      };
+      const tok = getToken();
+      if (tok) headers['Authorization'] = `Bearer ${tok}`;
+      const r = await fetch(appHref('/api/admissions/enquiry-config/card-preview'), {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          emailCardTitle: enqCfg.emailCardTitle,
+          emailCardTheme: enqCfg.emailCardTheme,
+          emailFooterNote: enqCfg.emailFooterNote,
+          waCardTheme: enqCfg.waCardTheme,
+          waOwnerTemplate: enqCfg.waOwnerTemplate
+        })
+      });
+      if (!r.ok) {
+        const err = await r.json().catch(() => ({}));
+        throw new Error(err?.error || `HTTP ${r.status}`);
+      }
+      const blob = await r.blob();
+      if (waPreviewUrl) URL.revokeObjectURL(waPreviewUrl);
+      waPreviewUrl = URL.createObjectURL(blob);
+    } catch (err: any) {
+      waPreviewError = err?.message || 'Could not render live PNG card preview';
+    } finally {
+      waPreviewBusy = false;
+    }
+  }
+
+  $effect(() => {
+    return () => {
+      if (waPreviewUrl) URL.revokeObjectURL(waPreviewUrl);
+    };
   });
   const EMAIL_PLACEHOLDERS = [
     '{{guardianName}}',
@@ -201,8 +265,11 @@
       .replaceAll('{{guardianPhone}}', '+91 98490 12345')
       .replaceAll('{{source}}', 'Homepage')
       .replaceAll('{{notes}}', 'Interested in Class 6 hostel admission & bus pickup.')
-      .replaceAll('{{brandName}}', brand);
+      .replaceAll('{{brandName}}', brand)
+      .replaceAll('{{replyLink}}', 'https://wa.me/919849012345');
   }
+
+  const waCaptionPreview = $derived(fillPreviewTemplate(enqCfg.waOwnerTemplate));
 
   const emailPreviewAccent = $derived(resolvePreviewAccent());
   const emailPreviewSubject = $derived(fillPreviewTemplate(enqCfg.emailSubjectTemplate));
@@ -509,7 +576,9 @@
     smtpSecure = false;
     smtpEnabled = true;
     if (!smtpUser && enqCfg.contactEmail) smtpUser = enqCfg.contactEmail;
-    if (!smtpFrom && enqCfg.contactEmail) smtpFrom = enqCfg.contactEmail;
+    if ((!smtpFrom || smtpFrom.includes('schoolos-enterprise.edu')) && (smtpUser || enqCfg.contactEmail)) {
+      smtpFrom = smtpUser || enqCfg.contactEmail;
+    }
     if (!smtpTestTo && enqCfg.contactEmail) smtpTestTo = enqCfg.contactEmail;
     showToast('Gmail preset filled — paste your 16-char Google App Password and Save');
   }
@@ -1585,6 +1654,7 @@
                         <option value="meta_cloud">Meta WhatsApp Business Cloud API (Official)</option>
                         <option value="webhook">Custom HTTPS Webhook (n8n / Zapier / Gupshup / Wati)</option>
                       </select>
+                      <small style="color: var(--muted);">No Meta Business API signup needed for QR Pairing — link your regular WhatsApp phone app (Linked Devices → Link a Device).</small>
                     </label>
                     {#if enqCfg.provider === 'baileys_qr'}
                       <div class="soft-panel" style="display:flex;flex-direction:column;gap:0.75rem;">
@@ -1655,6 +1725,82 @@
                       Welcome Reply Template
                       <textarea rows="3" bind:value={enqCfg.welcomeTemplate}></textarea>
                     </label>
+
+                    <div class="soft-panel" style="display:flex;flex-direction:column;gap:0.75rem;">
+                      <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;">
+                        <span style="display:inline-flex;align-items:center;gap:0.4rem;font-weight:600;">
+                          <ImageIcon size={15} /> Dynamic WhatsApp Alert &amp; Image Card
+                        </span>
+                        <div class="chip-row" role="group" aria-label="WhatsApp alert format">
+                          <button
+                            type="button"
+                            class={`chip ${enqCfg.waAlertFormat === 'image_card' ? 'active' : ''}`}
+                            onclick={() => (enqCfg.waAlertFormat = 'image_card')}
+                          >Image Card + Caption</button>
+                          <button
+                            type="button"
+                            class={`chip ${enqCfg.waAlertFormat === 'text' ? 'active' : ''}`}
+                            onclick={() => (enqCfg.waAlertFormat = 'text')}
+                          >Text Only</button>
+                        </div>
+                      </div>
+                      {#if enqCfg.waAlertFormat === 'image_card'}
+                        <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;">
+                          <small style="color:var(--muted);">PNG Dashboard Card Theme (uses your school's accent hex &amp; live lead counts):</small>
+                          <div class="chip-row" role="group" aria-label="WhatsApp PNG card theme">
+                            <button type="button" class={`chip ${enqCfg.waCardTheme === 'match' ? 'active' : ''}`} onclick={() => (enqCfg.waCardTheme = 'match')}>Match Email</button>
+                            <button type="button" class={`chip ${enqCfg.waCardTheme === 'light' ? 'active' : ''}`} onclick={() => (enqCfg.waCardTheme = 'light')}>☀ Light</button>
+                            <button type="button" class={`chip ${enqCfg.waCardTheme === 'dark' ? 'active' : ''}`} onclick={() => (enqCfg.waCardTheme = 'dark')}>☾ Dark</button>
+                          </div>
+                        </div>
+                      {/if}
+                      <label class="field">
+                        WhatsApp Owner Alert / Caption Template
+                        <textarea
+                          rows="5"
+                          class="mono"
+                          style="font-size:0.78rem;"
+                          maxlength={1024}
+                          bind:value={enqCfg.waOwnerTemplate}
+                        ></textarea>
+                      </label>
+                      <div>
+                        <small style="display:block;color:var(--muted);margin-bottom:0.35rem;">
+                          Tap to insert placeholder (supports WhatsApp <code>*bold*</code> and <code>_italic_</code>):
+                        </small>
+                        <div class="chip-row">
+                          {#each WA_PLACEHOLDERS as tok (tok)}
+                            <button
+                              type="button"
+                              class="chip mono"
+                              style="font-size:0.7rem;"
+                              onclick={() => insertWaPlaceholder(tok)}
+                            >{tok}</button>
+                          {/each}
+                        </div>
+                      </div>
+                      <div class="wa-bubble-preview">
+                        {#if enqCfg.waAlertFormat === 'image_card'}
+                          <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;margin-bottom:0.45rem;">
+                            <small style="font-weight:600;color:var(--ink-secondary);">Rendered WhatsApp PNG Card</small>
+                            <button type="button" class="btn btn-soft btn-sm" disabled={waPreviewBusy} onclick={loadWaCardPreview}>
+                              <ImageIcon size={13} /> {waPreviewBusy ? 'Rendering…' : waPreviewUrl ? 'Refresh PNG Preview' : 'Preview Real PNG'}
+                            </button>
+                          </div>
+                          {#if waPreviewError}
+                            <small style="color:var(--status-danger);display:block;margin-bottom:0.4rem;">{waPreviewError}</small>
+                          {/if}
+                          {#if waPreviewUrl}
+                            <img
+                              src={waPreviewUrl}
+                              alt="Live rendered WhatsApp enquiry dashboard card"
+                              class="wa-png-preview"
+                            />
+                          {/if}
+                        {/if}
+                        <pre class="wa-caption-text">{waCaptionPreview}</pre>
+                      </div>
+                    </div>
 
                     <div class="soft-panel" style="display:flex;flex-direction:column;gap:0.75rem;">
                       <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;">
@@ -1777,7 +1923,7 @@
                     <div class="card-header" style="margin-bottom: 0.75rem;">
                       <div>
                         <h4 style="margin: 0; display:inline-flex; align-items:center; gap:0.4rem;"><Mail size={15} /> Direct Email Setup (Gmail / SMTP)</h4>
-                        <small style="color: var(--muted); display:block;">Enable Google 2-Step Verification → create a 16-char App Password → paste below.</small>
+                        <small style="color: var(--muted); display:block;">No Google Workspace or own mail server needed — a free <code>@gmail.com</code> works with a 16-char Google App Password (or use Brevo free SMTP: <code>smtp-relay.brevo.com:587</code>).</small>
                       </div>
                       <span class={`badge ${smtpConfigured && smtpEnabled ? 'good' : 'warn'}`}>
                         {smtpConfigured && smtpEnabled ? 'Live (SMTP Ready)' : 'Sandbox (Not Sending)'}
@@ -2154,5 +2300,31 @@
     padding-top: 0.5rem;
     font-size: 0.66rem;
     color: var(--em-muted);
+  }
+
+  .wa-bubble-preview {
+    background: color-mix(in srgb, var(--status-success) 9%, var(--bg-surface));
+    border: 1px solid color-mix(in srgb, var(--status-success) 26%, var(--border-subtle));
+    border-radius: 12px;
+    padding: 0.7rem;
+  }
+
+  .wa-png-preview {
+    display: block;
+    width: 100%;
+    height: auto;
+    border-radius: 10px;
+    border: 1px solid var(--border-subtle);
+    margin-bottom: 0.55rem;
+  }
+
+  .wa-caption-text {
+    margin: 0;
+    font-family: var(--font-sans);
+    font-size: 0.76rem;
+    line-height: 1.48;
+    color: var(--ink-primary);
+    white-space: pre-wrap;
+    word-break: break-word;
   }
 </style>

@@ -5,6 +5,7 @@ COPY whatsapp-bridge-service/package.json ./
 RUN npm install --omit=dev
 
 FROM node:22-alpine
+RUN apk add --no-cache ttf-dejavu fontconfig
 WORKDIR /app
 COPY --from=builder /app/node_modules ./node_modules
 COPY whatsapp-bridge-service/package.json ./package.json

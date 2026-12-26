@@ -1550,6 +1550,9 @@ export async function demoApiFetch<T = any>(path: string, options: RequestInit =
     emailCardTitle: 'New Website Enquiry',
     emailCardTheme: 'light',
     emailFooterNote: 'Sent automatically from your Jananvarta School OS Enquiry Console.',
+    waAlertFormat: 'image_card',
+    waOwnerTemplate: '*{{brandName}} — New Enquiry* [{{applicationNo}}]\n*Name:* {{guardianName}}\n*Phone:* {{guardianPhone}}\n*School / Student:* {{studentName}}\n*Source:* {{source}}\n*Notes:* {{notes}}\n*Reply:* {{replyLink}}',
+    waCardTheme: 'match',
     updatedBy: 'system',
     updatedAt: new Date().toISOString()
   };
@@ -1578,6 +1581,9 @@ export async function demoApiFetch<T = any>(path: string, options: RequestInit =
         emailCardTitle: String(body.emailCardTitle ?? enqCfg.emailCardTitle).trim() || 'New Website Enquiry',
         emailCardTheme: body.emailCardTheme === 'dark' ? 'dark' : 'light',
         emailFooterNote: String(body.emailFooterNote ?? enqCfg.emailFooterNote).trim(),
+        waAlertFormat: body.waAlertFormat === 'text' ? 'text' : 'image_card',
+        waOwnerTemplate: String(body.waOwnerTemplate ?? enqCfg.waOwnerTemplate).trim(),
+        waCardTheme: ['match', 'light', 'dark'].includes(body.waCardTheme) ? body.waCardTheme : 'match',
         updatedBy: actor.username,
         updatedAt: new Date().toISOString()
       });
