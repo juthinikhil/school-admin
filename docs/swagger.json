@@ -1,13 +1,13 @@
 {
   "openapi": "3.0.0",
   "info": {
-    "title": "Juthi's School OS API",
+    "title": "School OS Enterprise API",
     "version": "3.0.0",
-    "description": "Complete OpenAPI 3.0 specification for Juthi's School (Class 1–10, India, INR ₹) microservices proxied via Portal (:3300/api/*) and Workflow Studio (:8282/api/*)."
+    "description": "Complete OpenAPI 3.0 specification for School OS Enterprise (Class 1–10, India, INR ₹) microservices proxied via Enterprise Web Portal (:3300/api/*) and Workflow Orchestration Studio (:8282/api/*)."
   },
   "servers": [
-    { "url": "http://localhost:3300/api", "description": "School Portal Nginx Gateway (Port 3300)" },
-    { "url": "http://localhost:8282/api", "description": "Workflow Studio Proxy Gateway (Port 8282)" }
+    { "url": "http://localhost:3300/api", "description": "Enterprise Web Portal Gateway (Port 3300)" },
+    { "url": "http://localhost:8282/api", "description": "Workflow Orchestration Studio Gateway (Port 8282)" }
   ],
   "components": {
     "securitySchemes": {
@@ -153,11 +153,11 @@
       "delete": { "tags": ["Comms (:4104)"], "security": [{ "bearerAuth": [] }], "summary": "Delete notice", "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "Deleted" } } }
     },
     "/comms/messages": {
-      "get": { "tags": ["Comms (:4104)"], "summary": "List direct messages", "responses": { "200": { "description": "Messages" } } },
+      "get": { "tags": ["Comms (:4104)"], "security": [{ "bearerAuth": [] }], "summary": "List direct messages", "responses": { "200": { "description": "Messages" } } },
       "post": { "tags": ["Comms (:4104)"], "security": [{ "bearerAuth": [] }], "summary": "Send direct message (All 6 Roles)", "responses": { "201": { "description": "Sent" } } }
     },
     "/comms/escalations": {
-      "get": { "tags": ["Comms (:4104)"], "summary": "List escalations (Row-scoped)", "responses": { "200": { "description": "Escalations" } } },
+      "get": { "tags": ["Comms (:4104)"], "security": [{ "bearerAuth": [] }], "summary": "List escalations (Row-scoped)", "responses": { "200": { "description": "Escalations" } } },
       "post": { "tags": ["Comms (:4104)"], "security": [{ "bearerAuth": [] }], "summary": "Raise Principal ticket", "responses": { "201": { "description": "Created" } } }
     },
     "/comms/escalations/{id}": {
@@ -168,12 +168,57 @@
       "post": { "tags": ["Comms (:4104)"], "security": [{ "bearerAuth": [] }], "summary": "Add book (Principal/Staff)", "responses": { "201": { "description": "Added" } } }
     },
     "/comms/certificates": {
-      "get": { "tags": ["Comms (:4104)"], "summary": "Bonafide / Admission / TC certificates log", "responses": { "200": { "description": "Certificates" } } },
+      "get": { "tags": ["Comms (:4104)"], "security": [{ "bearerAuth": [] }], "summary": "Bonafide / Admission / TC certificates log", "responses": { "200": { "description": "Certificates" } } },
       "post": { "tags": ["Comms (:4104)"], "security": [{ "bearerAuth": [] }], "summary": "Issue certificate (Principal/Staff)", "responses": { "201": { "description": "Issued" } } }
     },
+    "/comms/documents": {
+      "get": { "tags": ["Comms (:4104)"], "security": [{ "bearerAuth": [] }], "summary": "List campus documents (Row-scoped)", "responses": { "200": { "description": "Documents" } } },
+      "post": { "tags": ["Comms (:4104)"], "security": [{ "bearerAuth": [] }], "summary": "Upload document (<2 MB, MIME allowlisted)", "responses": { "201": { "description": "Uploaded" } } }
+    },
+    "/comms/documents/{id}/download": {
+      "get": { "tags": ["Comms (:4104)"], "security": [{ "bearerAuth": [] }], "summary": "Download campus document (nosniff)", "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "File stream" } } }
+    },
+
+    "/hr/health": { "get": { "tags": ["HR & Payroll (:4105)"], "summary": "HR & Payroll Service Health", "responses": { "200": { "description": "Healthy" } } } },
+    "/hr/salary-structures": {
+      "get": { "tags": ["HR & Payroll (:4105)"], "security": [{ "bearerAuth": [] }], "summary": "List role salary bands", "responses": { "200": { "description": "Salary structures" } } },
+      "post": { "tags": ["HR & Payroll (:4105)"], "security": [{ "bearerAuth": [] }], "summary": "Upsert salary structure (Principal/Accountant)", "responses": { "201": { "description": "Saved" } } }
+    },
+    "/hr/payroll": { "get": { "tags": ["HR & Payroll (:4105)"], "security": [{ "bearerAuth": [] }], "summary": "List payroll slips (self-scoped for Teacher/Staff)", "responses": { "200": { "description": "Payroll slips" } } } },
+    "/hr/payroll/generate": { "post": { "tags": ["HR & Payroll (:4105)"], "security": [{ "bearerAuth": [] }], "summary": "Generate monthly payroll run", "responses": { "201": { "description": "Generated" } } } },
+    "/hr/expenses": {
+      "get": { "tags": ["HR & Payroll (:4105)"], "security": [{ "bearerAuth": [] }], "summary": "List school operational expenses", "responses": { "200": { "description": "Expenses" } } },
+      "post": { "tags": ["HR & Payroll (:4105)"], "security": [{ "bearerAuth": [] }], "summary": "Submit school expense", "responses": { "201": { "description": "Submitted" } } }
+    },
+    "/hr/audit": { "get": { "tags": ["HR & Payroll (:4105)"], "security": [{ "bearerAuth": [] }], "summary": "HR audit ledger (Principal/Accountant)", "responses": { "200": { "description": "Audit logs" } } } },
+
+    "/admissions/health": { "get": { "tags": ["Admissions (:4106)"], "summary": "Admissions CRM Service Health", "responses": { "200": { "description": "Healthy" } } } },
+    "/admissions/enquiries": {
+      "get": { "tags": ["Admissions (:4106)"], "security": [{ "bearerAuth": [] }], "summary": "List admission enquiries", "responses": { "200": { "description": "Enquiries" } } },
+      "post": { "tags": ["Admissions (:4106)"], "summary": "Submit admission enquiry (concessionPct ignored if unauth)", "responses": { "201": { "description": "Created" } } }
+    },
+    "/admissions/enquiries/{id}": {
+      "patch": { "tags": ["Admissions (:4106)"], "security": [{ "bearerAuth": [] }], "summary": "Update enquiry stage/notes", "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "Updated" } } },
+      "delete": { "tags": ["Admissions (:4106)"], "security": [{ "bearerAuth": [] }], "summary": "Delete enquiry (Principal)", "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "Deleted" } } }
+    },
+    "/admissions/assessments": {
+      "get": { "tags": ["Admissions (:4106)"], "security": [{ "bearerAuth": [] }], "summary": "List entrance assessments", "responses": { "200": { "description": "Assessments" } } },
+      "post": { "tags": ["Admissions (:4106)"], "security": [{ "bearerAuth": [] }], "summary": "Score entrance assessment (0-100)", "responses": { "201": { "description": "Scored" } } }
+    },
+    "/admissions/enquiries/{id}/enroll": { "post": { "tags": ["Admissions (:4106)"], "security": [{ "bearerAuth": [] }], "summary": "Idempotent enrollment saga (Identity + Billing + Notify)", "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "201": { "description": "Enrolled" } } } },
+
+    "/notify/health": { "get": { "tags": ["Notifications (:4107)"], "summary": "Alerts & Notification Service Health", "responses": { "200": { "description": "Healthy" } } } },
+    "/notify/notifications": { "get": { "tags": ["Notifications (:4107)"], "security": [{ "bearerAuth": [] }], "summary": "List role/user-scoped notifications", "responses": { "200": { "description": "Notifications" } } } },
+    "/notify/notifications/publish": { "post": { "tags": ["Notifications (:4107)"], "security": [{ "bearerAuth": [] }], "summary": "Publish alert to SSE + Email/WhatsApp/SMS", "responses": { "201": { "description": "Published" } } } },
+    "/notify/events/stream": { "get": { "tags": ["Notifications (:4107)"], "security": [{ "bearerAuth": [] }], "summary": "Tenant-scoped Server-Sent Events stream", "responses": { "200": { "description": "SSE stream" } } } },
+    "/notify/channels/config": { "get": { "tags": ["Notifications (:4107)"], "security": [{ "bearerAuth": [] }], "summary": "Get Email/WhatsApp/SMS channel config", "responses": { "200": { "description": "Config" } } } },
+    "/notify/channels/test": { "post": { "tags": ["Notifications (:4107)"], "security": [{ "bearerAuth": [] }], "summary": "Send test channel alert", "responses": { "201": { "description": "Dispatched" } } } },
+    "/notify/deliveries": { "get": { "tags": ["Notifications (:4107)"], "security": [{ "bearerAuth": [] }], "summary": "List outbound delivery logs", "responses": { "200": { "description": "Deliveries" } } } },
+    "/notify/automation/rules": { "get": { "tags": ["Notifications (:4107)"], "security": [{ "bearerAuth": [] }], "summary": "List scheduled alert automation rules", "responses": { "200": { "description": "Rules" } } } },
+    "/notify/automation/rules/{ruleKey}/run": { "post": { "tags": ["Notifications (:4107)"], "security": [{ "bearerAuth": [] }], "summary": "Trigger automation rule", "parameters": [{ "name": "ruleKey", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "201": { "description": "Triggered" } } } },
 
     "/ai/health": { "get": { "tags": ["AI (:5102)"], "summary": "AI Gateway + Ollama Health", "responses": { "200": { "description": "Healthy" } } } },
-    "/ai/generate": { "post": { "tags": ["AI (:5102)"], "summary": "Generate PII-sanitized role response", "responses": { "200": { "description": "Reply + riskFlag" } } } },
-    "/ai/audit": { "get": { "tags": ["AI (:5102)"], "summary": "Immutable AI audit ledger", "responses": { "200": { "description": "Audit logs" } } } }
+    "/ai/generate": { "post": { "tags": ["AI (:5102)"], "security": [{ "bearerAuth": [] }], "summary": "Generate PII-sanitized role response", "responses": { "200": { "description": "Reply + riskFlag" } } } },
+    "/ai/audit": { "get": { "tags": ["AI (:5102)"], "security": [{ "bearerAuth": [] }], "summary": "Immutable AI audit ledger (Principal/Teacher/Staff)", "responses": { "200": { "description": "Audit logs" } } } }
   }
 }

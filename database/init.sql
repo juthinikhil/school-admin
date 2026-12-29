@@ -1,0 +1,9 @@
+CREATE DATABASE academic_db;
+CREATE DATABASE attendance_db;
+CREATE DATABASE billing_db;
+CREATE DATABASE comms_db;
+CREATE DATABASE ai_db;
+CREATE DATABASE hr_db;
+CREATE DATABASE admissions_db;
+CREATE DATABASE notify_db;
+CREATE DATABASE hostel_db;

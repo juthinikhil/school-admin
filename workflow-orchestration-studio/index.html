@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Workflow Orchestration Studio (:8282) - School OS Enterprise</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="az-topbar">
+    <div class="az-brand">
+      <div class="az-logo">WF</div>
+      <div>
+        <strong>School OS Enterprise — Workflow Orchestration Studio</strong>
+        <small>Enterprise API Flows, JSON Request/Response Trace &amp; Topology Map (:8282)</small>
+      </div>
+    </div>
+
+    <div class="az-nav-tabs">
+      <button type="button" class="az-tab active" data-az-tab="workflows">⚡ Workflows Designer</button>
+      <button type="button" class="az-tab" data-az-tab="architecture">🗺 Structural Call Flow Map</button>
+      <button type="button" class="az-tab" data-az-tab="apis">🔌 All APIs & JSON Runner</button>
+    </div>
+
+    <div class="az-controls">
+      <span class="badge b-info" id="az-health-pill">Checking...</span>
+      <select class="az-select" id="az-role-select" aria-label="Test JWT role"></select>
+      <button type="button" class="btn btn-green" id="run-all-smoke-btn">▶ Run All Workflows</button>
+      <a class="btn" id="link-portal" href="http://localhost:3300" target="_blank" rel="noopener">Portal :3300 ↗</a>
+      <a class="btn" id="link-swagger" href="http://localhost:8181" target="_blank" rel="noopener">Swagger :8181 ↗</a>
+    </div>
+  </header>
+
+  <main class="az-workspace">
+    <aside class="az-left-blade">
+      <div class="blade-title" id="az-left-title">Workflows</div>
+      <div class="wf-list" id="az-left-list"></div>
+    </aside>
+
+    <section class="az-canvas" id="az-canvas"></section>
+
+    <aside class="az-right-blade" id="az-right-blade"></aside>
+  </main>
+
+  <script>
+    const host = window.location.hostname || 'localhost';
+    document.getElementById('link-portal').href = `${window.location.protocol}//${host}:3300`;
+    document.getElementById('link-swagger').href = `${window.location.protocol}//${host}:8181`;
+  </script>
+  <script src="workflows-data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

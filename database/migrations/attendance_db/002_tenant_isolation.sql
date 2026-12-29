@@ -1,0 +1,9 @@
+-- Phase 5: Tenant isolation across core attendance & campus tables
+ALTER TABLE school_classes ADD COLUMN IF NOT EXISTS tenant_id TEXT NOT NULL DEFAULT 'TS-WARANGAL-01';
+ALTER TABLE attendance_logs ADD COLUMN IF NOT EXISTS tenant_id TEXT NOT NULL DEFAULT 'TS-WARANGAL-01';
+ALTER TABLE leave_requests ADD COLUMN IF NOT EXISTS tenant_id TEXT NOT NULL DEFAULT 'TS-WARANGAL-01';
+ALTER TABLE ptm_slots ADD COLUMN IF NOT EXISTS tenant_id TEXT NOT NULL DEFAULT 'TS-WARANGAL-01';
+ALTER TABLE school_holidays ADD COLUMN IF NOT EXISTS tenant_id TEXT NOT NULL DEFAULT 'TS-WARANGAL-01';
+ALTER TABLE transport_routes ADD COLUMN IF NOT EXISTS tenant_id TEXT NOT NULL DEFAULT 'TS-WARANGAL-01';
+
+CREATE INDEX IF NOT EXISTS idx_attendance_logs_tenant ON attendance_logs(tenant_id);
