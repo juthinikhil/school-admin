@@ -34,6 +34,10 @@ if (!JWT_SECRET || JWT_SECRET === 'school-os-enterprise-dev-jwt-secret') {
 
 const AUTH_DIR = path.resolve(process.env.AUTH_DIR || '/data/auth');
 const WHATSAPP_INTERNAL_SECRET = process.env.WHATSAPP_INTERNAL_SECRET || '';
+const AI_ASSISTANT_URL = (process.env.AI_ASSISTANT_URL || 'http://ai-copilot-gateway:5002').replace(/\/$/, '');
+const ENABLE_WHATSAPP_COMMANDS = process.env.ENABLE_WHATSAPP_COMMANDS === 'true';
+const BOT_COOLDOWN_MS = 5_000;
+const senderCooldowns = new Map();
 const TENANT_RE = /^[A-Za-z0-9_-]{1,64}$/;
 const QR_TTL_MS = 55_000;
 const RATE_LIMIT_PER_MIN = 20;
@@ -316,6 +320,67 @@ function normalizeJid(raw) {
     e164 = `91${digits.slice(1)}`;
   }
   return `${e164}@s.whatsapp.net`;
+}
+
+function parseWhatsappCommand(rawText) {
+  const trimmed = String(rawText || '').trim();
+  if (!/^[#!/]/.test(trimmed)) return null;
+  let body = trimmed.slice(1).trim();
+  if (!body) return null;
+  let lang = 'en';
+  if (/^te\s+/i.test(body)) {
+    lang = 'te';
+    body = body.replace(/^te\s+/i, '').trim();
+  }
+  const [cmdRaw, ...restParts] = body.split(/\s+/);
+  const cmd = (cmdRaw || '').toLowerCase();
+  const rest = restParts.join(' ').trim();
+  const intentMap = {
+    help: 'help',
+    menu: 'help',
+    circular: 'parent_circular',
+    notice: 'parent_circular',
+    fee: 'fee_reminder',
+    fees: 'fee_reminder',
+    lesson: 'lesson_plan',
+    quiz: 'question_paper',
+    paper: 'question_paper',
+    revision: 'revision_checklist',
+    attendance: 'attendance_help'
+  };
+  const intent = intentMap[cmd];
+  if (!intent) return null;
+  return {
+    intent,
+    lang,
+    topic: intent === 'fee_reminder' ? undefined : rest || undefined,
+    amount: intent === 'fee_reminder' ? rest || undefined : undefined,
+    prompt: trimmed
+  };
+}
+
+function formatBotHelp(lang) {
+  if (lang === 'te') {
+    return (
+      'జనన్‌వార్త స్కూల్ అసిస్టెంట్ కమాండ్‌లు:\n' +
+      '• #te circular <విషయం>\n' +
+      '• #te fees <మొత్తం>\n' +
+      '• #te lesson <పాఠం>\n' +
+      '• #te quiz <అధ్యాయం>\n' +
+      '• #te revision <అధ్యాయం>\n' +
+      '• #te attendance'
+    );
+  }
+  return (
+    'Jananvarta School Assistant commands:\n' +
+    '• #circular <topic>\n' +
+    '• #fees <amount>\n' +
+    '• #lesson <topic>\n' +
+    '• #quiz <chapters>\n' +
+    '• #revision <chapters>\n' +
+    '• #attendance\n' +
+    '(Prefix with "#te " for Telugu)'
+  );
 }
 
 function hasValidInternalSecret(req) {
@@ -629,6 +694,57 @@ async function startSession(tenantId) {
         }
       }
     });
+
+    sock.ev.on('messages.upsert', async (event) => {
+      if (!ENABLE_WHATSAPP_COMMANDS || !WHATSAPP_INTERNAL_SECRET) return;
+      if (event?.type !== 'notify' || !Array.isArray(event?.messages)) return;
+      for (const msg of event.messages) {
+        try {
+          if (!msg?.key || msg.key.fromMe) continue;
+          const remoteJid = String(msg.key.remoteJid || '');
+          if (!remoteJid || remoteJid.endsWith('@g.us') || remoteJid === 'status@broadcast' || remoteJid.endsWith('@newsletter')) {
+            continue;
+          }
+          const text =
+            msg.message?.conversation ||
+            msg.message?.extendedTextMessage?.text ||
+            '';
+          const parsed = parseWhatsappCommand(text);
+          if (!parsed) continue;
+
+          const now = Date.now();
+          const lastAt = senderCooldowns.get(remoteJid) || 0;
+          if (now - lastAt < BOT_COOLDOWN_MS) continue;
+          senderCooldowns.set(remoteJid, now);
+
+          let replyText = '';
+          if (parsed.intent === 'help') {
+            replyText = formatBotHelp(parsed.lang);
+          } else {
+            const resp = await fetch(`${AI_ASSISTANT_URL}/internal/assistant/query`, {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                'x-internal-secret': WHATSAPP_INTERNAL_SECRET
+              },
+              body: JSON.stringify({ ...parsed, tenantId }),
+              signal: AbortSignal.timeout(8000)
+            });
+            if (!resp.ok) continue;
+            const data = await resp.json();
+            const shortTpl = Array.isArray(data.templates)
+              ? data.templates.find((t) => t.id === 'whatsapp')?.text
+              : '';
+            replyText = String(shortTpl || data.body || '').trim().slice(0, 1500);
+          }
+          if (!replyText) continue;
+          await sock.sendMessage(remoteJid, { text: replyText }, { quoted: msg });
+          logEvent('command_replied', { tenantId, intent: parsed.intent, lang: parsed.lang });
+        } catch (err) {
+          logger.warn({ tenantId, err: err?.message }, 'Failed to process WhatsApp command');
+        }
+      }
+    });
   } catch (err) {
     if (session.generation === gen && !session.manualStop) {
       session.sock = null;
@@ -654,7 +770,8 @@ app.get('/health', (_req, res) => {
     status: 'ok',
     service: 'whatsapp-bridge-service',
     activeSessions: sessions.size,
-    connectedTenants
+    connectedTenants,
+    commandsEnabled: ENABLE_WHATSAPP_COMMANDS
   });
 });
 
@@ -663,7 +780,7 @@ app.get('/status', requireRole(['Admin', 'Principal']), (req, res) => {
   if (!safeTenantId) {
     return res.status(400).json({ error: 'Invalid tenantId format' });
   }
-  res.json(formatStatus(safeTenantId));
+  res.json({ ...formatStatus(safeTenantId), commandsEnabled: ENABLE_WHATSAPP_COMMANDS });
 });
 
 app.post('/start', requireRole(['Admin', 'Principal']), async (req, res) => {

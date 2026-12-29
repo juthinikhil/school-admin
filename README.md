@@ -1,9 +1,9 @@
-# Jananvarta School OS Enterprise (`v4.0.0`)
+# Jananvarta School OS Enterprise (`v4.3.0`)
 
 > **Interactive Browser Demo (GitHub Pages):** **[https://juthinikhil.github.io/school-admin/](https://juthinikhil.github.io/school-admin/)** *(Seeded demo accounts use `password123`)*  
 > **Release Notes:** **[CHANGELOG.md](CHANGELOG.md)** · **Architecture:** **[ARCHITECTURE.md](ARCHITECTURE.md)** · **GCP Deploy Kit:** **[deploy/gcp/README.md](deploy/gcp/README.md)**
 
-A complete, Dockerized **16-container enterprise school operating system** for **Class 1–10 day-scholar & residential schools (India, INR `₹`, EN / తెలుగు)** — featuring a tactile **Mist / Dusk neumorphic & skeuomorphic UI**, **SvelteKit 3 + Svelte 5 + Tailwind CSS v4 + TypeScript 6** web/mobile PWA portal (`26` routes), **Nginx Edge Gateway** (`:8088`), **10 Node.js 22 + Express 5 microservices**, **PostgreSQL 16 (10 isolated logical databases)**, **Redis 8 caching & Pub/Sub SSE**, **Payment Gateway Portal**, **WhatsApp & Enquiry Console**, **Admin Cloud & Infrastructure Dashboard**, **Role Access Control Matrix**, and a **Zero-PII local AI Copilot**.
+A complete, Dockerized **17-container enterprise school operating system** for **Class 1–10 day-scholar & residential schools (India, INR `₹`, EN / తెలుగు)** — featuring a tactile **Mist / Dusk neumorphic & skeuomorphic UI**, **SvelteKit 3 + Svelte 5 + Tailwind CSS v4 + TypeScript 6** web/mobile PWA portal (`27` routes), **Nginx Edge Gateway** (`:8088`), **11 Node.js 22 + Express 5 microservices** (including Baileys **WhatsApp QR Bridge** & opt-in command bot), **PostgreSQL 16 (10 isolated logical databases)**, **Redis 8 caching & Pub/Sub SSE**, **Multi-School Slug Homepages & Live CMS**, **Payment Gateway Portal**, **WhatsApp & Enquiry Console**, **Admin Cloud & Infrastructure Dashboard**, **Role Access Control Matrix**, and a **fast deterministic EN/తె School Assistant** (with optional local LLM drafting).
 
 ![Jananvarta School OS Flagship Homepage](docs/images/home-hero.png)
 
@@ -96,7 +96,7 @@ docker compose up -d --build
 
 ---
 
-## Complete Port & Service Map (16 Running Containers)
+## Complete Port & Service Map (17 Running Containers)
 
 | Port (Host → Container) | Compose Service | Purpose & Database |
 | :--- | :--- | :--- |
@@ -113,7 +113,8 @@ docker compose up -d --build
 | *`127.0.0.1:4106` → `4006`* | `admissions-crm-service` | Enquiries, **Homepage `#enquiry` & WhatsApp Console**, Assessments, Saga (`admissions_db`) |
 | *`127.0.0.1:4107` → `4007`* | `alerts-notification-service` | Redis Pub/Sub + Live SSE Alert Stream + Email/WhatsApp/SMS (`notify_db`) |
 | *`127.0.0.1:4108` → `4008`* | `hostel-mess-service` | Rooms/Beds CRUD, Roll-Call, OTP Outpass, Mess Menu, Canteen Wallet (`hostel_db`) |
-| *`127.0.0.1:5102` → `5002`* | `ai-copilot-gateway` | Zero-PII AI Gateway (`ai_db` → Host Ollama / `llama-server`) |
+| *`127.0.0.1:4109` → `4009`* | `whatsapp-bridge-service` | Baileys WhatsApp QR bridge, themed PNG dashboard cards & opt-in `#` command bot (`ENABLE_WHATSAPP_COMMANDS=false`) |
+| *`127.0.0.1:5102` → `5002`* | `ai-copilot-gateway` | Deterministic EN/తె School Assistant & template router (`ai_db`; optional local LLM via `ENABLE_LLM_ASSISTANT=true`) |
 | *Internal `5432`* | `postgres-database` (`postgres:16-alpine`) | Shared PostgreSQL 16 instance hosting all 10 logical databases |
 | *Internal `6379`* | `redis-event-cache` (`redis:alpine`) | Redis tenant-scoped attendance cache & Pub/Sub SSE event bus |
 | *Profile `named-tunnel`* | `cloudflare-edge-tunnel` | Optional persistent Cloudflare Tunnel connector |

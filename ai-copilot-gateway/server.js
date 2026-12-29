@@ -1,3 +1,4 @@
+const crypto = require('crypto');
 const fs = require('fs');
 const express = require('express');
 const http = require('http');
@@ -18,7 +19,18 @@ const ALLOWED_MODELS = ['gpt-oss:20b', 'gpt-oss:20b-16k', 'qwen3.5:9b-text-16k',
 const DATABASE_URL = process.env.DATABASE_URL || 'postgresql://user:password@postgres-database:5432/ai_db';
 const JWT_SECRET = process.env.JWT_SECRET;
 const LLM_ENABLED = process.env.ENABLE_LLM_ASSISTANT === 'true';
+const WHATSAPP_INTERNAL_SECRET = process.env.WHATSAPP_INTERNAL_SECRET || '';
 const PROBE_TTL_MS = 15_000;
+
+function hasValidInternalSecret(req) {
+  if (!WHATSAPP_INTERNAL_SECRET) return false;
+  const provided = String(req.headers['x-internal-secret'] || '');
+  if (!provided) return false;
+  const a = Buffer.from(provided, 'utf8');
+  const b = Buffer.from(WHATSAPP_INTERNAL_SECRET, 'utf8');
+  if (a.length !== b.length) return false;
+  return crypto.timingSafeEqual(a, b);
+}
 if (!JWT_SECRET || JWT_SECRET === 'school-os-enterprise-dev-jwt-secret') {
   throw new Error('JWT_SECRET must be set to a strong secret - refusing to start with missing/dev-default secret');
 }
@@ -593,6 +605,43 @@ app.get('/models', requireRole([]), async (req, res) => {
     llmEnabled: LLM_ENABLED,
     models: list
   });
+});
+
+app.post('/internal/assistant/query', aiLimiter, async (req, res) => {
+  if (!WHATSAPP_INTERNAL_SECRET) {
+    return res.status(503).json({ error: 'Internal assistant bridge is not configured' });
+  }
+  if (!hasValidInternalSecret(req)) {
+    return res.status(403).json({ error: 'Forbidden' });
+  }
+  try {
+    const body = req.body && typeof req.body === 'object' ? req.body : {};
+    const rawTenant = String(body.tenantId || 'TS-WARANGAL-01').trim();
+    const tenantId = /^[A-Za-z0-9_-]{1,64}$/.test(rawTenant) ? rawTenant : 'TS-WARANGAL-01';
+    const result = runDeterministicAssistant(body);
+    await writeAuditLog(
+      { username: 'whatsapp-bot', role: 'Staff' },
+      tenantId,
+      result.auditPrompt,
+      'deterministic-whatsapp',
+      result.body,
+      result.riskFlag
+    );
+    res.json({
+      intent: result.intent,
+      title: result.title,
+      body: result.body,
+      templates: result.templates,
+      actions: result.actions,
+      mode: 'deterministic',
+      piiSanitized: result.piiSanitized,
+      riskFlag: result.riskFlag,
+      lang: result.lang
+    });
+  } catch (err) {
+    console.error('[ai-gateway] internal assistant query failed:', err.message);
+    res.status(500).json({ error: 'Could not prepare the assistant reply.' });
+  }
 });
 
 app.post('/assistant/query', aiLimiter, requireRole([]), async (req, res) => {

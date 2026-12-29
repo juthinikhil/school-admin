@@ -1,5 +1,26 @@
 # Changelog — Jananvarta School OS Enterprise
 
+## `v4.3.0` (2026-12-30)
+
+Deterministic **School Assistant** replacing the browser MLP and mandatory LLM dependency, **2026 UI/UX overhaul** across navigation/tabs/tables/drawers/mobile dock, **share-ready Flagship Homepage `#roles` showcase**, and **opt-in two-way WhatsApp command bot**.
+
+### Highlights
+- **Deterministic School Assistant (`ai-copilot-gateway`, `/ai`, `insights.ts`):**
+  - Added `POST /assistant/query` and internal `POST /internal/assistant/query` (secret-protected via `WHATSAPP_INTERNAL_SECRET`) with EN / తెలుగు template routing (`parent_circular`, `fee_reminder`, `lesson_plan`, `question_paper`, `revision_checklist`, `attendance_help`), PII masking, safety flagging, and tenant-scoped audit logging.
+  - Replaced `browser-ai.ts` MLP weights & pre-seeded `lastAcc` priors with pure deterministic rule calculators in `insights.ts`; rebranded `BrowserAiStrip.svelte` to **Smart Insights**.
+  - Hardened `POST /generate`: blocks `Student` (`403`), labels client notes as unverified, defaults to deterministic routing (`ENABLE_LLM_ASSISTANT=false`), fixes `Admin` prompt mapping, caches backend probes (`15s`), and hides raw `err.message`.
+- **Share-Ready Homepage (`FlagshipHome.svelte`):**
+  - Added **Share** button (`navigator.share` / clipboard fallback), hero value strip (`7 role desks · EN / తెలుగు · Instant Assistant · WhatsApp ready`), and interactive **Before → With Jananvarta (`#roles`)** showcase with a symmetric `4×2` role grid and CTA card.
+- **2026 UI/UX, Accessibility & Scrolling Overhaul:**
+  - `app.css`: removed global smooth scroll; added `scrollbar-gutter: stable`, `@supports` scroll-driven masthead elevation, `@supports` CSS Anchor Positioning for menus, working sticky `thead` + sticky first column + theme-aware scroll shadows on `.table-wrap` (disabled on mobile `table.mob-cards`), `mask-image` overflow fades on `.tabs`, and upgraded frosted `.mobile-dock` (`48px` targets, `0.6875rem` labels, `97%` opacity).
+  - `+layout.svelte` / `TabStrip.svelte` / `SchoolShell.svelte`: View Transitions API on navigation, progressive WAI-ARIA `tablist`/`tab`/`aria-selected` + `ArrowLeft`/`ArrowRight` enhancement across all tabbed routes, removed duplicate breadcrumb page title, body-scroll lock + drag-handle swipe-dismiss `.nav-sheet`, and re-tap active dock tab to scroll top.
+  - `Drawer.svelte` & `CommandBar.svelte`: unified accessible Drawer / mobile Bottom Sheet (`$props.id()`, focus trap/restore, swipe-down dismiss) and WAI-ARIA combobox (`listbox`/`option`/`aria-activedescendant`, recents, Assistant shortcuts, debounced student search).
+- **Opt-In Two-Way WhatsApp Commands (`whatsapp-bridge-service`):**
+  - Added `messages.upsert` prefix command handler (`#help`, `#circular`, `#fees`, `#lesson`, `#quiz`, `#revision`, `#attendance`, `#te …`), gated behind `ENABLE_WHATSAPP_COMMANDS=false` default, DM-only with 5s sender cooldown, backed by `/internal/assistant/query`.
+
+## `v4.1.0` – `v4.2.0` (2026-12-26)
+- Owner identity, live Homepage CMS editor, Baileys WhatsApp QR bridge (`whatsapp-bridge-service` on `127.0.0.1:4109`), direct Gmail/SMTP setup, multi-school slug homepages (`/school?slug=…`), themed dashboard emails, whole-site theme engine, dynamic WhatsApp enquiry templates, and themed PNG dashboard image cards.
+
 ## `v4.0.0` (2026-12-26)
 
 Major release delivering the **Admin Cloud & Infrastructure Dashboard**, **Dynamic 7-Role Access Matrix**, **WhatsApp & Live Enquiry Console**, **Payment Gateway Portal**, **Mist/Dusk Tactile Neumorphism**, **Google Cloud Deployment Kit**, and **SvelteKit 3 shallow tab & login fixes**.

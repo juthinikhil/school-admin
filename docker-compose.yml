@@ -220,6 +220,7 @@ services:
       - LLAMA_PORT=${LLAMA_PORT:-18080}
       - AI_MODEL=${AI_MODEL:-gpt-oss:20b}
       - ENABLE_LLM_ASSISTANT=${ENABLE_LLM_ASSISTANT:-false}
+      - WHATSAPP_INTERNAL_SECRET=${WHATSAPP_INTERNAL_SECRET:-}
       - CORS_ORIGIN=${CORS_ORIGIN:-*}
     networks:
       - default
@@ -370,6 +371,8 @@ services:
       - IDENTITY_URL=http://identity-access-service:4000
       - JWT_SECRET=${JWT_SECRET:?JWT_SECRET must be set in .env}
       - WHATSAPP_INTERNAL_SECRET=${WHATSAPP_INTERNAL_SECRET:-}
+      - AI_ASSISTANT_URL=http://ai-copilot-gateway:5002
+      - ENABLE_WHATSAPP_COMMANDS=${ENABLE_WHATSAPP_COMMANDS:-false}
       - CORS_ORIGIN=${CORS_ORIGIN:-*}
     volumes:
       - whatsapp_auth:/data/auth
