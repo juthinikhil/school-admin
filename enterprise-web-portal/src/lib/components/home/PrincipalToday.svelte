@@ -127,7 +127,7 @@
   </div>
   <div style="display:flex;align-items:center;gap:24px;flex-wrap:wrap;">
     <div style="text-align:right;">
-      <div style="font-family:var(--font-display);font-size:2rem;font-weight:700;line-height:1;">{feePct}%</div>
+      <div style="font-family:var(--font-sans);font-variant-numeric:tabular-nums lining-nums;font-size:2rem;font-weight:700;line-height:1;">{feePct}%</div>
       <small style="color:rgba(255,255,255,0.8);">fees collected</small>
     </div>
     <div style="display:flex;flex-direction:column;gap:8px;">

@@ -944,15 +944,84 @@
       progress = max > 0 ? Math.min(1, Math.max(0, window.scrollY / max)) : 0;
       scrolled = window.scrollY > 20;
     };
+    const onResize = () => refreshThumbs();
     onScroll();
     window.addEventListener('scroll', onScroll, { passive: true });
-    return () => window.removeEventListener('scroll', onScroll);
+    window.addEventListener('resize', onResize, { passive: true });
+    document.fonts?.ready.then(() => refreshThumbs());
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', onResize);
+    };
   });
 
   function toggleTheme() {
     theme = theme === 'dark' ? 'light' : 'dark';
     applyTheme(theme);
   }
+
+  type ThumbBox = { x: number; y: number; w: number; h: number; on: boolean };
+  const NO_THUMB: ThumbBox = { x: 0, y: 0, w: 0, h: 0, on: false };
+
+  let activeSection = $state<string | null>(null);
+  let mastNavEl = $state<HTMLElement | undefined>(undefined);
+  let impactTabsEl = $state<HTMLElement | undefined>(undefined);
+  let tryRolesEl = $state<HTMLElement | undefined>(undefined);
+  let navThumb = $state<ThumbBox>(NO_THUMB);
+  let impactThumb = $state<ThumbBox>(NO_THUMB);
+  let tryThumb = $state<ThumbBox>(NO_THUMB);
+
+  function measureTab(container: HTMLElement | undefined, index: number): ThumbBox {
+    const tab = container?.querySelectorAll<HTMLElement>('[role="tab"]')[index];
+    if (!tab || tab.offsetWidth === 0) return NO_THUMB;
+    return { x: tab.offsetLeft, y: tab.offsetTop, w: tab.offsetWidth, h: tab.offsetHeight, on: true };
+  }
+
+  function measureNavLink(nav: HTMLElement | undefined, section: string | null): ThumbBox {
+    const link = section ? nav?.querySelector<HTMLElement>(`a[data-section="${section}"]`) : null;
+    if (!link || link.offsetWidth === 0) return NO_THUMB;
+    return {
+      x: link.offsetLeft,
+      y: link.offsetTop + link.offsetHeight - 2,
+      w: link.offsetWidth,
+      h: 2,
+      on: true
+    };
+  }
+
+  function refreshThumbs() {
+    impactThumb = measureTab(impactTabsEl, impactIdx);
+    tryThumb = measureTab(tryRolesEl, tryIndex);
+    navThumb = measureNavLink(mastNavEl, activeSection);
+  }
+
+  $effect(() => {
+    void [langState.value, hp.showChapters, hp.showModules, hp.showEnquiry];
+    refreshThumbs();
+  });
+
+  $effect(() => {
+    if (typeof IntersectionObserver === 'undefined') return;
+    const sectionIds = [
+      'roles',
+      ...(hp.showChapters ? ['chapters'] : []),
+      ...(hp.showModules ? ['modules'] : []),
+      ...(hp.showEnquiry ? ['enquiry'] : [])
+    ];
+    const seen = new Map<string, boolean>();
+    const io = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) seen.set(entry.target.id, entry.isIntersecting);
+        activeSection = sectionIds.find((id) => seen.get(id)) ?? null;
+      },
+      { rootMargin: '-35% 0px -55% 0px', threshold: 0 }
+    );
+    for (const id of sectionIds) {
+      const el = document.getElementById(id);
+      if (el) io.observe(el);
+    }
+    return () => io.disconnect();
+  });
 
   const tickerItems = [
     'Students',
@@ -1018,12 +1087,23 @@
         </span>
       </a>
 
-      <nav class="mast-nav" aria-label="Home sections">
-        <a href="#roles">{tr('Roles', 'పాత్రలు')}</a>
-        {#if hp.showChapters}<a href="#chapters">{tr('Features', 'ఫీచర్లు')}</a>{/if}
-        {#if hp.showModules}<a href="#modules">{tr('Modules', 'విభాగాలు')}</a>{/if}
-        {#if hp.showScope}<a href="#inside">{tr('Scope', 'వివరాలు')}</a>{/if}
-        {#if hp.showEnquiry}<a href="#enquiry">{tr('Enquiry', 'విచారణ')}</a>{/if}
+      <nav class="mast-nav" aria-label="Home sections" bind:this={mastNavEl}>
+        <a href="#roles" data-section="roles" aria-current={activeSection === 'roles' ? 'location' : undefined}>{tr('Roles', 'పాత్రలు')}</a>
+        {#if hp.showChapters}
+          <a href="#chapters" data-section="chapters" aria-current={activeSection === 'chapters' ? 'location' : undefined}>{tr('A Day Inside', 'రోజువారీ పని')}</a>
+        {/if}
+        {#if hp.showModules || hp.showScope}
+          <a href="#modules" data-section="modules" aria-current={activeSection === 'modules' ? 'location' : undefined}>{tr('Included', 'వివరాలు')}</a>
+        {/if}
+        {#if hp.showEnquiry}
+          <a href="#enquiry" data-section="enquiry" aria-current={activeSection === 'enquiry' ? 'location' : undefined}>{tr('Enquiry', 'విచారణ')}</a>
+        {/if}
+        <span
+          class="mast-nav-indicator"
+          class:on={navThumb.on}
+          style={`transform:translate3d(${navThumb.x}px,${navThumb.y}px,0);width:${navThumb.w}px`}
+          aria-hidden="true"
+        ></span>
       </nav>
 
       <div class="mast-actions">
@@ -1127,11 +1207,11 @@
           <aside class="edition reveal reveal-d2" use:reveal aria-label="Today at a glance">
           <div class="edition-head">
             <div class="edition-head-copy">
-              <span class="edition-kicker">{tr('Today at a glance', 'నేటి అవలోకనం')}</span>
+              <span class="edition-kicker">{isSchoolSite ? tr('Today at school', 'నేటి అవలోకనం') : tr('Sample school · Today', 'నమూనా పాఠశాల · నేడు')}</span>
               <strong class="edition-date">{todayLabel}</strong>
             </div>
             <span class="edition-live">
-              <i></i>{IS_STATIC_DEMO ? 'DEMO' : 'LIVE'}
+              <i></i>{isSchoolSite ? 'LIVE' : 'SAMPLE'}
             </span>
           </div>
 
@@ -1188,22 +1268,7 @@
       </div>
     </section>
 
-    <!-- TICKER -->
-    {#if hp.showTicker && !isSchoolSite}
-    <div class="ticker" aria-hidden="true">
-      <div class="ticker-track">
-        {#each [0, 1] as _}
-          <div class="ticker-group">
-            {#each tickerItems as item}
-              <span class="ticker-item">{item}<i>✦</i></span>
-            {/each}
-          </div>
-        {/each}
-      </div>
-    </div>
-    {/if}
-
-    <!-- ROLE IMPACT: BEFORE -> AFTER FOR EVERY CONSUMER -->
+    <!-- UNIFIED ROLE SHOWCASE: BEFORE -> AFTER + 1-CLICK LIVE DEMO -->
     <section id="roles" class="impact-band" aria-labelledby="impact-title">
       <div class="section-shell">
         <div class="impact-head reveal" use:reveal>
@@ -1216,14 +1281,25 @@
           </div>
           <p class="modules-lede">
             {tr(
-              'Share this page with a trustee, principal, teacher, or parent — everyone sees exactly how their own day gets lighter.',
-              'ప్రిన్సిపాల్, ఉపాధ్యాయులు, అకౌంటెంట్, తల్లిదండ్రులు — ప్రతి ఒక్కరికీ తమ రోజువారీ పని ఎంత సులభమవుతుందో తక్షణమే కనిపిస్తుంది.'
+              'Pick any role to see the daily problem it removes — then open that exact live workspace in one click.',
+              'ఏ పాత్రనైనా ఎంచుకుని, అది తగ్గించే రోజువారీ పనిని చూడండి — ఆపై ఒకే క్లిక్‌లో ఆ లైవ్ వర్క్‌స్పేస్‌ను తెరవండి.'
             )}
           </p>
         </div>
 
         <div class="impact-tabs-wrap">
-          <div class="impact-tabs" role="tablist" aria-label={tr('Select a school role', 'పాఠశాల పాత్రను ఎంచుకోండి')}>
+          <div
+            class="impact-tabs"
+            role="tablist"
+            aria-label={tr('Select a school role', 'పాఠశాల పాత్రను ఎంచుకోండి')}
+            bind:this={impactTabsEl}
+          >
+            <span
+              class="impact-thumb"
+              class:on={impactThumb.on}
+              style={`transform:translateX(${impactThumb.x}px);top:${impactThumb.y}px;width:${impactThumb.w}px;height:${impactThumb.h}px`}
+              aria-hidden="true"
+            ></span>
             {#each roleImpacts as item, i (item.role)}
               <button
                 type="button"
@@ -1231,7 +1307,11 @@
                 class="impact-tab"
                 class:active={impactIdx === i}
                 aria-selected={impactIdx === i}
-                onclick={() => (impactIdx = i)}
+                onclick={() => {
+                  impactIdx = i;
+                  const tIdx = tryRoles.findIndex((r) => r.role === item.role);
+                  if (tIdx !== -1) tryIndex = tIdx;
+                }}
               >
                 <span>{tr(item.label, item.teLabel)}</span>
                 <small>{tr(item.saved, item.teSaved)}</small>
@@ -1261,19 +1341,30 @@
                   <li><Check size={14} /><span>{pt}</span></li>
                 {/each}
               </ul>
-              {#if !isSchoolSite}
-                <button
-                  type="button"
-                  class="btn btn-primary btn-sm impact-cta"
-                  onclick={() => {
-                    const idx = tryRoles.findIndex((r) => r.role === activeImpact.role);
-                    if (idx !== -1) tryIndex = idx;
-                    document.getElementById('try-title')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                  }}
-                >
-                  {tr(`Try ${activeImpact.label} demo`, `${activeImpact.teLabel} డెమో చూడండి`)}
-                  <ArrowRight size={14} />
-                </button>
+              {#if !isSchoolSite && hp.showSandbox}
+                {@const roleLogin = tryRoles.find((r) => r.role === activeImpact.role) || activeTryRole}
+                <div class="impact-demo-bar">
+                  <div class="impact-demo-creds">
+                    <span>{tr('Demo login', 'డెమో లాగిన్')}: <code>{roleLogin.user}</code></span>
+                    <span><code>password123</code></span>
+                  </div>
+                  <div class="impact-demo-actions">
+                    <button
+                      type="button"
+                      class="btn btn-primary btn-sm"
+                      disabled={tryBusy}
+                      onclick={() => {
+                        const idx = tryRoles.findIndex((r) => r.role === activeImpact.role);
+                        if (idx !== -1) tryIndex = idx;
+                        launchTryRole();
+                      }}
+                    >
+                      {tryBusy ? tr('Opening…', 'తెరుస్తోంది…') : tr(`Open ${activeImpact.label} live`, `${activeImpact.teLabel} లైవ్ తెరవండి`)}
+                      <ArrowRight size={14} />
+                    </button>
+                    <a href={appHref('/demo')} class="impact-all-link">{tr('All 7 logins →', 'అన్ని లాగిన్లు →')}</a>
+                  </div>
+                </div>
               {/if}
             </article>
           </div>
@@ -1285,14 +1376,23 @@
               type="button"
               class="impact-mini"
               class:active={impactIdx === i}
-              onclick={() => (impactIdx = i)}
+              style={`--i:${i}`}
+              onclick={() => {
+                impactIdx = i;
+                const tIdx = tryRoles.findIndex((r) => r.role === item.role);
+                if (tIdx !== -1) tryIndex = tIdx;
+              }}
             >
               <strong>{tr(item.label, item.teLabel)}</strong>
               <span class="impact-mini-saved">{tr(item.saved, item.teSaved)}</span>
               <small>{tr(item.after, item.teAfter)}</small>
             </button>
           {/each}
-          <a href={hp.showEnquiry ? '#enquiry' : appHref('/demo')} class="impact-mini impact-mini-cta">
+          <a
+            href={hp.showEnquiry ? '#enquiry' : appHref('/demo')}
+            class="impact-mini impact-mini-cta"
+            style={`--i:${roleImpacts.length}`}
+          >
             <strong>{tr('Ready for your school?', 'మీ పాఠశాలకు సిద్ధమా?')}</strong>
             <span class="impact-mini-saved">{tr('7 roles · 1 calm login', '7 పాత్రలు · 1 లాగిన్')}</span>
             <small>{tr('Book a guided walkthrough or share this page with your team.', 'డెమో బుక్ చేయండి లేదా మీ బృందంతో షేర్ చేయండి.')}</small>
@@ -1301,61 +1401,6 @@
         </div>
       </div>
     </section>
-
-    <!-- TRY A ROLE -->
-    {#if hp.showSandbox && !isSchoolSite}
-    <section class="try-band" aria-labelledby="try-title">
-      <div class="try-shell">
-        <div class="try-head reveal" use:reveal>
-          <span class="section-kicker">{tr('Sandbox · try before you sign in', 'సాండ్‌బాక్స్ · సైన్ ఇన్ చేయకముందే ప్రయత్నించండి')}</span>
-          <h2 class="try-title" id="try-title">{tr('Step into any role.', 'ఏ పాత్రలోనైనా ప్రవేశించండి.')}</h2>
-          <p class="try-lede">
-            {tr(
-              'Pick a demo login and open the exact workspace that role gets after sign-in. One clear view per role — no forms, no mixed dashboards.',
-              'ఒక డెమో లాగిన్ ఎంచుకుని ఆ పాత్రకు లభించే అదే వర్క్‌స్పేస్ తెరవండి. ప్రతి పాత్రకూ ఒకే స్పష్టమైన వీక్షణ.'
-            )}
-          </p>
-          <a href={appHref('/demo')} class="try-all">
-            {tr('All demo logins', 'అన్ని డెమో లాగిన్లు')}
-            <ArrowRight size={14} />
-          </a>
-        </div>
-
-        <div class="try-panel reveal reveal-d1" use:reveal>
-          <div class="try-roles" role="tablist" aria-label={tr('Choose a role to try', 'ప్రయత్నించడానికి పాత్రను ఎంచుకోండి')}>
-            {#each tryRoles as role, i (role.role)}
-              <button
-                type="button"
-                class="try-role"
-                class:active={tryIndex === i}
-                role="tab"
-                aria-selected={tryIndex === i}
-                onclick={() => (tryIndex = i)}
-              >
-                {tr(role.label, role.teLabel)}
-              </button>
-            {/each}
-          </div>
-
-          <div class="try-card">
-            <div class="try-copy">
-              <span class="try-kicker">{activeTryRole.role}</span>
-              <h3>{tr(activeTryRole.title, activeTryRole.teTitle)}</h3>
-              <p>{tr(activeTryRole.desc, activeTryRole.teDesc)}</p>
-            </div>
-            <div class="try-login">
-              <div class="try-cred"><span>{tr('Login', 'లాగిన్')}</span><code>{activeTryRole.user}</code></div>
-              <div class="try-cred"><span>{tr('Password', 'పాస్‌వర్డ్')}</span><code>password123</code></div>
-              <button type="button" class="btn btn-primary try-launch" disabled={tryBusy} onclick={launchTryRole}>
-                {tryBusy ? tr('Opening…', 'తెరుస్తోంది…') : tr(`Open ${activeTryRole.label} view`, `${activeTryRole.teLabel} వ్యూ తెరవండి`)}
-                <ArrowRight size={15} />
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
-    {/if}
 
     <!-- CHAPTERS -->
     {#if hp.showChapters}
@@ -1628,72 +1673,29 @@
     </section>
     {/if}
 
-    <!-- MODULES -->
-    {#if hp.showModules}
-    <section id="modules" class="modules-section">
-      <div class="section-shell">
-        <div class="modules-head reveal" use:reveal>
-          <div>
-            <span class="section-kicker">{tr('The shelf', 'షెల్ఫ్')}</span>
-            <h2 class="section-big">
-              {tr('Every register,', 'ప్రతి రిజిస్టర్,')}<br />
-              <em>{tr('one shelf.', 'ఒకే షెల్ఫ్.')}</em>
-            </h2>
-          </div>
-          <p class="modules-lede">
-            {tr(
-              'Fourteen connected workspaces sharing one roster, one fee ledger and one login. No imports, no duplicate registers.',
-              'ఒకే రోస్టర్, ఒకే ఫీజు లెడ్జర్ మరియు ఒకే లాగిన్ పంచుకునే పద్నాలుగు అనుసంధాన వర్క్‌స్పేస్‌లు.'
-            )}
-          </p>
-        </div>
-
-        <div class="module-index">
-          {#each modules as mod, i (mod.href)}
-            <a
-              class="module-row reveal"
-              use:reveal
-              style={`transition-delay:${Math.min(i * 35, 240)}ms`}
-              href={appHref(mod.href)}
-            >
-              <span class="module-no">{String(i + 1).padStart(2, '0')}</span>
-              <span class="module-ico">{@render moduleIcon(mod.label)}</span>
-              <span class="module-main">
-                <strong>{tr(mod.label, mod.teLabel)}</strong>
-                <small>{tr(mod.desc, mod.teDesc)}</small>
-              </span>
-              <span class="module-te te-label" lang="te">{mod.teLabel}</span>
-              <span class="module-arrow"><ArrowUpRight size={18} /></span>
-            </a>
-          {/each}
-        </div>
-      </div>
-    </section>
-    {/if}
-
-    <!-- EVERYTHING INSIDE -->
-    {#if hp.showScope}
-    <section id="inside" class="inside-band">
+    <!-- EVERYTHING INCLUDED: MERGED 4-PILLAR BENTO (NO DEAD-END LOGIN WALLS) -->
+    {#if hp.showModules || hp.showScope}
+    <section id="modules" class="inside-band">
       <div class="section-shell">
         <div class="inside-head reveal" use:reveal>
           <div>
-            <span class="section-kicker">{tr('Complete scope', 'పూర్తి వివరాలు')}</span>
+            <span class="section-kicker">{tr('Everything included', 'అన్నీ ఒకే చోట')}</span>
             <h2 class="section-big">
-              {tr('Everything inside', 'ప్రాజెక్ట్ లోపల')}<br />
-              <em>{tr('one platform.', 'అన్నీ ఒకే చోట.')}</em>
+              {tr('Every register,', 'ప్రతి రిజిస్టర్,')}<br />
+              <em>{tr('zero extra apps.', 'ఒకే ప్లాట్‌ఫారమ్.')}</em>
             </h2>
           </div>
           <p class="modules-lede">
             {tr(
-              'Built for Telangana SSC & CBSE day-scholar and residential schools — deploy on your own server or campus cloud with full ownership of every record.',
-              'తెలంగాణ SSC & CBSE డే-స్కాలర్ మరియు హాస్టల్ పాఠశాలల కోసం ప్రత్యేకంగా రూపొందించబడింది.'
+              'No separate apps for fees, hostel, bus alerts, TC/Bonafide, or payroll — one roster, one ledger, one login for Telangana SSC & CBSE schools.',
+              'ఫీజులు, హాస్టల్, బస్సు అలర్ట్‌లు, సర్టిఫికెట్లు, జీతాలు — అన్నింటికీ వేర్వేరు యాప్‌లు అవసరం లేదు. ఒకే రోస్టర్, ఒకే లాగిన్.'
             )}
           </p>
         </div>
 
         <div class="inside-grid">
           {#each insidePillars as pillar, idx (pillar.tag)}
-            <article class="inside-card reveal" use:reveal style={`transition-delay:${idx * 50}ms`}>
+            <article class="inside-card reveal" use:reveal style={`--stagger:${idx * 50}ms`}>
               <span class="inside-tag">{pillar.tag}</span>
               <h3>{tr(pillar.title, pillar.teTitle)}</h3>
               <ul class="inside-list">
@@ -1708,55 +1710,36 @@
     </section>
     {/if}
 
-    <!-- LIVE LEDGER -->
-    {#if hp.showLiveStats}
-    <section id="live" class="live-band">
+    <!-- GO LIVE IN 3 SIMPLE STEPS (REPLACES DUPLICATE NUMBERS BAND) -->
+    <section id="deploy" class="deploy-band" aria-labelledby="deploy-title">
       <div class="section-shell">
-        <div class="live-head reveal" use:reveal>
+        <div class="deploy-head reveal" use:reveal>
           <div>
-            <span class="live-kicker">{tr('Today at school', 'ఈరోజు పాఠశాలలో')} · {todayLabel}</span>
-            <h2 class="live-title">{tr('The numbers,', 'సంఖ్యలు,')} <em>{tr('live.', 'లైవ్.')}</em></h2>
+            <span class="live-kicker">{tr('How onboarding works', 'ప్రారంభం ఎలా')}</span>
+            <h2 class="live-title" id="deploy-title">{tr('Live in one week,', 'ఒక్క వారంలో లైవ్,')} <em>{tr('your server.', 'మీ సర్వర్.')}</em></h2>
           </div>
-          <a href={appHref('/overview')} class="live-cta">
-            {tr('Open your dashboard', 'మీ డ్యాష్‌బోర్డ్ తెరవండి')}
-            <ArrowRight size={15} />
-          </a>
+          <span class="deploy-badge"><Shield size={13} /> {tr('100% data ownership · Zero lock-in', '100% డేటా మీదే')}</span>
         </div>
 
-        <div class="live-grid">
-          <div class="live-cell">
-            <span>{tr('Total students', 'మొత్తం విద్యార్థులు')}</span>
-            <strong class="tabular">{kpis.studentsCount.toLocaleString('en-IN')}</strong>
+        <div class="deploy-grid">
+          <div class="deploy-step">
+            <span class="deploy-num">01</span>
+            <h3>{tr('Pick your hosting', 'హోస్టింగ్ ఎంచుకోండి')}</h3>
+            <p>{tr('Run on a single school PC/server via Docker or deploy to your own cloud VM with free HTTPS.', 'డాకర్ ద్వారా మీ పాఠశాల సర్వర్‌లో లేదా మీ క్లౌడ్‌లో HTTPSతో సులభంగా నడపండి.')}</p>
           </div>
-          <div class="live-cell">
-            <span>{tr('Present today', 'నేటి హాజరు')}</span>
-            <strong class="tabular">{kpis.presentToday.toLocaleString('en-IN')} <small>· {attendancePct}%</small></strong>
+          <div class="deploy-step">
+            <span class="deploy-num">02</span>
+            <h3>{tr('Import & connect WhatsApp', 'డేటా & వాట్సాప్ కలపండి')}</h3>
+            <p>{tr('Bulk-import students & teachers from Excel/CSV, pick your school theme, and scan one WhatsApp QR.', 'Excel/CSV నుండి విద్యార్థులను అప్‌లోడ్ చేసి, మీ స్కూల్ బ్రాండింగ్ మరియు వాట్సాప్ QR కలపండి.')}</p>
           </div>
-          <div class="live-cell">
-            <span>{tr('Fees collected', 'వసూలైన ఫీజులు')}</span>
-            <strong class="tabular">{inr(kpis.feesCollected)}</strong>
+          <div class="deploy-step">
+            <span class="deploy-num">03</span>
+            <h3>{tr('Hand out 7 calm logins', '7 పాత్రలకు లాగిన్లు ఇవ్వండి')}</h3>
+            <p>{tr('Principal, teachers, accountant, clerk, parents and students start immediately in English or Telugu.', 'ప్రిన్సిపాల్, ఉపాధ్యాయులు, అకౌంటెంట్, తల్లిదండ్రులు, విద్యార్థులు EN / తెలుగులో వెంటనే మొదలుపెట్టవచ్చు.')}</p>
           </div>
-          <div class="live-cell">
-            <span>{tr('Overdue accounts', 'బకాయి ఖాతాలు')}</span>
-            <strong class="tabular">{kpis.overdueCount}</strong>
-          </div>
-          <div class="live-cell">
-            <span>{tr('Hostel occupancy', 'హాస్టల్ వసతి')}</span>
-            <strong class="tabular">{kpis.hostelOccupied} / {kpis.hostelTotal}</strong>
-          </div>
-          <div class="live-cell">
-            <span>{tr('Buses on route', 'రూట్లలో బస్సులు')}</span>
-            <strong class="tabular">{kpis.busesOnRoute}</strong>
-          </div>
-        </div>
-
-        <div class="live-foot">
-          <span><Shield size={13} /> {tr('Zero-PII shield active', 'జీరో-పీఐఐ రక్షణ యాక్టివ్')}</span>
-          <span class="tabular">{activeTenant.city || 'Hanamkonda'} · UDISE {activeTenant.udiseCode || SCHOOL_INFO.udise}</span>
         </div>
       </div>
     </section>
-    {/if}
 
     <!-- ENQUIRY CONTACT -->
     {#if hp.showEnquiry}
@@ -1987,6 +1970,7 @@
 
 <style>
   .home {
+    --home-spring: cubic-bezier(0.34, 1.32, 0.64, 1);
     min-height: 100dvh;
     background-color: var(--bg-stage);
     color: var(--ink-primary);
@@ -2076,11 +2060,30 @@
   }
 
   .mast-nav {
+    position: relative;
     display: flex;
     align-items: center;
     gap: 1.5rem;
     margin-left: 0.75rem;
   }
+
+  .mast-nav-indicator {
+    position: absolute;
+    left: 0;
+    top: 0;
+    height: 2px;
+    width: 0;
+    border-radius: 2px;
+    background-color: var(--accent-signal);
+    opacity: 0;
+    pointer-events: none;
+    transition:
+      transform 560ms var(--home-spring),
+      width 560ms var(--home-spring),
+      opacity 200ms var(--ease-os);
+  }
+
+  .mast-nav-indicator.on { opacity: 1; }
 
   .mast-nav a {
     position: relative;
@@ -2104,6 +2107,7 @@
 
   .mast-nav a:hover { color: var(--ink-primary); }
   .mast-nav a:hover::after { right: 0; }
+  .mast-nav a[aria-current='location'] { color: var(--ink-primary); }
 
   .mast-actions {
     display: flex;
@@ -2433,6 +2437,24 @@
     min-width: 0;
   }
 
+  .edition.reveal {
+    transition:
+      opacity 720ms var(--ease-os),
+      transform 720ms var(--ease-os),
+      translate 280ms var(--home-spring),
+      scale 140ms var(--ease-os),
+      box-shadow 280ms var(--ease-os);
+    transition-delay: 160ms;
+  }
+
+  .edition.reveal.in:hover {
+    translate: 0 -3px;
+    box-shadow: var(--shadow-overlay), 0 28px 56px -26px rgba(0, 0, 0, 0.3);
+    transition-delay: 0ms;
+  }
+
+  .edition.reveal.in:active { scale: 0.985; }
+
   .edition-head {
     display: flex;
     align-items: flex-start;
@@ -2515,9 +2537,10 @@
   }
 
   .edition-pct {
-    font-family: var(--font-display);
-    font-size: clamp(2.6rem, 4vw, 3.35rem);
-    font-weight: 600;
+    font-family: var(--font-sans);
+    font-variant-numeric: tabular-nums lining-nums;
+    font-size: clamp(2.5rem, 4vw, 3.2rem);
+    font-weight: 700;
     line-height: 1;
     letter-spacing: -0.04em;
     color: var(--ink-primary);
@@ -2831,11 +2854,12 @@
   }
 
   .chapter-no {
-    font-family: var(--font-display);
-    font-size: 1.08rem;
-    font-weight: 600;
+    font-family: var(--font-sans);
+    font-variant-numeric: tabular-nums lining-nums;
+    font-size: 0.95rem;
+    font-weight: 700;
     color: var(--accent-signal);
-    letter-spacing: -0.01em;
+    letter-spacing: 0.02em;
   }
 
   .chapter-kicker {
@@ -2983,9 +3007,10 @@
   }
 
   .viz-num {
-    font-family: var(--font-display);
-    font-size: clamp(2.7rem, 5vw, 3.6rem);
-    font-weight: 600;
+    font-family: var(--font-sans);
+    font-variant-numeric: tabular-nums lining-nums;
+    font-size: clamp(2.6rem, 5vw, 3.4rem);
+    font-weight: 700;
     line-height: 1;
     letter-spacing: -0.04em;
     color: var(--ink-primary);
@@ -2994,14 +3019,15 @@
   .viz-num small {
     font-size: 0.44em;
     color: var(--accent-signal);
-    font-weight: 500;
+    font-weight: 600;
   }
 
   .viz-money {
-    font-family: var(--font-display);
-    font-size: clamp(1.55rem, 2.7vw, 2.1rem);
-    font-weight: 600;
-    line-height: 1.05;
+    font-family: var(--font-sans);
+    font-variant-numeric: tabular-nums lining-nums;
+    font-size: clamp(1.5rem, 2.6vw, 2rem);
+    font-weight: 700;
+    line-height: 1.08;
     letter-spacing: -0.03em;
     color: var(--ink-primary);
     overflow-wrap: anywhere;
@@ -3643,11 +3669,26 @@
     border-top: 1px solid var(--border-strong);
     color: var(--ink-primary);
     text-decoration: none;
+  }
+
+  .module-row.reveal {
     transition:
+      opacity 720ms var(--ease-os),
+      transform 720ms var(--ease-os),
+      translate 260ms var(--home-spring),
+      scale 140ms var(--ease-os),
       background-color 200ms var(--ease-os),
       color 200ms var(--ease-os),
       padding 200ms var(--ease-os);
+    transition-delay: var(--stagger, 0ms);
   }
+
+  .module-row.reveal.in:hover {
+    translate: 4px 0;
+    transition-delay: 0ms;
+  }
+
+  .module-row.reveal.in:active { scale: 0.985; }
 
   .module-row:hover {
     background-color: var(--ink-primary);
@@ -3844,10 +3885,11 @@
   }
 
   .live-cell strong {
-    font-family: var(--font-display);
-    font-size: clamp(1.28rem, 2vw, 1.85rem);
-    font-weight: 600;
-    line-height: 1.05;
+    font-family: var(--font-sans);
+    font-variant-numeric: tabular-nums lining-nums;
+    font-size: clamp(1.25rem, 2vw, 1.8rem);
+    font-weight: 700;
+    line-height: 1.08;
     letter-spacing: -0.025em;
     color: var(--ink-on-chalk);
     overflow-wrap: anywhere;
@@ -4422,13 +4464,37 @@
   }
 
   .try-roles {
+    position: relative;
     display: flex;
     flex-wrap: wrap;
     gap: 0.4rem;
     margin-bottom: 0.9rem;
   }
 
+  .try-thumb {
+    position: absolute;
+    left: 0;
+    top: 0;
+    z-index: 0;
+    border: 1px solid var(--accent-signal);
+    border-radius: 999px;
+    background-color: var(--accent-signal);
+    box-shadow: var(--shadow-raised-xs);
+    box-sizing: border-box;
+    pointer-events: none;
+    opacity: 0;
+    transition:
+      transform 560ms var(--home-spring),
+      width 560ms var(--home-spring),
+      height 560ms var(--home-spring),
+      opacity 200ms var(--ease-os);
+  }
+
+  .try-thumb.on { opacity: 1; }
+
   .try-role {
+    position: relative;
+    z-index: 1;
     height: 2rem;
     padding: 0 0.8rem;
     border: 1px solid var(--border-subtle);
@@ -4454,10 +4520,10 @@
   }
 
   .try-role.active {
-    background-color: var(--accent-signal);
-    border-color: var(--accent-signal);
+    background-color: transparent;
+    border-color: transparent;
     color: var(--ink-on-accent);
-    box-shadow: var(--shadow-raised-xs);
+    box-shadow: none;
   }
 
   .try-card {
@@ -4578,6 +4644,24 @@
     flex-direction: column;
     gap: 0.875rem;
   }
+
+  .inside-card.reveal {
+    transition:
+      opacity 720ms var(--ease-os),
+      transform 720ms var(--ease-os),
+      translate 280ms var(--home-spring),
+      scale 140ms var(--ease-os),
+      box-shadow 280ms var(--ease-os);
+    transition-delay: var(--stagger, 0ms);
+  }
+
+  .inside-card.reveal.in:hover {
+    translate: 0 -3px;
+    box-shadow: var(--shadow-raised);
+    transition-delay: 0ms;
+  }
+
+  .inside-card.reveal.in:active { scale: 0.985; }
 
   .inside-tag {
     font-family: var(--font-mono);
@@ -4869,6 +4953,7 @@
   }
 
   .impact-tabs {
+    position: relative;
     display: flex;
     gap: 0.5rem;
     overflow-x: auto;
@@ -4880,7 +4965,31 @@
 
   .impact-tabs::-webkit-scrollbar { display: none; }
 
+  .impact-thumb {
+    position: absolute;
+    left: 0;
+    top: 0;
+    z-index: 0;
+    border: 1px solid var(--accent-signal);
+    border-radius: 12px;
+    background-color: var(--accent-wash);
+    box-shadow: var(--shadow-raised-xs);
+    box-sizing: border-box;
+    pointer-events: none;
+    opacity: 0;
+    transition:
+      transform 560ms var(--home-spring),
+      width 560ms var(--home-spring),
+      height 560ms var(--home-spring),
+      top 560ms var(--home-spring),
+      opacity 200ms var(--ease-os);
+  }
+
+  .impact-thumb.on { opacity: 1; }
+
   .impact-tab {
+    position: relative;
+    z-index: 1;
     flex: 0 0 auto;
     scroll-snap-align: start;
     display: flex;
@@ -4918,7 +5027,8 @@
 
   .impact-tab.active {
     border-color: var(--accent-signal);
-    background-color: var(--accent-wash);
+    background-color: transparent;
+    box-shadow: none;
     color: var(--ink-primary);
   }
 
@@ -4939,7 +5049,18 @@
     display: flex;
     flex-direction: column;
     gap: 0.65rem;
+    transition:
+      translate 280ms var(--home-spring),
+      scale 140ms var(--ease-os),
+      box-shadow 280ms var(--ease-os);
   }
+
+  .impact-col:hover {
+    translate: 0 -3px;
+    box-shadow: var(--shadow-raised);
+  }
+
+  .impact-col:active { scale: 0.985; }
 
   .impact-before {
     background-color: var(--bg-subtle);
@@ -5041,7 +5162,28 @@
     background-color: var(--bg-surface);
     text-decoration: none;
     cursor: pointer;
-    transition: border-color var(--dur-ui) var(--ease-os), background-color var(--dur-ui) var(--ease-os), transform var(--dur-press) var(--ease-os);
+    transition:
+      border-color var(--dur-ui) var(--ease-os),
+      background-color var(--dur-ui) var(--ease-os),
+      translate 260ms var(--home-spring),
+      scale 140ms var(--ease-os),
+      box-shadow 260ms var(--ease-os);
+  }
+
+  .impact-overview-grid.in > .impact-mini {
+    animation: impactMiniIn 560ms var(--ease-os) backwards;
+    animation-delay: calc(var(--i, 0) * 70ms);
+  }
+
+  @keyframes impactMiniIn {
+    from {
+      opacity: 0;
+      transform: translateY(12px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
   }
 
   .impact-mini-cta {
@@ -5074,8 +5216,11 @@
 
   .impact-mini:hover {
     border-color: var(--border-strong);
-    transform: translateY(-1px);
+    translate: 0 -3px;
+    box-shadow: var(--shadow-raised);
   }
+
+  .impact-mini:active { scale: 0.985; }
 
   .impact-mini.active {
     border-color: var(--accent-signal);
@@ -5117,11 +5262,178 @@
     }
   }
 
+  #roles,
+  #chapters,
+  #modules,
+  #deploy,
+  #enquiry {
+    scroll-margin-top: 4.25rem;
+  }
+
+  .impact-demo-bar {
+    margin-top: 0.65rem;
+    padding-top: 0.75rem;
+    border-top: 1px solid var(--border-subtle);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.65rem;
+  }
+
+  .impact-demo-creds {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.4rem 0.65rem;
+    font-size: 0.75rem;
+    color: var(--ink-muted);
+  }
+
+  .impact-demo-creds code {
+    padding: 0.14rem 0.4rem;
+    border-radius: 6px;
+    background-color: var(--bg-subtle);
+    border: 1px solid var(--border-subtle);
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    color: var(--ink-primary);
+  }
+
+  .impact-demo-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+  }
+
+  .impact-all-link {
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: var(--accent-signal);
+    text-decoration: none;
+  }
+
+  .impact-all-link:hover { text-decoration: underline; }
+
+  .deploy-band {
+    padding: clamp(3.5rem, 6.5vw, 5.25rem) 0;
+    background-color: var(--bg-chalk);
+    color: var(--ink-on-chalk);
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+  }
+
+  .deploy-head {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 1rem;
+    margin-bottom: 2rem;
+  }
+
+  .deploy-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.375rem 0.75rem;
+    border-radius: 999px;
+    background-color: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    font-family: var(--font-mono);
+    font-size: 0.68rem;
+    font-weight: 600;
+    color: var(--ink-on-chalk);
+  }
+
+  .deploy-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 1rem;
+  }
+
+  .deploy-step {
+    padding: 1.35rem;
+    border-radius: 14px;
+    background-color: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+
+  .deploy-num {
+    font-family: var(--font-sans);
+    font-variant-numeric: tabular-nums lining-nums;
+    font-size: 1.5rem;
+    font-weight: 700;
+    color: var(--sidebar-accent);
+    line-height: 1;
+  }
+
+  .deploy-step h3 {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: 1.15rem;
+    font-weight: 600;
+    color: var(--ink-on-chalk);
+  }
+
+  .deploy-step p {
+    margin: 0;
+    font-size: 0.87rem;
+    line-height: 1.55;
+    color: rgba(255, 255, 255, 0.74);
+  }
+
+  @media (max-width: 860px) {
+    .deploy-grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
   @media (prefers-reduced-motion: reduce) {
     .impact-tab:hover,
-    .impact-mini:hover,
     .cta-share:hover {
       transform: none;
+    }
+
+    .mast-nav-indicator,
+    .impact-thumb,
+    .try-thumb {
+      transition: none;
+    }
+
+    .impact-overview-grid.in > .impact-mini {
+      animation: none;
+    }
+
+    .impact-mini,
+    .impact-col,
+    .inside-card.reveal,
+    .edition.reveal,
+    .module-row.reveal {
+      transition-delay: 0ms;
+    }
+
+    .impact-mini:hover,
+    .impact-col:hover {
+      translate: none;
+    }
+
+    .impact-mini:active,
+    .impact-col:active,
+    .inside-card.reveal.in:active,
+    .edition.reveal.in:active,
+    .module-row.reveal.in:active {
+      scale: none;
+    }
+
+    .inside-card.reveal.in:hover,
+    .edition.reveal.in:hover,
+    .module-row.reveal.in:hover {
+      translate: none;
+      transition-delay: 0ms;
     }
   }
 </style>

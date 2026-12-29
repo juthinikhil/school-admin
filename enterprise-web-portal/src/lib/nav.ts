@@ -298,6 +298,16 @@ export const MOBILE_DOCK_BY_ROLE: Record<Role, string[]> = {
   Student: ['home', 'profile', 'academics', 'timetable']
 };
 
+export const DEFAULT_PINS_BY_ROLE: Record<Role, string[]> = {
+  Admin: ['home', 'admin', 'finance', 'communication'],
+  Principal: ['home', 'principal-ops', 'students', 'finance'],
+  Teacher: ['home', 'attendance', 'academics', 'communication'],
+  Accountant: ['home', 'finance', 'payroll', 'reports'],
+  Staff: ['home', 'admissions', 'students', 'schoolinfo'],
+  Parent: ['home', 'profile', 'finance', 'communication'],
+  Student: ['home', 'profile', 'academics', 'timetable']
+};
+
 export function getNavLabel(entry: NavEntry, role?: Role): string {
   return (role && entry.roleLabels?.[role]) || entry.label;
 }
@@ -368,4 +378,34 @@ export function isNavEntryActive(
     const cleanTarget = appHrefFn(t).replace(/\/$/, '');
     return cleanPath === cleanTarget || cleanPath.startsWith(`${cleanTarget}/`);
   });
+}
+
+export function getSiblingTabs(entry: NavEntry | null, user: UserProfile | null, site: SiteSettings): NavEntry[] {
+  if (!entry) return [];
+  const siblings = NAV_REGISTRY.filter(
+    (item) => item.group === entry.group && isNavEntryVisible(item, user, site)
+  );
+  return siblings.length >= 2 ? siblings : [];
+}
+
+export function searchNavEntries(query: string, entries: NavEntry[], role?: Role): NavEntry[] {
+  const q = query.trim().toLowerCase();
+  if (!q) return entries;
+
+  const scored: { entry: NavEntry; score: number }[] = [];
+  for (const entry of entries) {
+    const labels = [entry.label, getNavLabel(entry, role)].map((l) => l.toLowerCase());
+    const teLabels = [entry.teLabel, getNavTeLabel(entry, role)].map((l) => l.toLowerCase());
+    const aliases = (entry.aliases || []).map((a) => a.toLowerCase());
+
+    let score = 0;
+    if (labels.some((l) => l.startsWith(q))) score = 4;
+    else if (labels.some((l) => l.includes(q))) score = 3;
+    else if (aliases.some((a) => a.includes(q))) score = 2;
+    else if (teLabels.some((l) => l.includes(q))) score = 1;
+
+    if (score > 0) scored.push({ entry, score });
+  }
+
+  return scored.sort((a, b) => b.score - a.score).map((s) => s.entry);
 }

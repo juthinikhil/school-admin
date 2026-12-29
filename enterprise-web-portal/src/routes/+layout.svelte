@@ -60,8 +60,37 @@
     window.addEventListener('appinstalled', onInstalled);
     window.addEventListener('unhandledrejection', onReject);
 
-    // Progressively enhance every .tabs strip across all routes with overflow fade cues,
-    // WAI-ARIA tablist/tab semantics, and ArrowLeft/ArrowRight keyboard navigation.
+    // Progressively enhance every .tabs strip across all routes with:
+    // - spring-sliding raised thumb indicator (.tabs-thumb)
+    // - overflow fade cues (data-fade-left / data-fade-right)
+    // - WAI-ARIA tablist/tab semantics + ArrowLeft/ArrowRight navigation
+    const positionTabsThumb = (el: HTMLElement) => {
+      const active = el.querySelector<HTMLButtonElement>(':scope > .tab-btn.active');
+      let thumb = el.querySelector<HTMLSpanElement>(':scope > .tabs-thumb');
+      if (!active) {
+        if (thumb) thumb.style.opacity = '0';
+        return;
+      }
+      if (!thumb) {
+        thumb = document.createElement('span');
+        thumb.className = 'tabs-thumb';
+        thumb.setAttribute('aria-hidden', 'true');
+        el.prepend(thumb);
+        thumb.style.transition = 'none';
+        thumb.style.width = `${active.offsetWidth}px`;
+        thumb.style.transform = `translate3d(${active.offsetLeft}px, 0, 0)`;
+        void thumb.offsetWidth;
+        thumb.style.transition = '';
+      } else {
+        thumb.style.width = `${active.offsetWidth}px`;
+        thumb.style.transform = `translate3d(${active.offsetLeft}px, 0, 0)`;
+      }
+      thumb.style.opacity = '1';
+      if (!el.classList.contains('has-sliding-thumb')) {
+        el.classList.add('has-sliding-thumb');
+      }
+    };
+
     const updateTabsStrip = (el: HTMLElement) => {
       if (!el.hasAttribute('role')) el.setAttribute('role', 'tablist');
       const btns = Array.from(el.querySelectorAll<HTMLButtonElement>(':scope > .tab-btn'));
@@ -74,6 +103,7 @@
       const right = el.scrollLeft + el.clientWidth < el.scrollWidth - 4;
       el.toggleAttribute('data-fade-left', left);
       el.toggleAttribute('data-fade-right', right);
+      positionTabsThumb(el);
     };
 
     const enhanceAllTabs = () => {
@@ -81,7 +111,7 @@
     };
 
     enhanceAllTabs();
-    const mo = new MutationObserver(() => queueMicrotask(enhanceAllTabs));
+    const mo = new MutationObserver(() => requestAnimationFrame(enhanceAllTabs));
     mo.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
 
     const onScrollCapture = (e: Event) => {

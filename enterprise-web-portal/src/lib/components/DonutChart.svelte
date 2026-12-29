@@ -104,11 +104,10 @@
   }
 
   .df-donut-num {
-    font-family: var(--font-display);
-    font-optical-sizing: auto;
-    font-variation-settings: "SOFT" 30, "WONK" 0;
+    font-family: var(--font-sans);
+    font-variant-numeric: tabular-nums lining-nums;
     font-size: 1.5rem;
-    font-weight: 600;
+    font-weight: 700;
     line-height: 1;
     letter-spacing: -0.03em;
     color: var(--ink-primary);
