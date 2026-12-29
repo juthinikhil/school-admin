@@ -2134,7 +2134,63 @@ export async function demoApiFetch<T = any>(path: string, options: RequestInit =
 
   // --- AI ---
   if (p === '/api/ai/models') {
-    return { models: ['qwen3.5:4b', 'llama3.2:3b'], activeModel: 'qwen3.5:4b', mode: 'demo' } as T;
+    return { models: ['qwen3.5:4b', 'llama3.2:3b'], activeModel: 'qwen3.5:4b', mode: 'demo', assistantMode: 'deterministic', llmEnabled: false } as T;
+  }
+  if (p === '/api/ai/assistant/query' && method === 'POST') {
+    const raw = `${body.query || ''} ${body.topic || ''}`.trim();
+    const clean = maskPii(raw);
+    const intent = String(body.intent || 'help');
+    const topic = maskPii(String(body.topic || '[topic]'));
+    const cls = maskPii(String(body.classSubject || '[class / subject]'));
+    const date = maskPii(String(body.date || '[date]'));
+    const who = body.studentName ? maskPii(String(body.studentName)) : 'your ward';
+    const amount = Number(body.amount) > 0 ? `₹${Number(body.amount).toLocaleString('en-IN')}` : '₹[amount]';
+    const replies: Record<string, { title: string; body: string; actions: { label: string; href: string }[] }> = {
+      parent_circular: {
+        title: 'Parent Circular',
+        body: `Dear Parent / Guardian,\n\nKindly note: ${topic} is scheduled on ${date} for ${cls}. Please ensure your ward attends on time with the required materials.\n\nWarm regards,\nPrincipal, Jananvarta`,
+        actions: [{ label: 'Communication centre', href: '/communication' }]
+      },
+      fee_reminder: {
+        title: 'Fee Reminder',
+        body: `Dear Parent / Guardian,\n\nThis is a gentle reminder that the school fee of ${amount} for ${who} is still pending (due by ${date}).\n\nAccounts Office, Jananvarta`,
+        actions: [{ label: 'Open fee ledger', href: '/finance?tab=ledger' }]
+      },
+      question_paper: {
+        title: 'Question Paper Blueprint',
+        body: `${cls} · ${topic} · 40 marks · 90 minutes\n\nSection A – MCQs: 10 × 1 = 10 marks\nSection B – Very short answer: 5 × 2 = 10 marks\nSection C – Short answer: 4 × 3 = 12 marks\nSection D – Long answer / case-based: 2 × 4 = 8 marks`,
+        actions: [{ label: 'Academics · Exams', href: '/academics' }]
+      },
+      lesson_plan: {
+        title: 'Lesson Plan Outline',
+        body: `Lesson Plan · ${cls} · ${topic} · 40 minutes\n\n1. Starter (4 min)\n2. Teach (14 min)\n3. Activity (12 min)\n4. Check (6 min)\n5. Recap (4 min)`,
+        actions: [{ label: 'Academics · Class recap', href: '/academics' }]
+      },
+      attendance_help: {
+        title: 'Attendance Guidance',
+        body: 'Mark the morning roll-call under Attendance → Today. Check Messages & Notices → Automated alerts for absence alerts.',
+        actions: [{ label: 'Mark attendance', href: '/attendance' }]
+      },
+      help: {
+        title: 'How can I help?',
+        body: 'I can draft parent circulars, fee reminders, question paper blueprints, lesson plans and revision checklists. Pick a quick intent or describe what you need.',
+        actions: []
+      }
+    };
+    const reply = replies[intent] || replies.help;
+    st.aiAudit.unshift({ id: st.nextId++, username: actor.username, role: actor.role, sanitizedPrompt: clean, promptSanitized: clean, model: 'deterministic-router', reply: reply.body, responsePreview: reply.body, riskFlag: 'None', safetyFlag: 'None', createdAt: new Date().toISOString() } as any);
+    saveState(st);
+    return {
+      intent: replies[intent] ? intent : 'help',
+      title: reply.title,
+      body: reply.body,
+      templates: [],
+      actions: reply.actions,
+      mode: 'deterministic',
+      piiSanitized: clean !== raw,
+      riskFlag: 'None',
+      lang: 'en'
+    } as T;
   }
   if (p === '/api/ai/generate' && method === 'POST') {
     const raw = String(body.prompt || '').trim();

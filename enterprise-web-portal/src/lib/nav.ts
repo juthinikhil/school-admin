@@ -230,12 +230,12 @@ export const NAV_REGISTRY: NavEntry[] = [
   {
     id: 'ai',
     href: '/ai',
-    label: 'AI Desk',
-    teLabel: 'AI డెస్క్',
+    label: 'Assistant',
+    teLabel: 'అసిస్టెంట్',
     group: 'comms',
     roles: ['Principal', 'Teacher', 'Parent', 'Student'],
     toggleKey: 'enableAiHelper',
-    aliases: ['marks helper', 'study helper', 'ai', 'tutor', 'assistant']
+    aliases: ['marks helper', 'study helper', 'ai', 'tutor', 'assistant', 'templates', 'circular', 'lesson plan']
   },
   {
     id: 'principal-ops',

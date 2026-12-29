@@ -24,6 +24,7 @@
     Moon,
     Phone,
     Server,
+    Share2,
     Shield,
     Sparkles,
     Sun,
@@ -249,6 +250,118 @@
   let tryBusy = $state(false);
   const activeTryRole = $derived(tryRoles[tryIndex]);
 
+  const roleImpacts = [
+    {
+      role: 'Admin',
+      label: 'Owner / Admin',
+      teLabel: 'యజమాని / అడ్మిన్',
+      saved: '~2 hrs / day',
+      teSaved: 'రోజుకు ~2 గం. ఆదా',
+      before: 'Calling 3 branches separately for attendance, pending fees, and enquiry counts.',
+      teBefore: 'హాజరు, పెండింగ్ ఫీజులు, విచారణల కోసం ప్రతి బ్రాంచ్‌కు విడివిడిగా కాల్ చేయడం.',
+      after: 'Every branch, WhatsApp enquiry inbox, role matrix, and server health on one live screen.',
+      teAfter: 'ప్రతి బ్రాంచ్, వాట్సాప్ విచారణలు, రోల్ యాక్సెస్, సర్వర్ స్థితి ఒకే స్క్రీన్‌లో.',
+      points: ['Live branch KPIs & server health', 'Dynamic 7-role page permissions', 'Branded multi-school homepages']
+    },
+    {
+      role: 'Principal',
+      label: 'Principal',
+      teLabel: 'ప్రిన్సిపాల్',
+      saved: '~75 min / day',
+      teSaved: 'రోజుకు ~75 ని. ఆదా',
+      before: 'Paper morning registers, manual substitute phone trees, and delayed compliance reports.',
+      teBefore: 'పేపర్ రిజిస్టర్లు, మాన్యువల్ సబ్‌స్టిట్యూట్ కాల్స్, ఆలస్యమైన నివేదికలు.',
+      after: 'Morning summary, uninformed absences, report-card locks, and circular templates ready before assembly.',
+      teAfter: 'అసెంబ్లీకి ముందే ఉదయం సారాంశం, గైర్హాజరు, రిపోర్ట్ కార్డ్ లాక్, సర్క్యులర్ టెంప్లేట్లు.',
+      points: ['Uninformed absence & SLA alerts', '1-click circular & policy templates', 'Approvals, payroll & escalations']
+    },
+    {
+      role: 'Teacher',
+      label: 'Teacher',
+      teLabel: 'ఉపాధ్యాయుడు',
+      saved: '~45 min / day',
+      teSaved: 'రోజుకు ~45 ని. ఆదా',
+      before: 'Re-entering attendance in registers, posting homework in messy chat groups, manual mark sheets.',
+      teBefore: 'రిజిస్టర్లలో హాజరు, చాట్ గ్రూపులలో హోమ్‌వర్క్, మాన్యువల్ మార్కుల పట్టికలు.',
+      after: 'One-tap roll-call, bulk marks entry, instant lesson-plan/question blueprints, and class recaps.',
+      teAfter: 'ఒకే క్లిక్ రోల్-కాల్, బల్క్ మార్కులు, తక్షణ లెసన్ ప్లాన్/క్వశ్చన్ బ్లూప్రింట్లు.',
+      points: ['1-click attendance & QR check-in', 'Bulk FA/SA marks & homework SLA', 'EN/తె lesson & quiz templates']
+    },
+    {
+      role: 'Accountant',
+      label: 'Accountant',
+      teLabel: 'అకౌంటెంట్',
+      saved: '~90 min / day',
+      teSaved: 'రోజుకు ~90 ని. ఆదా',
+      before: 'Manual receipt books, chasing UPI screenshots on WhatsApp, and month-end Tally re-keying.',
+      teBefore: 'మాన్యువల్ రసీదు పుస్తకాలు, వాట్సాప్ స్క్రీన్‌షాట్లు, నెల చివర Tally రీ-ఎంట్రీ.',
+      after: 'Automated fee ledger, instant UPI/gateway receipts, credit notes, payroll, and Tally CSV export.',
+      teAfter: 'ఆటో ఫీజు లెడ్జర్, తక్షణ UPI రసీదులు, క్రెడిట్ నోట్లు, జీతాలు, Tally ఎగుమతి.',
+      points: ['Bulk fee generation & UPI QR', 'Automated overdue reminders', 'Staff payroll & Tally CSV export']
+    },
+    {
+      role: 'Staff',
+      label: 'Office Clerk',
+      teLabel: 'కార్యాలయ క్లర్క్',
+      saved: '~60 min / day',
+      teSaved: 'రోజుకు ~60 ని. ఆదా',
+      before: 'Paper admission forms, manual TC/Bonafide typing, and calling drivers for bus status.',
+      teBefore: 'పేపర్ అడ్మిషన్ ఫారమ్‌లు, TC/బోనఫైడ్ టైపింగ్, బస్ స్టేటస్ కాల్స్.',
+      after: 'Admissions CRM to 1-click enroll, instant certificates, hostel outpasses, and bus delay alerts.',
+      teAfter: '1-క్లిక్ ప్రవేశం, తక్షణ సర్టిఫికెట్లు, హాస్టల్ అవుట్‌పాస్‌లు, బస్ అలర్ట్‌లు.',
+      points: ['Enquiry-to-admission pipeline', 'Instant Bonafide / TC generation', 'Hostel beds, mess & bus routes']
+    },
+    {
+      role: 'Parent',
+      label: 'Parent',
+      teLabel: 'తల్లిదండ్రి',
+      saved: 'Zero guesswork',
+      teSaved: 'పూర్తి స్పష్టత',
+      before: 'Missing circulars buried in WhatsApp chats, waiting for paper report cards, queueing for fees.',
+      teBefore: 'చాట్‌లలో తప్పిపోయే సర్క్యులర్లు, ఫీజు కోసం క్యూలు, ఆలస్య రిపోర్ట్ కార్డులు.',
+      after: 'Live attendance, daily recap, online fee checkout, bus info, and bilingual EN/తె updates.',
+      teAfter: 'లైవ్ హాజరు, రోజువారీ డైరీ, ఆన్‌లైన్ ఫీజు చెల్లింపు, తెలుగు/ఇంగ్లీష్ అప్‌డేట్లు.',
+      points: ['Multi-child view in one login', 'Online UPI receipts & hall tickets', 'PTM booking & leave requests']
+    },
+    {
+      role: 'Student',
+      label: 'Student',
+      teLabel: 'విద్యార్థి',
+      saved: '1 calm desk',
+      teSaved: 'ఒకే ప్రశాంత డెస్క్',
+      before: 'Scattered timetables, forgotten homework deadlines, and lost admit cards before exams.',
+      teBefore: 'చెల్లాచెదురు టైమ్‌టేబుల్, మర్చిపోయే హోమ్‌వర్క్, పరీక్షల ముందు హాల్ టికెట్ వెతుకులాట.',
+      after: 'Today’s timetable, homework checklist, practice quizzes, QR ID card, and instant revision templates.',
+      teAfter: 'నేటి టైమ్‌టేబుల్, హోమ్‌వర్క్, ప్రాక్టీస్ క్విజ్‌లు, QR ID కార్డ్, రివిజన్ చెక్‌లిస్ట్.',
+      points: ['Clear homework & exam countdowns', 'Printable QR ID & transcript', 'Structured revision checklists']
+    }
+  ];
+  let impactIdx = $state(0);
+  const activeImpact = $derived(roleImpacts[impactIdx]);
+  let shareCopied = $state(false);
+
+  async function shareHomepage() {
+    if (typeof window === 'undefined') return;
+    const url = window.location.href;
+    const shareTitle = `${brandLabel} — School Operating System`;
+    const shareText = tr(
+      'One clean school workspace for Principal, Teachers, Accountant, Clerk, Parents & Students.',
+      'ప్రిన్సిపాల్, ఉపాధ్యాయులు, అకౌంటెంట్, క్లర్క్, తల్లిదండ్రులు & విద్యార్థుల కోసం ఒకే పాఠశాల వ్యవస్థ.'
+    );
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: shareTitle, text: shareText, url });
+        return;
+      }
+      await navigator.clipboard.writeText(url);
+      shareCopied = true;
+      showToast(tr('Showcase link copied — ready to share!', 'లింక్ కాపీ అయింది — షేర్ చేయడానికి సిద్ధం!'));
+      setTimeout(() => (shareCopied = false), 2200);
+    } catch {
+      showToast(tr('Copy the URL from your address bar to share.', 'షేర్ చేయడానికి URL కాపీ చేయండి.'));
+    }
+  }
+
   async function launchTryRole() {
     if (tryBusy) return;
     tryBusy = true;
@@ -466,10 +579,10 @@
     },
     {
       href: '/ai',
-      label: 'AI Desk',
-      teLabel: 'AI డెస్క్',
-      desc: 'Offline local Ollama tutor with zero-PII masking',
-      teDesc: 'గోప్యమైన లోకల్ AI సహాయకుడు'
+      label: 'Assistant',
+      teLabel: 'అసిస్టెంట్',
+      desc: 'Instant rule-based assistant & EN/తె school templates',
+      teDesc: 'వేగవంతమైన స్కూల్ అసిస్టెంట్ & టెంప్లేట్లు'
     },
     {
       href: '/reports',
@@ -522,7 +635,7 @@
         '7 tailored role workspaces (Admin, Principal, Teacher, Parent, Student, Accountant, Clerk)',
         'English & తెలుగు interface toggle across desktop, tablet & mobile dock',
         'Multi-school tenant switcher, RBAC login console & per-module toggles',
-        'Docker microservices with local Ollama AI & zero-PII redaction shield'
+        'Fast deterministic School Assistant with EN/తె templates & zero-PII shield'
       ]
     }
   ];
@@ -594,21 +707,21 @@
     {
       id: 'briefing',
       no: '04',
-      kicker: 'Notices & AI',
+      kicker: 'Notices & Assistant',
       title: 'The whole campus, briefed before assembly.',
-      blurb: 'Circulars reach every guardian, and a zero-PII copilot turns the day into a plain-language briefing.',
+      blurb: 'Circulars reach every guardian, and a deterministic School Assistant turns live totals into crisp briefings and EN/తె templates.',
       steps: [
         {
           title: 'Circulars that reach everyone',
           text: 'One compose box for app, SMS, WhatsApp and email. Read receipts and delivery failures sit beside every notice.'
         },
         {
-          title: 'A morning brief, before assembly',
-          text: 'The copilot reads attendance, fees, hostel and transport totals, then writes the principal a quiet, factual briefing.'
+          title: 'Instant templates, zero hallucinations',
+          text: 'Generate parent circulars, fee reminders, lesson plans, and question-paper blueprints instantly — no GPU wait or guesswork.'
         },
         {
           title: 'Zero-PII by design',
-          text: 'The copilot works on aggregates and never sees a student name. Every prompt and response stays local and auditable.'
+          text: 'Every query stays role-scoped, strips phone numbers and emails automatically, and logs cleanly for principal audit.'
         }
       ]
     }
@@ -850,7 +963,7 @@
     'Hostel & Mess',
     'Transport',
     'Notices',
-    'AI Briefing',
+    'School Assistant',
     'Reports'
   ];
 </script>
@@ -871,7 +984,7 @@
   {:else if label === 'Transport'}<Bus size={17} />
   {:else if label === 'State Ops'}<FileCheck2 size={17} />
   {:else if label === 'Principal Desk'}<Building2 size={17} />
-  {:else if label === 'AI Desk'}<Sparkles size={17} />
+  {:else if label === 'AI Desk' || label === 'Assistant'}<Sparkles size={17} />
   {:else if label === 'Notices'}<MessageSquare size={17} />
   {:else}<BarChart3 size={17} />
   {/if}
@@ -906,10 +1019,10 @@
       </a>
 
       <nav class="mast-nav" aria-label="Home sections">
+        <a href="#roles">{tr('Roles', 'పాత్రలు')}</a>
         {#if hp.showChapters}<a href="#chapters">{tr('Features', 'ఫీచర్లు')}</a>{/if}
         {#if hp.showModules}<a href="#modules">{tr('Modules', 'విభాగాలు')}</a>{/if}
         {#if hp.showScope}<a href="#inside">{tr('Scope', 'వివరాలు')}</a>{/if}
-        {#if hp.showLiveStats}<a href="#live">{tr('Live', 'లైవ్')}</a>{/if}
         {#if hp.showEnquiry}<a href="#enquiry">{tr('Enquiry', 'విచారణ')}</a>{/if}
       </nav>
 
@@ -987,6 +1100,17 @@
                 <ArrowDown size={15} />
               </a>
             {/if}
+            <button type="button" class="cta-share" onclick={shareHomepage} aria-label="Share this page">
+              <Share2 size={14} />
+              <span>{shareCopied ? tr('Link copied', 'కాపీ అయింది') : tr('Share', 'షేర్')}</span>
+            </button>
+          </div>
+
+          <div class="hero-pillars reveal reveal-d4" use:reveal aria-label="Platform highlights">
+            <span><Check size={13} /> {tr('7 role desks', '7 పాత్రల డెస్కులు')}</span>
+            <span><Check size={13} /> EN / తెలుగు</span>
+            <span><Check size={13} /> {tr('Instant Assistant', 'తక్షణ అసిస్టెంట్')}</span>
+            <span><Check size={13} /> {tr('WhatsApp ready', 'వాట్సాప్ సిద్ధం')}</span>
           </div>
 
           {#if hp.showLiveStats}
@@ -1078,6 +1202,105 @@
       </div>
     </div>
     {/if}
+
+    <!-- ROLE IMPACT: BEFORE -> AFTER FOR EVERY CONSUMER -->
+    <section id="roles" class="impact-band" aria-labelledby="impact-title">
+      <div class="section-shell">
+        <div class="impact-head reveal" use:reveal>
+          <div>
+            <span class="section-kicker">{tr('Built for every desk', 'ప్రతి డెస్క్ కోసం')}</span>
+            <h2 class="section-big" id="impact-title">
+              {tr('One system,', 'ఒకే వ్యవస్థ,')}<br />
+              <em>{tr('less work for everyone.', 'అందరికీ తక్కువ పని.')}</em>
+            </h2>
+          </div>
+          <p class="modules-lede">
+            {tr(
+              'Share this page with a trustee, principal, teacher, or parent — everyone sees exactly how their own day gets lighter.',
+              'ప్రిన్సిపాల్, ఉపాధ్యాయులు, అకౌంటెంట్, తల్లిదండ్రులు — ప్రతి ఒక్కరికీ తమ రోజువారీ పని ఎంత సులభమవుతుందో తక్షణమే కనిపిస్తుంది.'
+            )}
+          </p>
+        </div>
+
+        <div class="impact-tabs-wrap">
+          <div class="impact-tabs" role="tablist" aria-label={tr('Select a school role', 'పాఠశాల పాత్రను ఎంచుకోండి')}>
+            {#each roleImpacts as item, i (item.role)}
+              <button
+                type="button"
+                role="tab"
+                class="impact-tab"
+                class:active={impactIdx === i}
+                aria-selected={impactIdx === i}
+                onclick={() => (impactIdx = i)}
+              >
+                <span>{tr(item.label, item.teLabel)}</span>
+                <small>{tr(item.saved, item.teSaved)}</small>
+              </button>
+            {/each}
+          </div>
+        </div>
+
+        {#key activeImpact.role}
+          <div class="impact-showcase" in:fade={{ duration: 170 }}>
+            <article class="impact-col impact-before">
+              <span class="impact-badge before">{tr('Before · Manual work', 'ముందు · మాన్యువల్ పని')}</span>
+              <h3>{tr(activeImpact.label, activeImpact.teLabel)}</h3>
+              <p>{tr(activeImpact.before, activeImpact.teBefore)}</p>
+            </article>
+
+            <div class="impact-arrow-col" aria-hidden="true">
+              <ArrowRight size={20} />
+            </div>
+
+            <article class="impact-col impact-after">
+              <span class="impact-badge after">{tr('With Jananvarta', 'జనన్వర్తతో')} · {tr(activeImpact.saved, activeImpact.teSaved)}</span>
+              <h3>{tr('One calm workspace', 'ఒకే ప్రశాంత వర్క్‌స్పేస్')}</h3>
+              <p>{tr(activeImpact.after, activeImpact.teAfter)}</p>
+              <ul class="impact-points">
+                {#each activeImpact.points as pt}
+                  <li><Check size={14} /><span>{pt}</span></li>
+                {/each}
+              </ul>
+              {#if !isSchoolSite}
+                <button
+                  type="button"
+                  class="btn btn-primary btn-sm impact-cta"
+                  onclick={() => {
+                    const idx = tryRoles.findIndex((r) => r.role === activeImpact.role);
+                    if (idx !== -1) tryIndex = idx;
+                    document.getElementById('try-title')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                  }}
+                >
+                  {tr(`Try ${activeImpact.label} demo`, `${activeImpact.teLabel} డెమో చూడండి`)}
+                  <ArrowRight size={14} />
+                </button>
+              {/if}
+            </article>
+          </div>
+        {/key}
+
+        <div class="impact-overview-grid reveal" use:reveal aria-label="Quick summary across all 7 roles">
+          {#each roleImpacts as item, i (item.role)}
+            <button
+              type="button"
+              class="impact-mini"
+              class:active={impactIdx === i}
+              onclick={() => (impactIdx = i)}
+            >
+              <strong>{tr(item.label, item.teLabel)}</strong>
+              <span class="impact-mini-saved">{tr(item.saved, item.teSaved)}</span>
+              <small>{tr(item.after, item.teAfter)}</small>
+            </button>
+          {/each}
+          <a href={hp.showEnquiry ? '#enquiry' : appHref('/demo')} class="impact-mini impact-mini-cta">
+            <strong>{tr('Ready for your school?', 'మీ పాఠశాలకు సిద్ధమా?')}</strong>
+            <span class="impact-mini-saved">{tr('7 roles · 1 calm login', '7 పాత్రలు · 1 లాగిన్')}</span>
+            <small>{tr('Book a guided walkthrough or share this page with your team.', 'డెమో బుక్ చేయండి లేదా మీ బృందంతో షేర్ చేయండి.')}</small>
+            <span class="impact-mini-link">{tr('Request demo', 'డెమో కోరండి')} <ArrowRight size={13} /></span>
+          </a>
+        </div>
+      </div>
+    </section>
 
     <!-- TRY A ROLE -->
     {#if hp.showSandbox && !isSchoolSite}
@@ -1181,7 +1404,7 @@
                       {#if ch.id === 'attendance'}REGISTER · {step === 0 ? 'GATE SCAN' : step === 1 ? 'PERIOD 2' : 'PARENT ALERT'}
                       {:else if ch.id === 'finance'}LEDGER · {step === 0 ? 'COLLECTIONS' : step === 1 ? 'RECEIPT' : 'EXPORTS'}
                       {:else if ch.id === 'academics'}PLANNER · {step === 0 ? 'TIMETABLE' : step === 1 ? 'GRADE BOOK' : 'HOMEWORK SLA'}
-                      {:else}DESK · {step === 0 ? 'CIRCULARS' : step === 1 ? 'AI BRIEF' : 'PII SHIELD'}{/if}
+                      {:else}DESK · {step === 0 ? 'CIRCULARS' : step === 1 ? 'ASSISTANT' : 'PII SHIELD'}{/if}
                     </span>
                     <span class="artifact-live"><i></i>{IS_STATIC_DEMO ? 'DEMO' : 'LIVE'}</span>
                   </div>
@@ -1348,7 +1571,7 @@
                         {:else if step === 1}
                           <div class="viz-brief">
                             <div class="viz-brief-head">
-                              <span class="ai-chip"><Sparkles size={12} /> AI MORNING BRIEF</span>
+                              <span class="ai-chip"><Sparkles size={12} /> SCHOOL ASSISTANT BRIEF</span>
                               <span class="mono">06:45</span>
                             </div>
                             <p>
@@ -1370,7 +1593,7 @@
                               <div><span>Student name</span><code>██████ ████</code></div>
                               <div><span>Guardian phone</span><code>+91 █████ ███21</code></div>
                               <div><span>UDISE / IDs</span><code>TS-██-████</code></div>
-                              <div><span>Aggregate metrics</span><strong class="ok">Visible to copilot</strong></div>
+                              <div><span>Aggregate metrics</span><strong class="ok">Ready for templates</strong></div>
                             </div>
                           </div>
                         {/if}
@@ -4025,9 +4248,12 @@
 
     .mast-signin {
       display: inline-flex;
+      align-items: center;
+      justify-content: center;
       height: 1.875rem;
       padding: 0 0.5rem;
       font-size: 0.72rem;
+      white-space: nowrap;
     }
 
     .mast-cta {
@@ -4560,5 +4786,342 @@
     border: 1px solid var(--status-ok);
     color: var(--ink-primary);
     font-size: 0.82rem;
+  }
+
+  /* ── 2026 Showcase additions: Share button, Hero pillars & Role Impact ── */
+  .cta-share {
+    appearance: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    padding: 0.625rem 0.9rem;
+    border-radius: 999px;
+    border: 1px solid var(--border-strong);
+    background-color: var(--bg-surface);
+    color: var(--ink-secondary);
+    font-family: var(--font-sans);
+    font-size: 0.82rem;
+    font-weight: 600;
+    cursor: pointer;
+    box-shadow: var(--shadow-raised-xs);
+    transition: color var(--dur-ui) var(--ease-os), border-color var(--dur-ui) var(--ease-os), transform var(--dur-press) var(--ease-os);
+  }
+
+  .cta-share:hover {
+    color: var(--ink-primary);
+    border-color: var(--accent-signal);
+    transform: translateY(-1px);
+  }
+
+  .hero-pillars {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 0.875rem;
+    margin-top: 1.25rem;
+    padding-top: 1rem;
+    border-top: 1px solid var(--border-subtle);
+  }
+
+  .hero-pillars span {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    font-size: 0.8rem;
+    font-weight: 500;
+    color: var(--ink-secondary);
+  }
+
+  .hero-pillars span :global(svg) {
+    color: var(--accent-signal);
+    flex-shrink: 0;
+  }
+
+  .impact-band {
+    padding: clamp(3.5rem, 7vw, 6rem) 0;
+    background-color: var(--bg-stage);
+    border-top: 1px solid var(--border-subtle);
+    border-bottom: 1px solid var(--border-subtle);
+  }
+
+  .impact-head {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 1.25rem;
+    margin-bottom: 1.75rem;
+  }
+
+  .impact-tabs-wrap {
+    position: relative;
+    margin-bottom: 1.5rem;
+  }
+
+  .impact-tabs-wrap::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: 2rem;
+    pointer-events: none;
+    background: linear-gradient(270deg, var(--bg-stage) 15%, transparent);
+  }
+
+  .impact-tabs {
+    display: flex;
+    gap: 0.5rem;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x proximity;
+    padding: 0.25rem 2rem 0.5rem 0.125rem;
+    scrollbar-width: none;
+  }
+
+  .impact-tabs::-webkit-scrollbar { display: none; }
+
+  .impact-tab {
+    flex: 0 0 auto;
+    scroll-snap-align: start;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.125rem;
+    padding: 0.625rem 0.95rem;
+    border-radius: 12px;
+    border: 1px solid var(--border-subtle);
+    background-color: var(--bg-surface);
+    color: var(--ink-secondary);
+    cursor: pointer;
+    box-shadow: var(--shadow-raised-xs);
+    transition: border-color var(--dur-ui) var(--ease-os), color var(--dur-ui) var(--ease-os), background-color var(--dur-ui) var(--ease-os), transform var(--dur-press) var(--ease-os);
+  }
+
+  .impact-tab span {
+    font-size: 0.84rem;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  .impact-tab small {
+    font-family: var(--font-mono);
+    font-size: 0.65rem;
+    color: var(--ink-muted);
+    white-space: nowrap;
+  }
+
+  .impact-tab:hover {
+    border-color: var(--border-strong);
+    color: var(--ink-primary);
+    transform: translateY(-1px);
+  }
+
+  .impact-tab.active {
+    border-color: var(--accent-signal);
+    background-color: var(--accent-wash);
+    color: var(--ink-primary);
+  }
+
+  .impact-tab.active small { color: var(--accent-signal); font-weight: 600; }
+
+  .impact-showcase {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1.35fr);
+    align-items: stretch;
+    gap: 1rem;
+    margin-bottom: 1.5rem;
+  }
+
+  .impact-col {
+    border-radius: var(--radius-panel);
+    padding: clamp(1.25rem, 2.5vw, 1.75rem);
+    border: 1px solid var(--border-subtle);
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+  }
+
+  .impact-before {
+    background-color: var(--bg-subtle);
+  }
+
+  .impact-after {
+    background-color: var(--bg-surface);
+    border-color: color-mix(in srgb, var(--accent-signal) 38%, var(--border-subtle));
+    box-shadow: var(--shadow-card);
+  }
+
+  .impact-badge {
+    align-self: flex-start;
+    padding: 0.25rem 0.6rem;
+    border-radius: 999px;
+    font-family: var(--font-mono);
+    font-size: 0.65rem;
+    font-weight: 600;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+  }
+
+  .impact-badge.before {
+    background-color: var(--bg-surface);
+    color: var(--ink-muted);
+    border: 1px solid var(--border-subtle);
+  }
+
+  .impact-badge.after {
+    background-color: var(--accent-wash);
+    color: var(--accent-signal);
+    border: 1px solid color-mix(in srgb, var(--accent-signal) 30%, transparent);
+  }
+
+  .impact-col h3 {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: clamp(1.15rem, 2vw, 1.45rem);
+    font-weight: 600;
+    color: var(--ink-primary);
+  }
+
+  .impact-col p {
+    margin: 0;
+    font-size: 0.92rem;
+    line-height: 1.58;
+    color: var(--ink-secondary);
+  }
+
+  .impact-arrow-col {
+    display: grid;
+    place-items: center;
+    color: var(--accent-signal);
+    padding: 0 0.25rem;
+  }
+
+  .impact-points {
+    list-style: none;
+    margin: 0.25rem 0 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+    gap: 0.45rem 0.75rem;
+  }
+
+  .impact-points li {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-size: 0.83rem;
+    font-weight: 500;
+    color: var(--ink-primary);
+  }
+
+  .impact-points li :global(svg) {
+    color: var(--status-ok);
+    flex-shrink: 0;
+  }
+
+  .impact-cta {
+    align-self: flex-start;
+    margin-top: 0.5rem;
+  }
+
+  .impact-overview-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.75rem;
+  }
+
+  .impact-mini {
+    text-align: left;
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    padding: 0.95rem 1.05rem;
+    border-radius: 12px;
+    border: 1px solid var(--border-subtle);
+    background-color: var(--bg-surface);
+    text-decoration: none;
+    cursor: pointer;
+    transition: border-color var(--dur-ui) var(--ease-os), background-color var(--dur-ui) var(--ease-os), transform var(--dur-press) var(--ease-os);
+  }
+
+  .impact-mini-cta {
+    background-color: var(--accent-wash);
+    border-color: color-mix(in srgb, var(--accent-signal) 38%, var(--border-subtle));
+  }
+
+  .impact-mini-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    margin-top: auto;
+    padding-top: 0.35rem;
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: var(--accent-signal);
+  }
+
+  @media (max-width: 1080px) {
+    .impact-overview-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  @media (max-width: 560px) {
+    .impact-overview-grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
+  .impact-mini:hover {
+    border-color: var(--border-strong);
+    transform: translateY(-1px);
+  }
+
+  .impact-mini.active {
+    border-color: var(--accent-signal);
+    background-color: var(--accent-wash);
+  }
+
+  .impact-mini strong {
+    font-size: 0.88rem;
+    font-weight: 600;
+    color: var(--ink-primary);
+  }
+
+  .impact-mini-saved {
+    font-family: var(--font-mono);
+    font-size: 0.66rem;
+    font-weight: 600;
+    color: var(--accent-signal);
+    letter-spacing: 0.03em;
+  }
+
+  .impact-mini small {
+    font-size: 0.78rem;
+    line-height: 1.45;
+    color: var(--ink-secondary);
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  @media (max-width: 860px) {
+    .impact-showcase {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .impact-arrow-col {
+      transform: rotate(90deg);
+      padding: 0.125rem 0;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .impact-tab:hover,
+    .impact-mini:hover,
+    .cta-share:hover {
+      transform: none;
+    }
   }
 </style>

@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { Search, X, ArrowRight } from '@lucide/svelte';
-  import { goto } from '$app/navigation';
+  import { afterNavigate, goto } from '$app/navigation';
+  import { ArrowRight, Clock, Search, Sparkles, X } from '@lucide/svelte';
   import {
     NAV_GROUPS,
     getNavForUser,
@@ -25,86 +25,250 @@
     open: boolean;
   } = $props();
 
-  let query = $state('');
-  let inputEl = $state<HTMLInputElement | null>(null);
-  let prevFocus = $state<HTMLElement | null>(null);
-  let activeIdx = $state(0);
-  let items = $state<{ title: string; subtitle: string; href: string; keywords: string }[]>([]);
-  let loadedForUser = $state('');
-  let loading = $state(false);
+  const uid = $props.id();
+  const listId = `${uid}-listbox`;
+  const optionId = (idx: number) => `${uid}-opt-${idx}`;
 
-  async function ensureIndex() {
-    if (loadedForUser === user.username || loading) return;
-    loading = true;
+  type ItemGroup = 'actions' | 'assistant' | 'recent' | 'results';
+  interface CmdItem {
+    key: string;
+    title: string;
+    subtitle: string;
+    href: string;
+    keywords: string;
+    group: ItemGroup;
+    remote?: boolean;
+  }
+  interface RecentPage {
+    href: string;
+    title: string;
+  }
+
+  const GROUP_LABEL: Record<ItemGroup, string> = {
+    actions: 'Quick actions',
+    assistant: 'School Assistant',
+    recent: 'Recently visited',
+    results: 'Matches'
+  };
+  const RECENT_MAX = 5;
+  const ASSISTANT_ROLES = ['Principal', 'Teacher', 'Parent', 'Student'];
+  const STUDENT_SEARCH_ROLES = ['Principal', 'Teacher', 'Staff'];
+  const ASSISTANT_SHORTCUTS = [
+    { intent: 'parent_circular', title: 'Draft parent circular', keywords: 'circular notice announcement parents letter' },
+    { intent: 'fee_reminder', title: 'Draft fee reminder', keywords: 'fee reminder due pending dues payment' },
+    { intent: 'lesson_plan', title: 'Lesson plan outline', keywords: 'lesson plan period teaching class' },
+    { intent: 'question_paper', title: 'SA-1 question paper blueprint', keywords: 'sa-1 sa1 question paper blueprint exam' },
+    { intent: 'revision_checklist', title: 'Revision checklist', keywords: 'revision checklist study days' },
+    { intent: 'attendance_help', title: 'Attendance policy guidance', keywords: 'attendance policy absent roll call' }
+  ];
+
+  let query = $state('');
+  let activeIdx = $state(0);
+  let inputEl = $state<HTMLInputElement | null>(null);
+  let recentItems = $state<CmdItem[]>([]);
+  let searchItems = $state<CmdItem[]>([]);
+  let remoteLoading = $state(false);
+
+  let prevFocus: HTMLElement | null = null;
+  let searchTimer: ReturnType<typeof setTimeout> | undefined;
+  let requestSeq = 0;
+  let coursesPromise: Promise<CmdItem[]> | null = null;
+
+  const trimmed = $derived(query.trim().toLowerCase());
+  const terms = $derived(trimmed.split(/\s+/).filter(Boolean));
+
+  const navEntries = $derived.by(() => {
     const nav = getNavForUser(user, getSiteSettings(tenantState.value));
     const groupMap = new Map(NAV_GROUPS.map((g) => [g.id, tr(g.label, g.teLabel)]));
-    const base = [
-      ...INTENT_ACTIONS.filter((a) => user.role === 'Admin' || a.roles.includes(user.role)).map((a) => ({
-        title: a.title,
-        subtitle: a.subtitle,
-        href: a.href,
-        keywords: a.keywords
-      })),
-      ...nav.allVisible.map((entry) => ({
-        title: tr(getNavLabel(entry, user.role), getNavTeLabel(entry, user.role)),
-        subtitle: `${groupMap.get(entry.group) || entry.group} · Page`,
-        href: entry.href,
-        keywords: [
-          getNavLabel(entry, user.role),
-          getNavTeLabel(entry, user.role),
-          ...(entry.aliases || [])
-        ]
-          .join(' ')
-          .toLowerCase()
-      }))
-    ];
-    items = base;
+    return nav.allVisible.map((entry) => ({
+      title: tr(getNavLabel(entry, user.role), getNavTeLabel(entry, user.role)),
+      subtitle: `${groupMap.get(entry.group) || entry.group} · Page`,
+      href: entry.href,
+      keywords: [getNavLabel(entry, user.role), getNavTeLabel(entry, user.role), ...(entry.aliases || [])]
+        .join(' ')
+        .toLowerCase()
+    }));
+  });
+
+  const actionItems = $derived<CmdItem[]>(
+    INTENT_ACTIONS.filter((a) => user.role === 'Admin' || a.roles.includes(user.role)).map((a, i) => ({
+      key: `a:${i}`,
+      title: a.title,
+      subtitle: a.subtitle,
+      href: a.href,
+      keywords: a.keywords,
+      group: 'actions'
+    }))
+  );
+
+  const assistantItems = $derived<CmdItem[]>(
+    user.role === 'Admin' || ASSISTANT_ROLES.includes(user.role)
+      ? ASSISTANT_SHORTCUTS.map((s) => ({
+          key: `s:${s.intent}`,
+          title: s.title,
+          subtitle: 'Instant · English / తెలుగు',
+          href: `/ai?intent=${s.intent}`,
+          keywords: s.keywords,
+          group: 'assistant' as ItemGroup
+        }))
+      : []
+  );
+
+  const pageItems = $derived<CmdItem[]>(
+    navEntries.map((n) => ({
+      key: `p:${n.href}`,
+      title: n.title,
+      subtitle: n.subtitle,
+      href: n.href,
+      keywords: n.keywords,
+      group: 'results'
+    }))
+  );
+
+  const catalog = $derived([...actionItems, ...assistantItems, ...pageItems]);
+
+  function scoreItem(it: CmdItem, q: string, words: string[]): number {
+    const title = it.title.toLowerCase();
+    const subtitle = it.subtitle.toLowerCase();
+    const keywords = it.keywords.toLowerCase();
+    const floor = it.remote ? 15 : 0;
+    const hay = `${title} ${subtitle} ${keywords}`;
+    if (!words.every((w) => hay.includes(w))) return floor;
+    if (title.startsWith(q)) return 100;
+    if (title.split(/[\s()·\-/]+/).some((w) => w.startsWith(q))) return 80;
+    if (title.includes(q)) return 70;
+    if (keywords.includes(q)) return 45;
+    if (subtitle.includes(q)) return 25;
+    return Math.max(floor, 30);
+  }
+
+  const visible = $derived.by<CmdItem[]>(() => {
+    if (!trimmed) {
+      return [...actionItems.slice(0, 4), ...assistantItems.slice(0, 4), ...recentItems];
+    }
+    const scored: { it: CmdItem; s: number }[] = [];
+    for (const it of [...catalog, ...searchItems]) {
+      const s = scoreItem(it, trimmed, terms);
+      if (s > 0) scored.push({ it, s });
+    }
+    scored.sort((a, b) => b.s - a.s);
+    return scored.slice(0, 12).map((x) => x.it);
+  });
+
+  const current = $derived(visible.length ? Math.min(activeIdx, visible.length - 1) : -1);
+
+  function readRecents(): RecentPage[] {
+    if (typeof localStorage === 'undefined') return [];
     try {
-      const cRes = await apiFetch<{ courses: any[] }>('/api/academic/courses').catch(() => ({ courses: [] }));
-      for (const c of cRes.courses || []) {
-        base.push({ title: c.title, subtitle: c.teacher || 'Class', href: '/academics', keywords: `${c.id} ${c.title}` });
-      }
-      if (['Principal', 'Teacher', 'Staff'].includes(user.role)) {
-        const uRes = await apiFetch<{ users: UserProfile[] }>('/api/auth/users?role=Student').catch(() => ({ users: [] }));
-        for (const u of uRes.users || []) {
-          const sid = u.linkedStudentId || u.username;
-          base.push({
-            title: `${u.fullName} (${sid})`,
-            subtitle: u.grade || 'Student Record',
-            href: `/student-profile?id=${encodeURIComponent(sid)}`,
-            keywords: `${u.fullName} ${sid} ${u.admissionNo || ''}`
-          });
-        }
-      }
-      items = [...base];
-      loadedForUser = user.username;
-    } finally {
-      loading = false;
+      const raw = JSON.parse(localStorage.getItem(`jananvarta_recent_pages:${user.username}`) || '[]');
+      if (!Array.isArray(raw)) return [];
+      return raw
+        .filter((r) => typeof r?.href === 'string' && typeof r?.title === 'string')
+        .slice(0, RECENT_MAX);
+    } catch {
+      return [];
     }
   }
 
-  $effect(() => {
-    if (open) {
-      if (typeof document !== 'undefined') prevFocus = document.activeElement as HTMLElement | null;
-      activeIdx = 0;
-      ensureIndex();
-      setTimeout(() => inputEl?.focus(), 20);
-    } else {
-      query = '';
-      if (prevFocus && typeof prevFocus.focus === 'function') {
-        const target = prevFocus;
-        prevFocus = null;
-        setTimeout(() => target.focus(), 10);
-      }
-    }
+  function rememberPage(entry: RecentPage) {
+    if (typeof localStorage === 'undefined') return;
+    const next = [entry, ...readRecents().filter((r) => r.href !== entry.href)].slice(0, RECENT_MAX);
+    localStorage.setItem(`jananvarta_recent_pages:${user.username}`, JSON.stringify(next));
+  }
+
+  afterNavigate(({ to }) => {
+    const path = to?.url.pathname;
+    if (!path) return;
+    const hit = navEntries.find((n) => appHref(n.href.split('?')[0]) === path);
+    if (hit) rememberPage({ href: hit.href, title: hit.title });
   });
 
-  const filtered = $derived.by(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return items.slice(0, 8);
-    return items
-      .filter((i) => `${i.title} ${i.subtitle} ${i.keywords}`.toLowerCase().includes(q))
-      .slice(0, 12);
+  function loadCourses(): Promise<CmdItem[]> {
+    coursesPromise ??= apiFetch<{ courses: any[] }>('/api/academic/courses')
+      .then((res) =>
+        (res.courses || []).map((c: any, i: number) => ({
+          key: `c:${c.id ?? i}`,
+          title: c.title,
+          subtitle: c.teacher || 'Class',
+          href: '/academics',
+          keywords: `${c.id ?? ''} ${c.title}`,
+          group: 'results' as ItemGroup
+        }))
+      )
+      .catch(() => {
+        coursesPromise = null;
+        return [];
+      });
+    return coursesPromise;
+  }
+
+  async function runSearch(term: string) {
+    const seq = ++requestSeq;
+    remoteLoading = true;
+    const canSearchStudents = STUDENT_SEARCH_ROLES.includes(user.role);
+    const [courses, students] = await Promise.all([
+      loadCourses(),
+      canSearchStudents
+        ? apiFetch<{ users: UserProfile[] }>(`/api/auth/users?role=Student&q=${encodeURIComponent(term)}`)
+            .then((r) => (r.users || []).slice(0, 8))
+            .catch(() => [] as UserProfile[])
+        : Promise.resolve([] as UserProfile[])
+    ]);
+    if (seq !== requestSeq) return;
+    searchItems = [
+      ...courses,
+      ...students.map((u) => {
+        const sid = u.linkedStudentId || u.username;
+        return {
+          key: `st:${sid}`,
+          title: `${u.fullName} (${sid})`,
+          subtitle: u.grade || 'Student Record',
+          href: `/student-profile?id=${encodeURIComponent(sid)}`,
+          keywords: `${u.fullName} ${sid} ${u.admissionNo || ''}`,
+          group: 'results' as ItemGroup,
+          remote: true
+        };
+      })
+    ];
+    remoteLoading = false;
+  }
+
+  $effect(() => {
+    const term = trimmed;
+    const isOpen = open;
+    clearTimeout(searchTimer);
+    if (!isOpen || term.length < 2) {
+      searchItems = [];
+      remoteLoading = false;
+      return;
+    }
+    searchTimer = setTimeout(() => void runSearch(term), 220);
+    return () => clearTimeout(searchTimer);
+  });
+
+  $effect(() => {
+    if (open) {
+      prevFocus = document.activeElement as HTMLElement | null;
+      activeIdx = 0;
+      coursesPromise = null;
+      recentItems = readRecents().map((r) => ({
+        key: `r:${r.href}`,
+        title: r.title,
+        subtitle: 'Recently visited',
+        href: r.href,
+        keywords: r.title.toLowerCase(),
+        group: 'recent' as ItemGroup
+      }));
+      const focusTimer = setTimeout(() => inputEl?.focus(), 20);
+      return () => clearTimeout(focusTimer);
+    }
+    query = '';
+    searchItems = [];
+    const target = prevFocus;
+    prevFocus = null;
+    if (target && typeof target.focus === 'function') {
+      setTimeout(() => target.focus(), 10);
+    }
   });
 
   function pick(href: string) {
@@ -113,17 +277,30 @@
     goto(appHref(href));
   }
 
+  function scrollActive(idx: number) {
+    if (typeof document === 'undefined') return;
+    document.getElementById(optionId(idx))?.scrollIntoView({ block: 'nearest' });
+  }
+
   function handleKey(e: KeyboardEvent) {
-    if (!filtered.length) return;
+    if (e.isComposing) return;
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      open = false;
+      return;
+    }
+    if (!visible.length) return;
     if (e.key === 'ArrowDown') {
       e.preventDefault();
-      activeIdx = (activeIdx + 1) % filtered.length;
+      activeIdx = (current + 1) % visible.length;
+      scrollActive(activeIdx);
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
-      activeIdx = (activeIdx - 1 + filtered.length) % filtered.length;
+      activeIdx = (current - 1 + visible.length) % visible.length;
+      scrollActive(activeIdx);
     } else if (e.key === 'Enter') {
       e.preventDefault();
-      pick(filtered[Math.min(activeIdx, filtered.length - 1)].href);
+      if (current >= 0) pick(visible[current].href);
     }
   }
 </script>
@@ -145,10 +322,18 @@
           <input
             bind:this={inputEl}
             bind:value={query}
+            type="text"
+            role="combobox"
+            autocomplete="off"
+            spellcheck="false"
+            aria-autocomplete="list"
+            aria-expanded="true"
+            aria-controls={listId}
+            aria-activedescendant={current >= 0 ? optionId(current) : undefined}
+            aria-label="Search pages, tasks and students"
+            placeholder="Search student, class, fee receipt, hostel, or ask the Assistant..."
             oninput={() => (activeIdx = 0)}
             onkeydown={handleKey}
-            placeholder="Search student, class, UPI receipt, TC, hostel..."
-            aria-label="Command search"
           />
         </div>
         <button
@@ -161,33 +346,53 @@
         </button>
       </div>
 
-      <div class="cmd-list">
-        <div class="cmd-head">
-          {#if loading}Indexing campus records…{:else if query.trim()}Matches ({filtered.length}){:else}Quick Actions{/if}
-        </div>
-
-        {#if filtered.length}
-          {#each filtered as it, idx}
-            <button
-              type="button"
-              class="cmd-item"
-              class:is-active={idx === activeIdx}
-              onmouseenter={() => (activeIdx = idx)}
-              onclick={() => pick(it.href)}
-            >
-              <div class="cmd-item-copy">
-                <strong>{it.title}</strong>
-                <small>{it.subtitle}</small>
-              </div>
-              <span class="cmd-item-arrow" aria-hidden="true">
-                <ArrowRight size={14} />
-              </span>
-            </button>
-          {/each}
-        {:else}
-          <div class="cmd-empty">No matching tasks or records.</div>
-        {/if}
+      <div class="cmd-head" role="status" aria-live="polite">
+        {#if remoteLoading}Searching records…{:else if trimmed}Matches ({visible.length}){:else}Suggested{/if}
       </div>
+
+      <div class="cmd-list" id={listId} role="listbox" aria-label="Results">
+        {#each visible as it, idx (it.key)}
+          {#if !trimmed && (idx === 0 || visible[idx - 1].group !== it.group)}
+            <div class="cmd-group" role="presentation">{GROUP_LABEL[it.group]}</div>
+          {/if}
+          <div
+            id={optionId(idx)}
+            role="option"
+            tabindex="-1"
+            aria-selected={idx === current}
+            class="cmd-item"
+            class:is-active={idx === current}
+            onmouseenter={() => (activeIdx = idx)}
+            onclick={() => pick(it.href)}
+          >
+            <div class="cmd-item-copy">
+              <strong>{it.title}</strong>
+              <small>{it.subtitle}</small>
+            </div>
+            <span class="cmd-item-arrow" aria-hidden="true">
+              {#if it.group === 'recent'}
+                <Clock size={14} />
+              {:else if it.group === 'assistant'}
+                <Sparkles size={14} />
+              {:else}
+                <ArrowRight size={14} />
+              {/if}
+            </span>
+          </div>
+        {/each}
+      </div>
+
+      {#if !visible.length}
+        <div class="cmd-empty">
+          {#if trimmed.length === 1}
+            Type at least 2 letters to search student records.
+          {:else if trimmed}
+            No matching tasks, pages or records.
+          {:else}
+            No recent pages yet. Start typing to search.
+          {/if}
+        </div>
+      {/if}
 
       <div class="cmd-foot" aria-hidden="true">
         <span><kbd>↑</kbd><kbd>↓</kbd> Navigate</span>
@@ -276,18 +481,29 @@
     flex-shrink: 0;
   }
 
-  .cmd-list {
-    max-height: min(56vh, 23.75rem);
-    overflow-y: auto;
-    padding: 0.3125rem 0;
-  }
-
   .cmd-head {
     padding: 0.5rem 1rem;
     background-color: var(--bg-surface);
     border-bottom: 1px solid var(--border-subtle);
     font-family: var(--font-kicker);
     font-size: var(--text-kicker);
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--ink-muted);
+  }
+
+  .cmd-list {
+    max-height: min(56vh, 23.75rem);
+    overflow-y: auto;
+    padding: 0.3125rem 0;
+    overscroll-behavior: contain;
+  }
+
+  .cmd-group {
+    padding: 0.5rem 1rem 0.125rem;
+    font-family: var(--font-kicker);
+    font-size: 0.66rem;
     font-weight: 600;
     letter-spacing: 0.1em;
     text-transform: uppercase;
@@ -302,13 +518,13 @@
     justify-content: space-between;
     gap: 0.75rem;
     padding: 0.625rem 0.75rem;
-    text-align: left;
     border: 1px solid transparent;
     border-radius: var(--radius-control);
     background-color: transparent;
     box-shadow: none;
     color: var(--ink-primary);
     cursor: pointer;
+    user-select: none;
     transition:
       background-color var(--dur-ui) var(--ease-ui),
       border-color var(--dur-ui) var(--ease-ui),
@@ -352,6 +568,7 @@
   }
 
   .cmd-item-arrow {
+    display: inline-flex;
     color: var(--ink-muted);
     flex-shrink: 0;
   }

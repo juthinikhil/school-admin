@@ -1,6 +1,6 @@
 <script lang="ts">
   import { untrack, type Snippet } from 'svelte';
-  import { fly } from 'svelte/transition';
+  import { fade, fly } from 'svelte/transition';
   import { cubicOut } from 'svelte/easing';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
@@ -132,6 +132,39 @@
     profileOpen = false;
     mobileMenu = false;
   });
+
+  $effect(() => {
+    if (!mobileMenu || typeof document === 'undefined') return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  });
+
+  let sheetDragY = $state(0);
+  let sheetTouchStartY = 0;
+
+  function onSheetTouchStart(e: TouchEvent) {
+    sheetTouchStartY = e.touches[0]?.clientY ?? 0;
+  }
+
+  function onSheetTouchMove(e: TouchEvent) {
+    const dy = (e.touches[0]?.clientY ?? 0) - sheetTouchStartY;
+    if (dy > 0) sheetDragY = Math.min(dy, 180);
+  }
+
+  function onSheetTouchEnd() {
+    if (sheetDragY > 72) mobileMenu = false;
+    sheetDragY = 0;
+  }
+
+  function onDockClick(e: MouseEvent, item: NavEntry) {
+    if (isNavEntryActive(item, pathname, appHref) && typeof window !== 'undefined') {
+      e.preventDefault();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  }
   const canQrCheckin = $derived(canAccess(user, 'Principal', 'Teacher', 'Staff'));
 
   const navModel = $derived(getNavForUser(user, site));
@@ -574,8 +607,6 @@
                 <span class="crumb-sep" aria-hidden="true">/</span>
                 <span class="crumb-group">{groupLabel(activeNavEntry.group)}</span>
               {/if}
-              <span class="crumb-sep" aria-hidden="true">/</span>
-              <span class="crumb-cur" aria-current="page">{title}</span>
             </nav>
           {/if}
           {#if eyebrow}<p class="page-eyebrow">{eyebrow}</p>{/if}
@@ -604,6 +635,8 @@
         <a
           href={resolveHref(item.href)}
           class:active={isNavEntryActive(item, pathname, appHref)}
+          aria-current={isNavEntryActive(item, pathname, appHref) ? 'page' : undefined}
+          onclick={(e) => onDockClick(e, item)}
         >
           {@render navIcon(item.href)}
           <span>{dockLabelFor(item)}</span>
@@ -623,13 +656,31 @@
     </nav>
 
     {#if mobileMenu}
-      <div class="nav-sheet-backdrop" role="presentation" onclick={() => (mobileMenu = false)}></div>
-      <aside class="nav-sheet" aria-label="All navigation">
-        <div class="nav-sheet-head">
-          <strong>{tr('Menu', 'మెనూ')}</strong>
-          <button type="button" class="icon-btn" onclick={() => (mobileMenu = false)} aria-label="Close menu">
-            <X size={18} />
-          </button>
+      <div
+        class="nav-sheet-backdrop"
+        role="presentation"
+        transition:fade={{ duration: 150 }}
+        onclick={() => (mobileMenu = false)}
+      ></div>
+      <aside
+        class="nav-sheet"
+        aria-label="All navigation"
+        style={sheetDragY > 0 ? `transform: translateY(${sheetDragY}px)` : undefined}
+        transition:fly={{ y: 40, duration: 210, easing: cubicOut }}
+      >
+        <div
+          class="nav-sheet-head"
+          ontouchstart={onSheetTouchStart}
+          ontouchmove={onSheetTouchMove}
+          ontouchend={onSheetTouchEnd}
+        >
+          <span class="nav-sheet-grab" aria-hidden="true"></span>
+          <div class="nav-sheet-head-row">
+            <strong>{tr('Menu', 'మెనూ')}</strong>
+            <button type="button" class="icon-btn" onclick={() => (mobileMenu = false)} aria-label="Close menu">
+              <X size={18} />
+            </button>
+          </div>
         </div>
 
         <div class="nav-sheet-body">
